@@ -1,0 +1,61 @@
+src\services\revenue_scenario_rules.py                51      3    94%
+src\services\sales_pairing_service.py                 81     58    28%
+src\services\saved_view_service.py                    66      3    95%
+src\services\shortfall_brief_pdf.py                   62     62     0%
+src\services\sister_company_service.py                65     33    49%
+src\services\sow_auto_fetch_service.py                44     12    73%
+src\services\stage_transitions.py                     56      1    98%
+src\services\storage\__init__.py                       2      0   100%
+src\services\storage\azure_blob.py                   118     97    18%
+src\services\storage\base.py                          24      0   100%
+src\services\storage\factory.py                       17      0   100%
+src\services\storage\fake.py                          35      2    94%
+src\services\system_actor.py                          30      8    73%
+src\services\target_forecast_service.py              427     91    79%
+src\services\tenant_resolution.py                     51      8    84%
+src\services\timezone.py                              79      8    90%
+src\services\today_kpis_service.py                   166     16    90%
+src\services\today_layout_service.py                  45      1    98%
+src\services\today_rules.py                           34      0   100%
+src\services\today_service.py                        177     26    85%
+src\services\transcript_service.py                   371     66    82%
+src\services\transcript_tag_service.py                79     52    34%
+src\services\user_management_service.py              112     36    68%
+src\services\webhook_endpoint_service.py              64      2    97%
+----------------------------------------------------------------------
+TOTAL                                              26566   5646    79%
+
+=========================== short test summary info ===========================
+FAILED tests/integration/test_approval_spine_live.py::test_execute_approved_is_idempotent_not_double_send
+FAILED tests/integration/test_approval_spine_live.py::test_in_surface_confirm_does_not_strand_wrapper
+FAILED tests/integration/test_approval_ux_overhaul_live.py::test_amend_then_approve_sends_the_edited_text
+FAILED tests/integration/test_approval_ux_overhaul_live.py::test_amend_after_terminal_state_conflicts
+FAILED tests/integration/test_approval_ux_overhaul_live.py::test_your_name_placeholder_is_signed_with_the_real_sender
+FAILED tests/integration/test_bootstrap_prod_live.py::test_it_creates_the_org_the_sso_path_looks_up_by_name
+FAILED tests/integration/test_bootstrap_prod_live.py::test_exactly_one_user_is_created
+FAILED tests/integration/test_bootstrap_prod_live.py::test_running_it_twice_reports_and_changes_nothing
+FAILED tests/integration/test_bootstrap_prod_live.py::test_it_refuses_to_promote_an_account_that_already_exists
+FAILED tests/integration/test_bootstrap_prod_live.py::test_a_missing_or_malformed_admin_email_is_refused
+FAILED tests/integration/test_bootstrap_prod_live.py::test_the_first_sso_login_LINKS_to_the_bootstrapped_admin
+FAILED tests/integration/test_bootstrap_prod_live.py::test_sso_links_a_self_registered_account_whatever_the_casing
+FAILED tests/integration/test_engine_guards_live.py::test_customer_send_recipient_must_be_connected_to_deal
+FAILED tests/integration/test_import_field_coverage_live.py::test_every_contact_field_the_mapper_offers_is_actually_stored
+FAILED tests/integration/test_import_field_coverage_live.py::test_a_contact_with_no_email_imports_rather_than_failing_the_row
+FAILED tests/integration/test_journey_001_live.py::test_full_journey_meeting_to_customer
+FAILED tests/integration/test_lead_grid_live.py::test_sort_by_account_name_ascending_and_descending
+FAILED tests/integration/test_mvp1_lifecycle_live.py::test_complete_selling_lifecycle
+FAILED tests/integration/test_mvp1_quote_live.py::test_proposal_lifecycle_draft_send_reply_accept
+FAILED tests/integration/test_mvp2_opportunity_lifecycle_live.py::test_workspace_reflects_the_whole_lifecycle
+FAILED tests/integration/test_provision_users_live.py::test_the_first_sso_login_links_the_provisioned_row
+FAILED tests/test_aca_configure.py::test_the_internal_form_derivation[app-x-api-dev.happymoss-a5056f38.centralindia.azurecontainerapps.io-app-x-api-dev.internal.happymoss-a5056f38.centralindia.azurecontainerapps.io]
+FAILED tests/test_aca_configure.py::test_the_internal_form_derivation[app-x-api-dev.internal.happymoss-a5056f38.centralindia.azurecontainerapps.io-app-x-api-dev.internal.happymoss-a5056f38.centralindia.azurecontainerapps.io]
+FAILED tests/test_aca_configure.py::test_the_internal_form_derivation[ca-val-crm-api-sandbox.blackriver-f3aafbb5.eastus2.azurecontainerapps.io-ca-val-crm-api-sandbox.internal.blackriver-f3aafbb5.eastus2.azurecontainerapps.io]
+FAILED tests/test_agents_shape.py::test_agents_route_module_registered - Unic...
+FAILED tests/test_currency_list_parity.py::test_region_currency_lists_match
+FAILED tests/test_phase2_followups.py::test_p2a_f6_teams_manifest_exists_and_is_valid_json
+FAILED tests/test_phase5.py::test_phase5_audit_zero_missing - AssertionError:...
+ERROR tests/integration/test_bootstrap_prod_live.py::test_it_refuses_to_promote_an_account_that_already_exists
+ERROR tests/integration/test_bootstrap_prod_live.py::test_sso_links_a_self_registered_account_whatever_the_casing
+ERROR tests/integration/test_provision_users_live.py::test_the_first_sso_login_links_the_provisioned_row
+28 failed, 3174 passed, 4 skipped, 3 errors in 645.22s (0:10:45)
+EXIT=0

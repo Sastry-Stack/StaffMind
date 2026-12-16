@@ -1,0 +1,5 @@
+email,first_name,last_name,role,region_code
+ada.lovelace@yourcompany.com,Ada,Lovelace,sales_rep,US
+grace.hopper@yourcompany.com,Grace,Hopper,sales_manager,US
+alan.turing@yourcompany.com,Alan,Turing,pre_sales,IN-AS
+katherine.johnson@yourcompany.com,Katherine,Johnson,sales_ops,US

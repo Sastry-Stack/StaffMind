@@ -1,0 +1,356 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# StaffMind — Azure Container Apps deployment compose file.
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# WHAT THIS IS
+#   A docker-compose spec designed to translate 1:1 into Azure Container
+#   Apps via `az containerapp compose create` (or the Docker `aca` context).
+#   Each `service` becomes its own container app inside the same ACA
+#   environment; between apps they talk to each other over ACA's internal
+#   DNS using the short service name (e.g. `postgres`, `redis`).
+#
+#
+# SERVICE HOSTNAMES ARE VARIABLES, NOT LITERALS (2026-08-21)
+#   Every backing-service host below reads from an env var whose DEFAULT is the
+#   docker-compose service name, so `docker compose` behaviour is unchanged. In
+#   ACA those names resolve to NOTHING -- the pipeline renames every app -- so
+#   set these in `.env.aca`:
+#
+#     PG_APP_HOST     ca-val-crm-postgres-sandbox     (or a managed server FQDN)
+#     REDIS_APP_HOST  ca-val-crm-redis-sandbox:6379
+#     NATS_APP_HOST   ca-val-crm-nats-sandbox:4222
+#     MEILI_APP_HOST  ca-val-crm-meilisearch-sandbox  <- NO PORT. See below.
+#     MINIO_APP_HOST  ca-val-crm-minio-sandbox        <- NO PORT.
+#
+#   The no-port rule is not a style choice: ACA routes east-west HTTP by app
+#   name to the target app's own targetPort, so `http://<app>:7700` asks for
+#   port 7700 on the INGRESS, which listens on 80/443, and fails. Verified
+#   against the healthy rg-staffmind-dev deployment, whose api app uses
+#   `http://app-8d2df5b5-meilisearch-dev` with no port.
+#
+#   Postgres and Redis additionally need INTERNAL TCP ingress on their apps
+#   (HTTP ingress cannot carry those protocols). `scripts/aca_configure.sh`
+#   does that and sets these same values; this file is so the pipeline can do
+#   it without the script.
+#
+# WHAT THIS IS NOT
+#   * Production-grade infra. Postgres, Redis, NATS, Meilisearch, and MinIO
+#     run here as ordinary container apps — they are STATELESS. Any
+#     container restart wipes their state. Fine for staging / demo,
+#     unacceptable for real prod data. See "GOING TO PROD" at the bottom.
+#   * A replacement for docker-compose.yml / docker-compose.override.yml.
+#     Local dev keeps using those. This file is the ACA deploy artifact.
+#
+# HOW TO DEPLOY
+#   Prereq: a Container Apps Environment already exists (yours is called
+#   `happymoss-a5056f38` in Central India based on the frontend URL).
+#
+#   1. Copy the sample env, fill in secrets:
+#         cp .env.aca.example .env.aca
+#         # edit .env.aca — every ${VAR:?} below MUST be set
+#
+#   2. Login + set target env:
+#         az login
+#         az acr login --name acr8d2df5b5
+#         az extension add --name containerapp
+#
+#   3. Deploy the stack (subscription, RG, env name from your setup):
+#         az containerapp compose create \
+#           --resource-group   <your-rg> \
+#           --environment      happymoss-a5056f38 \
+#           --compose-file-path docker-compose.aca.yml
+#
+#   4. Run the one-shot migration:
+#         az containerapp job start --name migrate \
+#           --resource-group <your-rg>
+#
+#   5. (Optional demo data)
+#         az containerapp exec --name api --resource-group <your-rg> \
+#           --command "python scripts/seed_demo_augment.py"
+#
+#   6. Point the FRONTEND container app's `API_UPSTREAM` env var at
+#      `api` (the short DNS name — ACA compose translation makes each
+#      service resolvable from siblings by its service key).
+#
+# GOING TO PROD (checklist)
+#   [ ] Replace `postgres` service with Azure Database for PostgreSQL
+#       (Flexible Server), swap DATABASE_URL to the managed FQDN.
+#   [ ] Replace `redis` service with Azure Cache for Redis.
+#   [ ] Replace `minio` with Azure Blob Storage (adapter code already
+#       accepts S3-compatible endpoints via S3_ENDPOINT env var).
+#   [ ] Rotate JWT_SECRET_KEY to 32-byte cryptographic random,
+#       stored in Azure Key Vault, referenced from ACA via `secretref:`.
+#   [ ] Set ENTRA_DEV_MOCK=false and wire real ENTRA_TENANT_ID /
+#       ENTRA_CLIENT_ID / ENTRA_CLIENT_SECRET (SSO).
+#   [ ] Enable ACA revision-based rollouts; disable "single" mode so
+#       new revisions get canary traffic first.
+#   [ ] Attach Log Analytics workspace for `az containerapp logs tail`.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: staffmind
+
+x-image-prefix: &image-prefix "acr8d2df5b5.azurecr.io"
+
+services:
+
+  # ─── Postgres ──────────────────────────────────────────────────────────
+  # STATELESS in ACA — data wiped on restart. Use only for demo/staging.
+  # For prod, switch to Azure Database for PostgreSQL and remove this.
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: staffmind
+      POSTGRES_USER: pinacca
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env.aca}
+    ports:
+      - target: 5432
+        published: 5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pinacca -d staffmind"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Redis ─────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - target: 6379
+        published: 6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ─── NATS with JetStream ───────────────────────────────────────────────
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js"]  # enable JetStream — required by the event bus
+    ports:
+      - target: 4222
+        published: 4222
+
+  # ─── Meilisearch ───────────────────────────────────────────────────────
+  meilisearch:
+    image: getmeili/meilisearch:v1.5
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?MEILI_MASTER_KEY must be set in .env.aca (>=16 chars)}
+      MEILI_ENV: production
+    ports:
+      - target: 7700
+        published: 7700
+
+  # ─── MinIO (S3-compatible object store) ────────────────────────────────
+  # Stateless in ACA — uploaded files wiped on restart. For prod, replace
+  # with Azure Blob Storage (adapter honours S3_ENDPOINT env).
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?S3_ACCESS_KEY must be set in .env.aca}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?S3_SECRET_KEY must be set in .env.aca (>=8 chars)}
+    ports:
+      - target: 9000
+        published: 9000
+
+  # ─── One-shot migration job ────────────────────────────────────────────
+  # `az containerapp compose create` turns this into an ACA Job (not an
+  # app) because it exits after a single run. Kick it manually after every
+  # deploy with `az containerapp job start --name migrate`.
+  migrate:
+    image: acr8d2df5b5.azurecr.io/staffmind-migrate:${IMAGE_TAG:-latest}
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://pinacca:${POSTGRES_PASSWORD}@${PG_APP_HOST:-postgres}:5432/staffmind
+      DATABASE_URL_SYNC: postgresql://pinacca:${POSTGRES_PASSWORD}@${PG_APP_HOST:-postgres}:5432/staffmind
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── API ───────────────────────────────────────────────────────────────
+  api:
+    image: acr8d2df5b5.azurecr.io/staffmind-api:${IMAGE_TAG:-latest}
+    ports:
+      - target: 8700
+        published: 8700
+    environment:
+      APP_NAME: staffmind
+      APP_ENV: ${APP_ENV:-staging}
+      APP_LOG_LEVEL: INFO
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8700
+      APP_CORS_ORIGINS: ${FRONTEND_URL:?FRONTEND_URL must be set — the full https:// URL of the frontend container app}
+
+      # Postgres — sibling service DNS.
+      POSTGRES_DB: staffmind
+      POSTGRES_USER: pinacca
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_HOST: ${PG_APP_HOST:-postgres}
+      POSTGRES_PORT: 5432
+      DATABASE_URL: postgresql+asyncpg://pinacca:${POSTGRES_PASSWORD}@${PG_APP_HOST:-postgres}:5432/staffmind
+      DATABASE_URL_SYNC: postgresql://pinacca:${POSTGRES_PASSWORD}@${PG_APP_HOST:-postgres}:5432/staffmind
+
+      REDIS_URL: redis://${REDIS_APP_HOST:-redis:6379}/0
+      REDIS_CACHE_TTL_SECONDS: 300
+
+      NATS_URL: nats://${NATS_APP_HOST:-nats:4222}
+      NATS_STREAM_NAME: staffmind_events
+
+      MEILI_HOST: http://${MEILI_APP_HOST:-meilisearch:7700}
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+
+      S3_ENDPOINT: http://${MINIO_APP_HOST:-minio:9000}
+      S3_BUCKET: ${S3_BUCKET:-staffmind}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_REGION: us-east-1
+
+      # JWT — HS256 in dev-mock envs. Prod must use RS256 with a Key
+      # Vault-mounted private key; see .env.production.example.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be a 32+ byte random string in .env.aca}
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_MINUTES: 15
+      JWT_REFRESH_TOKEN_DAYS: 7
+
+      # Entra SSO — ENTRA_DEV_MOCK=true accepts any password for seeded
+      # users (staging / demo). Flip to false + fill real credentials
+      # for prod. Defense-in-depth also requires APP_ENV != production.
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
+      ENTRA_DEV_MOCK: ${ENTRA_DEV_MOCK:-true}
+
+      LLM_PROVIDER: claude
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+      # ── Outbound email (src/notifications/README.md) ──────────────────
+      # These were MISSING until 2026-08-10, so every deployed environment
+      # ran with no provider and no relay: EMAIL_PROVIDER fell back to
+      # "smtp", SMTP_HOST was empty, and EVERY send was refused with "Org
+      # email is not connected — nothing was sent". Password resets,
+      # proposals and digests all failed the same way. The port is config
+      # -selected, so the fix is env, not code — but the env has to be
+      # PASSED, which is what this block does.
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-acs}
+      EMAIL_SENDER: ${EMAIL_SENDER:-}
+      AZURE_COMMUNICATION_CONNECTION_STRING: ${AZURE_COMMUNICATION_CONNECTION_STRING:-}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
+      EMAIL_MAX_RETRIES: ${EMAIL_MAX_RETRIES:-2}
+      # Test mode redirects EVERY message to EMAIL_TEST_RECIPIENTS. Default
+      # false here so a deployed environment delivers to the real recipient;
+      # set it true (with recipients) on any environment where you'd rather
+      # not reach a live contact.
+      EMAIL_TEST_MODE: ${EMAIL_TEST_MODE:-false}
+      EMAIL_TEST_RECIPIENTS: ${EMAIL_TEST_RECIPIENTS:-}
+      # Password-reset / approval links in those emails point here.
+      FRONTEND_BASE_URL: ${FRONTEND_URL:-}
+
+      STALE_LEAD_SLA_DAYS: 7
+      STALE_STAGE_SLA_DAYS_QUALIFYING: 14
+      STALE_STAGE_SLA_DAYS_DEVELOPING: 21
+      STALE_STAGE_SLA_DAYS_PROPOSING: 21
+      STALE_STAGE_SLA_DAYS_CLOSING: 30
+
+    # READINESS probe — ACA compose translation turns this into the revision's
+    # readiness probe, so a revision only takes traffic once it is genuinely
+    # serviceable. /health/readiness checks postgres + redis AND that the DB is
+    # at this build's migration head.
+    #
+    # Why the schema check matters here specifically: `migrate` below is a
+    # MANUAL one-shot job. Nothing stops the API from starting against a DB
+    # that never ran it, and a stale schema 500s every query touching a
+    # migrated table while the container looks perfectly healthy (2026-07-27:
+    # local-login returned 500 for exactly this reason — the DB was behind
+    # 0047_user_timezone and `User.timezone` is a mapped column).
+    #
+    # CONSEQUENCE, by design: if you deploy an image carrying new migrations
+    # and DON'T run `az containerapp job start --name migrate`, the new
+    # revision never goes healthy and traffic stays on the old one. That is a
+    # loud, correct failure instead of a silently broken deployment. Liveness
+    # is deliberately NOT used here — the process is alive, it just must not
+    # serve yet (Iron Rule 8).
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8700/api/v1/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─── Worker (Celery beat + task workers, one container per role) ───────
+  # If the current deploy doesn't run these yet, either add them or accept
+  # that background jobs (Meili sync, digests, agent runs) don't fire.
+  worker:
+    image: acr8d2df5b5.azurecr.io/staffmind-worker:${IMAGE_TAG:-latest}
+    environment:
+      DATABASE_URL: postgresql+asyncpg://pinacca:${POSTGRES_PASSWORD}@${PG_APP_HOST:-postgres}:5432/staffmind
+      DATABASE_URL_SYNC: postgresql://pinacca:${POSTGRES_PASSWORD}@${PG_APP_HOST:-postgres}:5432/staffmind
+      REDIS_URL: redis://${REDIS_APP_HOST:-redis:6379}/0
+      NATS_URL: nats://${NATS_APP_HOST:-nats:4222}
+      MEILI_HOST: http://${MEILI_APP_HOST:-meilisearch:7700}
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      # LLM_PROVIDER was MISSING here while the api had it, so the worker fell
+      # back to the config default — `mock` — and every BACKGROUND LLM task (the
+      # Scribe meeting pipeline, the nightly autonomous-ops cycle, deal
+      # reassessment) produced fabricated mock output on any deploy where the
+      # production guard does not fire (APP_ENV=staging).
+      # Production was never exposed: the config guard REFUSES TO BOOT on
+      # LLM_PROVIDER=mock (src/core/config.py).
+      LLM_PROVIDER: claude
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+      # The worker is the OTHER sender: digests, the notification dispatcher
+      # and every approved follow-up execute here, not in the api. Email env
+      # that reaches only the api leaves those silently failing.
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-acs}
+      EMAIL_SENDER: ${EMAIL_SENDER:-}
+      AZURE_COMMUNICATION_CONNECTION_STRING: ${AZURE_COMMUNICATION_CONNECTION_STRING:-}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
+      EMAIL_MAX_RETRIES: ${EMAIL_MAX_RETRIES:-2}
+      EMAIL_TEST_MODE: ${EMAIL_TEST_MODE:-false}
+      EMAIL_TEST_RECIPIENTS: ${EMAIL_TEST_RECIPIENTS:-}
+      FRONTEND_BASE_URL: ${FRONTEND_URL:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  beat:
+    image: acr8d2df5b5.azurecr.io/staffmind-beat:${IMAGE_TAG:-latest}
+    environment:
+      REDIS_URL: redis://${REDIS_APP_HOST:-redis:6379}/0
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # ─── Frontend (nginx SPA + /api proxy) ─────────────────────────────────
+  # `API_UPSTREAM=api:8700` — the sibling API service. nginx template
+  # substitutes this at container start via envsubst (see
+  # docker/frontend/staffmind.conf.template + Dockerfile).
+  frontend:
+    image: acr8d2df5b5.azurecr.io/staffmind-frontend:${IMAGE_TAG:-latest}
+    ports:
+      - target: 8701
+        published: 8701
+    environment:
+      # Frontend → API routing. In ACA, app-to-app traffic goes through the
+      # api app's INGRESS (HTTPS/443, Host-routed) — NOT docker service DNS on
+      # :8700. So on the deployed frontend app you MUST set:
+      #   API_UPSTREAM = <api-app-fqdn>   (the api container app's ingress FQDN, NO port)
+      #   API_SCHEME   = https
+      # Leaving the docker defaults (api:8700 / http) causes a "backend timeout"
+      # because /api calls can't route. Both are read from env here so you can
+      # set them per-deploy without editing this file.
+      API_UPSTREAM: ${API_UPSTREAM:-api:8700}
+      API_SCHEME: ${API_SCHEME:-http}
+      # Show the demo-credentials panel/login pre-fill in this dev/demo deploy.
+      # Runtime flag (rendered into /env-config.js at start) — no rebuild needed.
+      SHOW_DEMO_CREDENTIALS: ${SHOW_DEMO_CREDENTIALS:-true}
+    depends_on:
+      - api

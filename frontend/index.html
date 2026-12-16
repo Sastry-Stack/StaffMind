@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StaffMind — AI-Augmented Sales Platform</title>
+    <meta name="description" content="StaffMind: The AI-augmented sales platform where the GTM strategy meeting ends.">
+    <!-- The AUTHOR is the company; the title is the PRODUCT. Pinacca Inc. makes
+         StaffMind, so this line does not move with the product name. -->
+    <meta name="author" content="Pinacca Inc." />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="StaffMind" />
+    <meta name="theme-color" content="#0564B7" />
+
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <meta property="og:site_name" content="StaffMind">
+    <meta property="og:title" content="StaffMind — AI-Augmented Sales Platform">
+    <meta name="twitter:title" content="StaffMind — AI-Augmented Sales Platform">
+    <meta property="og:description" content="StaffMind: The AI-augmented sales platform where the GTM strategy meeting ends.">
+    <meta name="twitter:description" content="StaffMind: The AI-augmented sales platform where the GTM strategy meeting ends.">
+    <!-- Runtime env (window.__RUNTIME_ENV__), rendered by the frontend
+         container at start. Absent in `npm run dev` (harmless 404) — code
+         falls back to build-time import.meta.env. Loads before the app. -->
+    <script src="/env-config.js"></script>
+    <script>
+      /* Default to LIGHT mode, and honour an explicit saved choice before React
+         mounts so neither theme flashes.
+
+         This used to add `dark` unconditionally on every launch, which had two
+         effects: the app always opened dark, and a user who had explicitly chosen
+         light still got a dark frame until ThemeToggle's effect ran and flipped it
+         back. Reading the same key the toggle writes fixes both. */
+      try {
+        if (localStorage.getItem('staffmind-theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {
+        /* localStorage can throw in private mode — fall through to light. */
+      }
+    </script>
+</head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

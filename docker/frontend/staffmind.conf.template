@@ -1,0 +1,100 @@
+# nginx site config template — processed by the nginx entrypoint
+# script `/docker-entrypoint.d/20-envsubst-on-templates.sh` at
+# container start. Any `${VAR}` reference below is replaced with
+# the env-var value; if the var is unset the reference is emptied.
+#
+# API_UPSTREAM  — host[:port] of the backend API reachable from THIS nginx.
+#                 * local docker-compose:  api:8700
+#                 * Azure Container Apps:  <api-app-fqdn>   (NO port — ACA
+#                                          ingress is 443 via API_SCHEME=https)
+#                 The Dockerfile sets a `api:8700` default so local
+#                 dev works with no extra env wiring; ACA overrides it
+#                 via the container-app configuration.
+# API_SCHEME    — http (default, docker-compose) | https (ACA ingress).
+#                 ACA's ingress is HTTPS-only AND routes by Host/SNI, which is
+#                 why proxy_pass below uses this scheme, sends SNI, and sets
+#                 Host to the UPSTREAM authority ($proxy_host) — never $host.
+
+server {
+    listen      8701;
+    server_name _;
+
+    # Liveness for the orchestrator. Answered by nginx itself: no filesystem
+    # read, no SPA, no upstream call — so it reports "this container is
+    # serving" and nothing else, which is exactly what a liveness probe should
+    # mean.
+    #
+    # Probing `/` instead would drag in index.html and make the probe depend on
+    # the SPA having built correctly; a broken build would then read as a dead
+    # container and get restarted forever instead of showing a broken page.
+    # `access_log off` because a probe every few seconds otherwise drowns the
+    # log in entries nobody reads.
+    location = /healthz {
+        access_log   off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Content-hashed build assets (index-<hash>.js/.css, etc.). The filename
+    # changes every build, so they are safe to cache forever — this makes
+    # repeat loads fast without ever serving stale code.
+    location /assets/ {
+        root  /usr/share/nginx/html;
+        expires 1y;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # The HTML shell must NEVER be cached — it is what points at the current
+    # asset hashes. Caching it (the nginx default sends only ETag/Last-Modified,
+    # which browsers happily reuse without revalidating) is exactly why a
+    # redeploy looked invisible: the browser kept an old index.html that
+    # referenced the previous JS bundle. `no-store` forces a fresh fetch every
+    # load, so a new deploy is picked up immediately.
+    location = /index.html {
+        root  /usr/share/nginx/html;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+    }
+
+    # SPA — serve index.html for any unknown path so React Router works.
+    location / {
+        root  /usr/share/nginx/html;
+        index index.html;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Reverse proxy to the API container.
+    location /api/ {
+        proxy_pass         ${API_SCHEME}://${API_UPSTREAM}/api/;
+        proxy_http_version 1.1;
+        # Host MUST be the upstream's own authority, not the browser's ($host).
+        # Azure Container Apps' ingress (Envoy) routes by Host/SNI: sending the
+        # frontend's hostname to the api app's endpoint makes ACA fail to match
+        # the route and return its "Azure Container App - Unavailable" 404.
+        # $proxy_host = the host:port written in proxy_pass, so it's `api:8700`
+        # under docker-compose (Host irrelevant there) and the api FQDN in ACA.
+        proxy_set_header   Host              $proxy_host;
+        proxy_ssl_server_name on;   # send SNI so ACA's TLS front door can route
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        # A governed AI turn (Ask StaffMind / Analyst) is a multi-turn real-model
+        # run. The backend caps a run at 120s (MafAgentRuntime wall-clock →
+        # DegradedMode) and the frontend axios LLM timeout is 240s, so nginx
+        # must NOT be the binding constraint — at 90s it 504'd a valid but slow
+        # answer that the backend had actually computed. Match the axios ceiling
+        # so a slow-but-real answer reaches the user, and only a genuine backend
+        # degrade (a fast, small response) is ever surfaced.
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    240s;
+        proxy_read_timeout    240s;
+    }
+
+    # API docs convenience.
+    location ~ ^/(docs|redoc|openapi.json) {
+        proxy_pass         ${API_SCHEME}://${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $proxy_host;
+        proxy_ssl_server_name on;
+    }
+}

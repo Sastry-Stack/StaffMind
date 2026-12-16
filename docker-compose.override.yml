@@ -1,0 +1,85 @@
+# StaffMind — DEV-ONLY compose override.
+#
+# Docker Compose auto-merges this on top of docker-compose.yml. So
+#   docker compose --profile app up -d
+# gives you hot reload for the api + live source for worker / beat, and a
+# Vite dev server (HMR) for the frontend, with NO image rebuild required
+# when you edit Python or frontend source files.
+#
+# To opt out and test against the baked images (closest to prod), invoke
+# compose with an explicit file list that excludes this override:
+#
+#   docker compose -f docker-compose.yml --profile app up -d --build
+#
+# Production deploys use docker-compose.prod.yml exclusively and never see
+# this file.
+
+services:
+  api:
+    # Host-mounted source — read-only so a runaway container can't corrupt
+    # the working tree. Edits on the host propagate instantly into the
+    # container; uvicorn --reload picks them up.
+    volumes:
+      - ./src:/app/src:ro
+      - ./scripts:/app/scripts:ro
+      - ./alembic:/app/alembic:ro
+      - ./alembic.ini:/app/alembic.ini:ro
+    # Override the Dockerfile CMD to add --reload. Scope the watcher to
+    # /app/src so changes to .pyc files in site-packages don't trigger
+    # spurious reloads.
+    command:
+      - "uvicorn"
+      - "src.main:app"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8700"
+      - "--reload"
+      - "--reload-dir"
+      - "/app/src"
+
+  worker:
+    # Same mounts as api. Celery worker has no built-in --reload — kill+up
+    # the worker container when you change job code, or pip install
+    # watchdog and run `watchmedo auto-restart` if you really want it.
+    volumes:
+      - ./src:/app/src:ro
+      - ./scripts:/app/scripts:ro
+
+  beat:
+    volumes:
+      - ./src:/app/src:ro
+      - ./scripts:/app/scripts:ro
+
+  frontend:
+    # The baked image (docker-compose.yml) ends at the `runtime` stage — a
+    # static nginx bundle with no Node inside it, so a source mount alone
+    # can't hot-reload it. Building only as far as the `build` stage keeps
+    # Node + the installed node_modules around, and the command below runs
+    # the real Vite dev server (HMR over websocket) instead of `nginx`.
+    build:
+      target: build
+    command: ["npx", "vite", "--host", "0.0.0.0", "--port", "8701"]
+    environment:
+      # In-container hostname for the API (compose DNS) — same value the
+      # baked image's nginx proxy config uses.
+      VITE_API_TARGET: http://api:8700
+      VITE_SHOW_DEMO_CREDENTIALS: "true"
+      # Windows bind mounts (gRPC-FUSE/VirtioFS) don't forward inotify events
+      # into the Linux container, so chokidar (Vite's watcher) never sees a
+      # host-side edit and keeps serving its first-boot transform forever —
+      # HMR looks like it's working (no errors) but silently serves stale
+      # code. Polling stat()s files on an interval instead of waiting for an
+      # event, so it works on every host filesystem at the cost of a short
+      # (~300ms) detection delay. Harmless on macOS/Linux bind mounts too.
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "300"
+    volumes:
+      - ./frontend:/app
+      # Anonymous volume: shadows the bind mount at this one path so the
+      # image's own `npm ci` layer survives underneath it. Without this the
+      # host mount above would hide node_modules entirely (it isn't — and
+      # shouldn't be — committed to the repo).
+      - /app/node_modules
+    # No healthcheck override needed — `depends_on: api healthy` (base file)
+    # already gates startup; Vite itself has nothing worth probing.

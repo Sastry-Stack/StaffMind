@@ -1,0 +1,92 @@
+{
+  "_comment": "Product identity for the showrunner films. Colours are taken verbatim from frontend/src/index.css and the tagline from docs/gtm \u2014 nothing here is invented, so the films and the app cannot drift apart.",
+  "product": {
+    "name": "StaffMind",
+    "shortName": "StaffMind",
+    "_spoken_comment": "'StaffMind' reads correctly unforced.",
+    "spoken": "StaffMind",
+    "vendor": "Pinacca",
+    "url": "pinacca.com",
+    "tagline": "The staffing platform that runs the book.",
+    "category": "AI-native revenue operating system"
+  },
+  "positioning": {
+    "_comment": "The four answers the scripts are only as sharp as. Written from what the product actually does, not from an aspiration.",
+    "audience": "Sales leaders and CROs at services and technology firms whose sellers spend evenings on StaffMind admin and whose forecast is argued rather than trusted.",
+    "theBreak": "The seller feeds the database instead of selling, and at quarter end three people bring three different pipeline numbers \u2014 so the argument is about whose spreadsheet is right rather than about the deals.",
+    "theIncumbent": "A traditional StaffMind: a filing cabinet you feed. It records what happened and cannot tell you what to do next, and the AI bolted onto it produces a score nobody can explain.",
+    "theProof": "It does the admin itself \u2014 summary, commitments, drafted follow-up \u2014 watches every deal overnight with the evidence shown, refuses to send anything customer-facing without a human, and computes every revenue figure once so the rep, the manager and the CRO read the same arithmetic.",
+    "cta": "See it on your own pipeline."
+  },
+  "voice": {
+    "_comment": "Michelle: the skill annotates her 'calm, even \u2014 good for long demos', and the product demo is the longest form. Ava is the better all-rounder and stays as the alternate for the shorter cuts. gender is an ASSERTION \u2014 a mismatch fails the build with the offending source named, instead of the wrong narrator surfacing in a finished film.",
+    "tts": "en-US-MichelleNeural",
+    "gender": "female",
+    "alternates": [
+      "en-US-AvaMultilingualNeural",
+      "en-US-EmmaMultilingualNeural"
+    ],
+    "pron": {
+      "_comment": "Two-letter initialisms dotted so they read tightly; longer ones spelled out. 'StaffMind' and 'Pinacca' are pronounced correctly as-is and are deliberately NOT overridden.",
+      "AI": "A.I.",
+      "OS": "O.S.",
+      "CRO": "C.R.O.",
+      "KPI": "K.P.I.",
+      "MQL": "M.Q.L.",
+      "SQL": "S.Q.L.",
+      "BANT": "bant",
+      "TCV": "total contract value"
+    }
+  },
+  "look": {
+    "_comment": "Verbatim from frontend/src/index.css so the cards match the product exactly.",
+    "primary": "#2563EB",
+    "accent": "#F59E0B",
+    "ink": "#0F172A",
+    "paper": "#FFFFFF",
+    "muted": "#64718A",
+    "gradient": [
+      "#0F172A",
+      "#1E293B"
+    ],
+    "cornerBug": true,
+    "deviceFrame": {
+      "enabled": false,
+      "style": "browser",
+      "radius": 14,
+      "shadow": true
+    },
+    "fontFile": "/Users/oudi/.claude/skills/showrunner/assets/fonts/Inter-Regular.ttf",
+    "fontFileBold": "/Users/oudi/.claude/skills/showrunner/assets/fonts/Inter-Bold.ttf",
+    "_font_comment": "Absolute path to the font BUNDLED WITH THE SKILL. A project-relative path fails: the file lives with the skill, not the repo. Declared rather than left implicit so typography is asserted \u2014 the renderer refuses to substitute, which is correct (a silent swap looks right locally and wrong everywhere else).",
+    "theme": "midnight",
+    "_theme_comment": "midnight, not spotlight. spotlight looked strongest on the contact sheet but rendered BLACK in the actual recording \u2014 mean brightness 0/255 across the whole first card in both 16:9 and 4:5, so its text never appeared on camera. A theme that previews well can still record wrong; the still and the film are different pipelines. midnight is the --suggest hint, previews cleanly, and is verified in frame."
+  },
+  "sonic": {
+    "_comment": "Three-note mark synthesised from the seed \u2014 no licensed audio. Plays on the end card. Same structure across every film is what makes them read as one brand.",
+    "seed": "staffmind",
+    "root": "D4",
+    "intervals": [
+      0,
+      7,
+      12
+    ],
+    "timbre": "mallet",
+    "tailMs": 1400
+  },
+  "music": {
+    "_comment": "Nothing ships and nothing is downloaded. The demo profile takes no bed at all \u2014 six minutes of music competes with the thing being explained \u2014 so this is only here for the shorter cuts later.",
+    "spec": "Calm, sparse, no drums. 90\u2013110 bpm. Drop a single track in music/ as bed.mp3."
+  },
+  "endCard": {
+    "headline": "The staffing platform that runs the book.",
+    "subline": "Human-governed AI. Every number shows its work.",
+    "url": "pinacca.com",
+    "holdSeconds": 4
+  },
+  "legal": {
+    "_comment": "No ROI or outcome claims anywhere. Nothing in the demo narration asserts a certification, a benchmark or a customer result \u2014 every figure on screen is live product data, and none is spoken.",
+    "disclaimer": "",
+    "noClaims": true
+  }
+}

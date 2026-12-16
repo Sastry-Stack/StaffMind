@@ -1,0 +1,7 @@
+{
+  "name": "StaffMind",
+  "short_name": "StaffMind",
+  "theme_color": "#0564B7",
+  "background_color": "#ffffff",
+  "display": "standalone"
+}

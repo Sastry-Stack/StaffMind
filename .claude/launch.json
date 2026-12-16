@@ -1,0 +1,26 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "staffmind-frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "8556",
+        "--host",
+        "127.0.0.1"
+      ],
+      "port": 8556,
+      "autoPort": false,
+      "env": {
+        "VITE_API_TARGET": "http://localhost:8700",
+        "VITE_SHOW_DEMO_CREDENTIALS": "true"
+      }
+    }
+  ]
+}

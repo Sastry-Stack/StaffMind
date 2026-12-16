@@ -1,0 +1,79 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.16/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.16",
+  "version": "0.1.0",
+  "id": "REPLACE_WITH_ENTRA_APP_ID",
+  "developer": {
+    "name": "Pinacca Inc.",
+    "websiteUrl": "https://www.pinacca.com",
+    "privacyUrl": "https://www.pinacca.com/privacy",
+    "termsOfUseUrl": "https://www.pinacca.com/terms"
+  },
+  "icons": {
+    "color": "icon-color.png",
+    "outline": "icon-outline.png"
+  },
+  "name": {
+    "short": "StaffMind",
+    "full": "StaffMind — Sales Agent"
+  },
+  "description": {
+    "short": "StaffMind via Teams: capture leads, ask pipeline questions.",
+    "full": "StaffMind on Microsoft Teams. Capture leads, update opportunities, log activities, and ask pipeline questions in plain English. Every action that mutates StaffMind data lands in your AI Decisions queue for explicit approval (Iron Rule 5 HITL)."
+  },
+  "accentColor": "#0F766E",
+  "bots": [
+    {
+      "botId": "REPLACE_WITH_ENTRA_APP_ID",
+      "scopes": [
+        "personal",
+        "team",
+        "groupchat"
+      ],
+      "isNotificationOnly": false,
+      "supportsCalling": false,
+      "supportsVideo": false,
+      "supportsFiles": false,
+      "commandLists": [
+        {
+          "scopes": [
+            "personal",
+            "team",
+            "groupchat"
+          ],
+          "commands": [
+            {
+              "title": "Ask",
+              "description": "Ask StaffMind anything about your pipeline."
+            },
+            {
+              "title": "Capture",
+              "description": "Capture a lead, log an activity, or update an opportunity."
+            },
+            {
+              "title": "Prep",
+              "description": "Generate a call-prep brief for an opportunity."
+            },
+            {
+              "title": "Decisions",
+              "description": "Show my pending AI decisions."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "permissions": [
+    "identity",
+    "messageTeamMembers"
+  ],
+  "validDomains": [
+    "staffmind.pinacca.com",
+    "staffmind-staging.pinacca.com",
+    "*.botframework.com"
+  ],
+  "webApplicationInfo": {
+    "id": "REPLACE_WITH_ENTRA_APP_ID",
+    "resource": "https://staffmind.pinacca.com"
+  }
+}

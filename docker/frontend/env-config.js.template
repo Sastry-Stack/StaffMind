@@ -1,0 +1,5 @@
+// Runtime env for the SPA — rendered from container env vars at start
+// by /docker-entrypoint.d/40-runtime-env.sh (envsubst). Read via
+// window.__RUNTIME_ENV__ in src/lib/runtimeEnv.ts. Do NOT put secrets here —
+// it is served to the browser.
+window.__RUNTIME_ENV__ = { "SHOW_DEMO_CREDENTIALS": "${SHOW_DEMO_CREDENTIALS}" };
