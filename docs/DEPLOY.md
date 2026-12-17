@@ -6,7 +6,7 @@ The browser only ever talks to the Vercel domain: `/api/*` is proxied to Cloud R
 
 ## 1. Backend (Google Cloud)
 
-One command does the steps below: `PROJECT=<id> MODE=demo bash deploy/gcp/setup.sh` (after `gcloud auth login`). `MODE=demo` uses staging settings with the mock AI and the dev login; `MODE=prod` needs the production switches listed below. It creates Cloud SQL, builds the image, runs migrations, deploys the API and writes the API host into `frontend/vercel.json`. It skips Redis and has not been run.
+Demo path with no paid database: create a free Postgres at neon.tech, then run `PROJECT=<id> NEON_URL=<connection string> MODE=demo bash deploy/gcp/setup.sh` (after `gcloud auth login`). It builds the image, runs migrations, deploys the API to Cloud Run, loads demo users and writes the API host into `frontend/vercel.json`. It skips Redis. The Cloud SQL steps below are the production path and cost money.
 
 ```bash
 PROJECT=<gcp-project>  REGION=us-central1

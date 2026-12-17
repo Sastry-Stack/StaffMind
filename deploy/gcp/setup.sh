@@ -2,39 +2,42 @@
 set -euo pipefail
 
 PROJECT="${PROJECT:?set PROJECT=<gcp-project-id>}"
+NEON_URL="${NEON_URL:?set NEON_URL=<postgresql:// connection string from neon.tech>}"
 REGION="${REGION:-us-central1}"
 MODE="${MODE:-demo}"
 WEB_ORIGIN="${WEB_ORIGIN:-*}"
-DB_TIER="${DB_TIER:-db-g1-small}"
 
 cd "$(dirname "$0")/../.."
 
+PY="$(command -v python3 >/dev/null 2>&1 && python3 -c 1 >/dev/null 2>&1 && echo python3 || echo python)"
+
+read -r DB_ASYNC DB_SYNC < <(NEON_URL="$NEON_URL" $PY - <<'PYEOF'
+import os
+from urllib.parse import urlsplit, urlunsplit
+u = urlsplit(os.environ["NEON_URL"].strip())
+base = u._replace(query="")
+sync = urlunsplit(base._replace(scheme="postgresql")) + "?sslmode=require"
+asyn = urlunsplit(base._replace(scheme="postgresql+asyncpg")) + "?ssl=require"
+print(asyn, sync)
+PYEOF
+)
+
 gcloud config set project "$PROJECT"
-gcloud services enable run.googleapis.com sqladmin.googleapis.com artifactregistry.googleapis.com \
-  cloudbuild.googleapis.com secretmanager.googleapis.com redis.googleapis.com vpcaccess.googleapis.com compute.googleapis.com
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com secretmanager.googleapis.com
 
-rand() { python3 -c "import secrets;print(secrets.token_urlsafe(48))"; }
-DB_PASS="$(rand)"
-JWT="$(rand)"
-
-gcloud sql instances describe staffmind-db >/dev/null 2>&1 || \
-  gcloud sql instances create staffmind-db --database-version=POSTGRES_16 --tier="$DB_TIER" --region="$REGION"
-gcloud sql databases create staffmind --instance=staffmind-db 2>/dev/null || true
-gcloud sql users create staffmind --instance=staffmind-db --password="$DB_PASS" 2>/dev/null \
-  || gcloud sql users set-password staffmind --instance=staffmind-db --password="$DB_PASS"
+JWT="$($PY -c "import secrets;print(secrets.token_urlsafe(48))")"
 
 gcloud artifacts repositories describe staffmind --location="$REGION" >/dev/null 2>&1 || \
   gcloud artifacts repositories create staffmind --repository-format=docker --location="$REGION"
 gcloud builds submit --config deploy/cloudbuild.yaml --substitutions=_REGION="$REGION" .
 
-CONN="$PROJECT:$REGION:staffmind-db"
 put_secret() {
   gcloud secrets describe "$1" >/dev/null 2>&1 || gcloud secrets create "$1" --replication-policy=automatic
   printf '%s' "$2" | gcloud secrets versions add "$1" --data-file=-
 }
 put_secret jwt-secret "$JWT"
-put_secret database-url "postgresql+asyncpg://staffmind:${DB_PASS}@/staffmind?host=/cloudsql/${CONN}"
-put_secret database-url-sync "postgresql://staffmind:${DB_PASS}@/staffmind?host=/cloudsql/${CONN}"
+put_secret database-url "$DB_ASYNC"
+put_secret database-url-sync "$DB_SYNC"
 
 PROJECT_NUM="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 for s in jwt-secret database-url database-url-sync; do
@@ -47,8 +50,7 @@ IMAGE="$REGION-docker.pkg.dev/$PROJECT/staffmind/api:latest"
 SECRETS="DATABASE_URL=database-url:latest,DATABASE_URL_SYNC=database-url-sync:latest,JWT_SECRET_KEY=jwt-secret:latest"
 
 gcloud run jobs deploy staffmind-migrate --region="$REGION" --image="$IMAGE" \
-  --set-cloudsql-instances="$CONN" --set-secrets="$SECRETS" \
-  --command=alembic --args=upgrade,head
+  --set-secrets="$SECRETS" --command=alembic --args=upgrade,head
 gcloud run jobs execute staffmind-migrate --region="$REGION" --wait
 
 if [ "$MODE" = "prod" ]; then
@@ -59,14 +61,18 @@ else
 fi
 
 gcloud run deploy staffmind-api --region="$REGION" --port=8700 --allow-unauthenticated \
-  --image="$IMAGE" --add-cloudsql-instances="$CONN" \
-  --set-secrets="$SECRETS" --set-env-vars="$ENVVARS" --memory=1Gi
+  --image="$IMAGE" --set-secrets="$SECRETS" --set-env-vars="$ENVVARS" \
+  --memory=1Gi --min-instances=0 --max-instances=2
 
 URL="$(gcloud run services describe staffmind-api --region="$REGION" --format='value(status.url)')"
 HOST="${URL#https://}"
 sed -i "s#REPLACE-WITH-CLOUD-RUN-URL#${HOST}#" frontend/vercel.json
 echo "API: $URL"
-echo "frontend/vercel.json now proxies /api to $HOST. Commit it, then deploy frontend/ on Vercel."
+echo "frontend/vercel.json now proxies /api to $HOST."
+
 if [ "$MODE" != "prod" ]; then
-  echo "Load demo users once: gcloud run jobs create staffmind-seed --region=$REGION --image=$IMAGE --set-cloudsql-instances=$CONN --set-secrets=$SECRETS --set-env-vars=PYTHONPATH=/app,APP_ENV=staging,LLM_PROVIDER=mock --command=python --args=scripts/seed_dev_data.py && gcloud run jobs execute staffmind-seed --region=$REGION --wait"
+  gcloud run jobs deploy staffmind-seed --region="$REGION" --image="$IMAGE" \
+    --set-secrets="$SECRETS" --set-env-vars="PYTHONPATH=/app,APP_ENV=staging,LLM_PROVIDER=mock" \
+    --command=python --args=scripts/seed_dev_data.py
+  gcloud run jobs execute staffmind-seed --region="$REGION" --wait
 fi
