@@ -2,15 +2,6 @@ import { motion } from 'framer-motion';
 import { User, AlertCircle, GripVertical, Sparkles, Flame } from 'lucide-react';
 import type { Lead } from '@/lib/types';
 
-/**
- * LeadKanbanCard — compact card used in the board view on the Leads
- * page. Mirrors the visual language of the kanban cards on the
- * Pipeline page: title + signal pills, score + lifecycle badge,
- * gradient probability-style bar for the score, owner / source meta.
- *
- * Draggable: the parent kanban wires onDragStart and dispatches the
- * status change via LeadsApi.changeStatus on drop.
- */
 
 export type LeadKanbanCardProps = {
   lead: Lead;
@@ -19,9 +10,6 @@ export type LeadKanbanCardProps = {
 };
 
 export const LeadKanbanCard = ({ lead, onSelect, onDragStart }: LeadKanbanCardProps) => {
-  // Stale signal — same threshold as the Lead side panel uses
-  // (computeStale at the top of Leads.tsx). Inlined here so this
-  // component stays self-contained.
   const stale = (() => {
     const sourceTs = lead.firstContactAt ?? lead.createdAt;
     if (!sourceTs) return null;
@@ -47,14 +35,7 @@ export const LeadKanbanCard = ({ lead, onSelect, onDragStart }: LeadKanbanCardPr
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {/* Row 1: lead name only — always single line; truncates on
-              overflow so every card has a predictable header height. */}
           <p className="truncate text-sm font-semibold">{lead.name}</p>
-          {/* Row 2: signal badges (agent / stale / high-value) on a
-              dedicated line. Fixed slot — keeps card heights uniform
-              regardless of how many signals fire, so cards across
-              columns line up at matching row positions on the board.
-              Empty when no signals apply (no badge → no extra height). */}
           {(lead.mqlStatus === 'agent_recommended' || stale || lead.value > 100000) && (
             <div className="mt-1 flex items-center gap-1.5">
               {lead.mqlStatus === 'agent_recommended' && (
@@ -81,8 +62,6 @@ export const LeadKanbanCard = ({ lead, onSelect, onDragStart }: LeadKanbanCardPr
         <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
       </div>
 
-      {/* Score bar — same visual as the probability bar on Opp cards.
-          Honestly handles "not scored" by rendering an empty muted bar. */}
       <div className="mt-2.5 flex items-center gap-2">
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
           {score !== null && (

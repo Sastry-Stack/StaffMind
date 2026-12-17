@@ -1,8 +1,3 @@
-/**
- * A news item's source page reaches StaffMind as a bare address (Today's
- * evidence, relayed by my_focus). It must read "Source" and open that page in
- * a new tab — never "Https · //…" as a dead grey chip.
- */
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';

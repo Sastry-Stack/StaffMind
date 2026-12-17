@@ -1,16 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
-/**
- * Route-level error boundary. Without one, a single page's render error
- * propagates to the root and blanks the ENTIRE app (you lose the nav and can't
- * recover) — which is exactly how a missing import on one Agent Ops page took
- * down everything. This contains a page crash to the content area: the sidebar
- * + header shell stay usable, and the user can retry or navigate away.
- *
- * `resetKey` (the route path) clears the error on navigation, so leaving the
- * broken page recovers automatically.
- */
 interface Props {
   children: ReactNode;
   resetKey?: string;
@@ -27,14 +17,12 @@ export class RouteErrorBoundary extends Component<Props, State> {
   }
 
   componentDidUpdate(prev: Props) {
-    // Recover when the route changes (navigating away from the broken page).
     if (prev.resetKey !== this.props.resetKey && this.state.error) {
       this.setState({ error: null });
     }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // Surface it for debugging; the boundary already keeps the app alive.
     console.error('Route render error:', error, info.componentStack);
   }
 

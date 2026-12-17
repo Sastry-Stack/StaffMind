@@ -30,7 +30,7 @@ describe('a source page cited by its address', () => {
 describe('citationHref', () => {
   it('maps entity citations to their record routes', () => {
     expect(citationHref('opportunity:abc')).toBe('/deals/abc');
-    expect(citationHref('worry:abc')).toBe('/deals/abc'); // worry id IS the opp id
+    expect(citationHref('worry:abc')).toBe('/deals/abc');
     expect(citationHref('account:a1')).toBe('/accounts?account_id=a1');
     expect(citationHref('contact:c1')).toBe('/contacts?contact_id=c1');
     expect(citationHref('lead:l1')).toBe('/leads?lead_id=l1');
@@ -42,20 +42,18 @@ describe('citationHref', () => {
     expect(citationHref('transcript:d4ff')).toBe('/activities');
     expect(citationHref('meeting:m1')).toBe('/activities');
     expect(citationHref('notification:n1')).toBe('/today');
-    // An executed AI action — its record lives on Approvals.
     expect(citationHref('intent:i1')).toBe('/approvals');
   });
 
   it('returns null for unknown kinds or malformed cites (renders as a plain chip)', () => {
     expect(citationHref('mystery:z')).toBeNull();
-    expect(citationHref('opportunity')).toBeNull(); // no id
+    expect(citationHref('opportunity')).toBeNull();
     expect(citationHref('')).toBeNull();
   });
 });
 
 describe('citationLabel — the reader sees a thing, not an identifier', () => {
   it('names the kind and keeps a short id to tell two chips apart', () => {
-    // "transcript:d4ff7214…" told a salesperson nothing about what it was.
     expect(citationLabel('transcript:d4ff7214-6518-478d-aaf3-003c85707926')).toBe('Meeting · d4ff7214');
     expect(citationLabel('opportunity:3f2a91c4-0000-0000-0000-000000000000')).toBe('Deal · 3f2a91c4');
     expect(citationLabel('account:9c1b2d3e-1111-2222-3333-444455556666')).toBe('Account · 9c1b2d3e');
@@ -68,15 +66,10 @@ describe('citationLabel — the reader sees a thing, not an identifier', () => {
   });
 
   it('degrades an unmapped kind to readable words, never to a raw key', () => {
-    // A new tool shipping a new citation kind must not regress the UI to
-    // internals while its label is being added.
     expect(citationLabel('mystery_source:abc')).toBe('Mystery source · abc');
   });
 
   it('names a breakdown as what it is, with no destination promised', () => {
-    // A summary bucket is a number over a set. No page shows exactly that
-    // set, so the chip reads as a breakdown and does not link — pointing
-    // it at one member deal would be a link that lies.
     expect(citationLabel('group:opportunities.stage.closing')).toBe(
       'Breakdown · opportunities.stage.closing',
     );
@@ -97,9 +90,6 @@ describe('toolLabel — the trace names the work, not the function', () => {
   });
 
   it('degrades an unmapped tool to words instead of its function name', () => {
-    // A name no real tool uses. This example once borrowed the name a
-    // real tool later took, and started asserting the opposite of its
-    // point the moment that tool got a label.
     expect(toolLabel('some_future_tool')).toBe('Some future tool');
   });
 });
@@ -133,8 +123,6 @@ describe('citationDisplay — the record, by name', () => {
   });
 
   it('falls back to the kind when there is no name', () => {
-    // Engine evidence refs and synthetic sources carry no name — they must
-    // still read as something, never as a bare identifier.
     expect(citationDisplay(OPP)).toBe('Deal · 3f2a91c4');
     expect(citationDisplay(OPP, '   ')).toBe('Deal · 3f2a91c4');
   });

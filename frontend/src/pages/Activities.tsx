@@ -16,8 +16,6 @@ import {
 import { toActivity, unwrapList } from '@/lib/api/adapters';
 import { toast } from 'sonner';
 
-// BUG-006 — option rows for the link-to picker. Three optional, mutually
-// exclusive backend fields: opportunity_id / lead_id / account_id.
 type LinkKind = 'none' | 'opportunity' | 'lead' | 'account';
 type PickerOption = { id: string; label: string };
 import {
@@ -50,27 +48,9 @@ const daysInMonth = (year: number, month: number) => new Date(year, month + 1, 0
 const startDay = (year: number, month: number) => new Date(year, month, 1).getDay();
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** The server's own ceiling: `GET /activities` is `limit: int = Query(default=50, le=200)`
- *  (src/routers/activities.py:109). One request can never return more. */
 const ACTIVITY_PAGE = 200;
-/** A guard on the loop, not a display cap. If a tenant ever holds more than
- *  this, we stop fetching and SAY so — we never silently show a prefix. */
 const ACTIVITY_MAX = 5000;
 
-/**
- * Load every activity the actor may see, page by page.
- *
- * Reported 2026-12-09: the calendar only ever showed 50. The page asked for
- * `{ page_size: 200 }` -- but this endpoint takes `limit`, not `page_size`.
- * FastAPI ignores an unknown query param, so `limit` fell back to its default
- * of 50 and the request for 200 was never seen. Not a SQL or AI limit: a
- * misspelled parameter, silent on both sides.
- *
- * Renaming it alone would have swapped a 50-row cap for a 200-row one. This
- * page groups every row client-side (calendar cells, status chip counts), so
- * a partial fetch mislabels the whole view -- CLAUDE.md rule 10: no
- * client-side row caps.
- */
 export const fetchAllActivities = async (
   filter: Record<string, string | boolean> = {},
 ): Promise<{ rows: Activity[]; truncated: boolean }> => {
@@ -89,25 +69,18 @@ export const fetchAllActivities = async (
 };
 
 const Activities = () => {
-  // Opened from Today's Meetings cards (2026-12-14): the server filters to
-  // the meetings the card counted (meetingsLink - one module writes the link
-  // and reads it), so the list's total is the card's number.
   const [params] = useSearchParams();
   const meetings = readMeetingsFilter(params);
   const state = useRemoteData(
     ['activities', 'list', meetings],
     () => fetchAllActivities(meetings ? meetingsQuery(meetings) : {}),
-    // The payload is an object now, not an array, so the default
-    // "empty === []" check would never fire and the empty state would be
-    // replaced by a page rendering nothing. A FILTERED list that comes back
-    // empty is an answer ("none this week"), shown on the page with its chip.
     { isEmpty: (d) => !meetings && (!d || d.rows.length === 0) },
   );
   return (
     <RemoteBoundary
       state={state}
       emptyTitle="No activities logged"
-      emptyMessage="No calls, emails, meetings, or tasks recorded yet. Activities appear here as your team works in the StaffMind."
+      emptyMessage="No calls, emails, meetings, or tasks recorded yet. Activities appear here as your team works in the CRM."
     >
       {(d) => <ActivitiesInner remoteActivities={d.rows} truncated={d.truncated} meetings={meetings} />}
     </RemoteBoundary>
@@ -116,10 +89,7 @@ const Activities = () => {
 
 const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null }: {
   remoteActivities: Activity[];
-  /** Set when opened from a Today Meetings card: the chip over the list. */
   meetings?: MeetingsFilter | null;
-  /** True only if the loop hit ACTIVITY_MAX. The page says so rather than
-   *  presenting a prefix as the whole picture. */
   truncated?: boolean;
 }) => {
   const [allActivities, setAllActivities] = useState<Activity[]>(remoteActivities);
@@ -129,43 +99,17 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
     setAllActivities(remoteActivities);
   }, [remoteActivities]);
   const [view, setView] = useState<'timeline' | 'calendar' | 'tasks'>('timeline');
-  // Pass 3.1 — calendar opens on the user's current month, not a hardcoded
-  // March 2024 (DA flagged this as a visibly stale default). When the user
-  // flips into Calendar view and the current month has zero activities, we
-  // auto-jump to the month containing the most-recent activity so the
-  // calendar isn't blank-on-arrival (bug: opened on April 2026 with all 50
-  // activities sitting in March 2026).
   const _now = new Date();
   const [calMonth, setCalMonth] = useState(_now.getMonth());
   const [calYear, setCalYear] = useState(_now.getFullYear());
-  // Track whether the user has manually navigated the calendar — once they
-  // have, we stop auto-jumping so we don't overwrite their navigation.
   const [calNavigated, setCalNavigated] = useState(false);
-  // Day-detail modal: when the user clicks a calendar cell or "+N more",
-  // open this dialog listing every activity on that day so they can read
-  // / click-through entries that are truncated in the cell.
   const [dayDetailKey, setDayDetailKey] = useState<string | null>(null);
   const navigate = useNavigate();
-  // 2026-12-11: the same page serves Talent Solutions. What it LISTS is
-  // already the viewer's own division (the server partitions activities and
-  // tasks like every other record). What differs is creating: "Log a
-  // meeting" (the Services Scribe) and this page's "Log Activity" form pick
-  // Services opportunities and leads, which Staffing cannot reach - so in
-  // Staffing they are not offered, and an activity is logged on its record
-  // (where the meeting-source rules apply). Tasks DO get "Add next step" in
-  // Staffing: the panel's Staffing mode attaches one to a lead, opportunity,
-  // account or contact (0118).
   const { isStaffing } = useDivision();
 
-  // Build the deep-link URL for an activity's linked entity. Returns null
-  // when the activity has no surviving FK link (caller falls back to a
-  // disabled / non-clickable affordance). The `#activity-history` hash is
-  // appended so the target page scrolls straight to the timeline section
-  // instead of dumping the user at the top to hunt for it.
   const linkForActivity = (a: Activity): string | null => {
     if (!a.relatedLink) return null;
     const { kind, id } = a.relatedLink;
-    // A Talent Solutions opportunity (requirement) opens on its own page.
     if (kind === 'requirement') return `/requirements?requirement_id=${id}`;
     if (kind === 'opportunity') return `/deals/${id}#activity-history`;
     if (kind === 'lead') return `/leads?lead_id=${id}#activity-history`;
@@ -181,9 +125,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
   const [showLogModal, setShowLogModal] = useState(false);
   const [showCapture, setShowCapture] = useState(false);
 
-  // BUG-006 — pickers for linking the activity to an opportunity, lead, or
-  // account. All three are optional and mutually exclusive. Lazy-loaded the
-  // first time the modal opens so the page doesn't pay the cost up-front.
   const [linkKind, setLinkKind] = useState<LinkKind>('none');
   const [linkId, setLinkId] = useState<string>('');
   const [oppOptions, setOppOptions] = useState<PickerOption[]>([]);
@@ -223,7 +164,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
           label: str(r.name ?? r.account_name, '(unnamed account)'),
         })).filter(o => o.id));
       } catch {
-        // Non-fatal — picker just stays empty; the user can still log unscoped.
       } finally {
         if (!cancelled) setOptionsLoaded(true);
       }
@@ -239,11 +179,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
   for (let i = 0; i < start; i++) calCells.push(null);
   for (let d = 1; d <= days; d++) calCells.push(d);
 
-  // Backend `occurred_at` is a full ISO timestamp (e.g. "2026-04-15T14:30:00Z")
-  // — the calendar key is just the YYYY-MM-DD prefix in *local time*, so we
-  // bucket by the local date components rather than slicing the UTC string
-  // (otherwise an activity logged late evening shows up on the next day for
-  // users west of UTC).
   const localDateKey = (iso: string): string => {
     if (!iso) return '';
     const t = Date.parse(iso);
@@ -252,8 +187,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
-  // Pre-bucket activities by their local YYYY-MM-DD — saves filtering the
-  // full list 28-31 times per render (one per calendar cell).
   const activitiesByDay: Map<string, Activity[]> = (() => {
     const map = new Map<string, Activity[]>();
     for (const a of allActivities) {
@@ -271,10 +204,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
     return activitiesByDay.get(dateStr) ?? [];
   };
 
-  // Auto-jump on first calendar entry: if the current month has zero
-  // activities, hop to the most-recent activity's month so the calendar
-  // isn't blank when it opens. Only fires until the user navigates
-  // themselves — after that we honour their pick.
   useEffect(() => {
     if (view !== 'calendar' || calNavigated || allActivities.length === 0) return;
     const hasAny = Array.from(activitiesByDay.keys()).some((k) => {
@@ -282,7 +211,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
       return Number(y) === calYear && Number(m) - 1 === calMonth;
     });
     if (hasAny) return;
-    // Find the latest activity by occurred_at and switch the calendar to it.
     let latestKey = '';
     let latestTs = -Infinity;
     for (const a of allActivities) {
@@ -299,8 +227,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, allActivities]);
 
-  // Current real-date markers for the "today" highlight (was hardcoded to
-  // March 12, 2024 — visibly stale once the calendar rolled over).
   const todayDay = _now.getDate();
   const todayMonth = _now.getMonth();
   const todayYear = _now.getFullYear();
@@ -313,7 +239,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
     const description = (fd.get('description') as string) || '';
     const date = (fd.get('date') as string) || new Date().toISOString().split('T')[0];
     const status = (fd.get('status') as string) || 'pending';
-    // BUG-006 — derive display label from the chosen link, if any.
     const linkLabel = (() => {
       if (linkKind === 'none' || !linkId) return '';
       const opts =
@@ -323,7 +248,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
       return opts.find(o => o.id === linkId)?.label ?? '';
     })();
 
-    // Optimistic insert — show immediately in the local list.
     const optimisticId = `ACT-OPT-${Date.now()}`;
     const optimistic: Activity = {
       id: optimisticId,
@@ -338,9 +262,7 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
     setAllActivities(prev => [optimistic, ...prev]);
     setShowLogModal(false);
 
-    // Persist to backend POST /activities. On failure, roll back + toast.
     try {
-      // BUG-006 — pass the chosen related-record id under the right field.
       const body: Record<string, unknown> = {
         activity_type: type,
         subject: title,
@@ -435,7 +357,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
         </div>
       )}
 
-      {/* Filters — only for the activity views, not the task list */}
       {view !== 'tasks' && (
         <div className="flex gap-2 flex-wrap">
           {['all', 'pending', 'overdue', 'completed'].map(status => (
@@ -454,10 +375,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
         </div>
       )}
 
-      {/* An honest absence, never a silent one. The counts above and the
-          calendar below are computed from what was fetched, so if the fetch
-          stopped early the page has to say so — otherwise a partial month
-          reads as a complete one. */}
       {truncated && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200" role="status">
           Showing the most recent {allActivities.length.toLocaleString()} activities.
@@ -485,8 +402,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
             </button>
             <div className="flex items-center gap-2">
               <h3 className="text-lg font-semibold">{monthNames[calMonth]} {calYear}</h3>
-              {/* Jump back to "today" if the user has navigated away. Hidden
-                  when already on the current month so the header stays clean. */}
               {(calMonth !== todayMonth || calYear !== todayYear) && (
                 <button
                   onClick={() => { setCalMonth(todayMonth); setCalYear(todayYear); setCalNavigated(true); }}
@@ -554,10 +469,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
                               </button>
                             );
                           }
-                          // No linked entity (orphan activity) — render as
-                          // non-interactive chip; clicking the cell's "+N more"
-                          // (or the chip itself if you'd rather) opens the day
-                          // detail so the user can still read it in full.
                           return (
                             <button
                               key={a.id}
@@ -630,11 +541,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
                       <span>•</span>
                       <span>{activity.user}</span>
                       <span>•</span>
-                      {/* Use the typed relatedLink (kind + id) when available so
-                          the user can jump to the linked entity. Reuses the
-                          same `linkForActivity()` helper as the calendar so
-                          both views append `#activity-history` and land on
-                          the timeline section instead of the page top. */}
                       {activity.relatedLink && linkForActivity(activity) ? (
                         <Link
                           to={linkForActivity(activity) as string}
@@ -655,10 +561,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
         </div>
       )}
 
-      {/* Day-detail modal — opened from a calendar cell's "+N more" link or
-          from any activity chip whose underlying record has no surviving FK
-          link. Lists every activity on the chosen day with a clickable row
-          that deep-links into the linked entity. */}
       {dayDetailKey && (() => {
           const rows = activitiesByDay.get(dayDetailKey) ?? [];
           const [y, m, d] = dayDetailKey.split('-').map(Number);
@@ -748,7 +650,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
           );
         })()}
 
-      {/* Log Activity Modal */}
       <Dialog open={showLogModal} onOpenChange={(o) => { if (!o) setShowLogModal(false); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -783,7 +684,6 @@ const ActivitiesInner = ({ remoteActivities, truncated = false, meetings = null 
                   <label className="mb-1 block text-xs font-medium text-muted-foreground">Date</label>
                   <input name="date" type="date" defaultValue={new Date().toISOString().split('T')[0]} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring" />
                 </div>
-                {/* BUG-006 — Link to deal OR lead OR account (mutually exclusive). */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-muted-foreground">
                     Link to (optional) <span className="text-muted-foreground/70">— deal OR lead OR account</span>

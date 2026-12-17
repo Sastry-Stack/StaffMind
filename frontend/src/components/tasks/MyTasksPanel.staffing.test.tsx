@@ -1,11 +1,3 @@
-/**
- * MyTasksPanel in Talent Solutions mode (2026-12-11, migration 0118).
- *
- * "Add next step" attaches a task to a Lead, Opportunity, Account or Contact,
- * each picker listing Staffing records only, and each task names what it is
- * attached to with a link to that record. Services keeps its Deal / Lead
- * choice - the control at the bottom.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -22,7 +14,6 @@ vi.mock('@/lib/api/endpoints', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', role: 'account_manager' } }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-// Each picker is a plain button that "picks" a fixed id, named by its kind.
 vi.mock('@/components/pickers', () => {
   const fake = (kind: string) => ({ onChange }: { onChange: (id: string) => void }) =>
     <button type="button" data-testid={`picker-${kind}`} onClick={() => onChange(`${kind}-1`)}>pick {kind}</button>;
@@ -72,7 +63,6 @@ describe('MyTasksPanel - Talent Solutions', () => {
     expect(screen.getByTestId('picker-staffing-opportunity')).toBeInTheDocument();
     fireEvent.click(kinds.getByRole('button', { name: 'Contact' }));
     expect(screen.getByTestId('picker-any-contact')).toBeInTheDocument();
-    // Never the Services pickers.
     expect(screen.queryByTestId('picker-opportunity')).toBeNull();
     expect(screen.queryByTestId('picker-lead')).toBeNull();
   });

@@ -1,21 +1,3 @@
-/**
- * The brief: a record's own fields and its research, side by side — one page,
- * one layout, three cases (account, lead, contact). The sections come in the
- * same order for every kind; only the person slot differs: People we know there
- * for an account, About the prospect for a lead or a contact.
- *
- * Record data first, prose on demand: the header, the researched line and the
- * cards lead; the written Summary opens in the shared AiInsightsDrawer. Every
- * researched value is cited (SourceLink, quote on hover). Research never writes
- * the record — the only write is a person's Use this, through the record's own
- * service on the server.
- *
- * While a run (the company's or the person's) is queued or running the page
- * refetches every 5 s; it marks the
- * brief viewed once, after the first successful load, and keeps that load's
- * "new since you last looked" for the rest of the visit (marking it viewed
- * resets the server's list).
- */
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Loader2, Printer, RefreshCw } from 'lucide-react';
@@ -43,7 +25,6 @@ import { useRemoteData } from '@/lib/api/useRemoteData';
 
 const KINDS: readonly BriefKind[] = ['accounts', 'leads', 'contacts'];
 const LIST_LABEL: Record<BriefKind, string> = { accounts: 'Accounts', leads: 'Leads', contacts: 'Contacts' };
-/** How often an open brief asks again while its run is queued or running. */
 export const BRIEF_POLL_MS = 5000;
 
 const inFlight = (status: string) => status === 'queued' || status === 'running';
@@ -76,7 +57,6 @@ const BriefBody = ({ kind, id, brief, retry }: {
   const summaryRef = useRef<AiInsightsDrawerHandle>(null);
   const [checking, setChecking] = useState(false);
   const [busyField, setBusyField] = useState<string | null>(null);
-  // "New since you last looked", as the first load of this visit saw it.
   const [newIds, setNewIds] = useState<Set<string>>(() => new Set(brief.news.new_ids));
   useEffect(() => {
     setNewIds((prev) => (brief.news.new_ids.every((n) => prev.has(n))
@@ -99,9 +79,6 @@ const BriefBody = ({ kind, id, brief, retry }: {
     }
   };
 
-  // Talent Solutions: Use this never replaces a value the user typed without
-  // asking. The server answers USE_THIS_NEEDS_CONFIRM with both values; this
-  // holds them while the shared confirm dialog asks.
   const [replacing, setReplacing] = useState<
     { fact: BriefFact; current: string; next: string; label: string } | null
   >(null);
@@ -114,8 +91,6 @@ const BriefBody = ({ kind, id, brief, retry }: {
     setBusyField(fact.field);
     let asked = false;
     try {
-      // `replace` is sent only once the person agreed, so an ordinary Use this
-      // (and every Services one) sends exactly what it always did.
       await Research.useThis(kind, id, replace ? { fact_id: fact.id, replace: true } : { fact_id: fact.id });
       toast.success(`Copied onto the ${noun}`);
     } catch (err) {
@@ -181,7 +156,6 @@ const BriefBody = ({ kind, id, brief, retry }: {
             </Button>
           </div>
         </div>
-        {/* Under the name, aligned with it (past the 2.5rem mark + 0.75rem gap). */}
         <div className="sm:pl-[3.25rem]"><KeyFigures figures={brief.key_figures ?? []} /></div>
         <div className="space-y-1.5">
           {brief.researched
@@ -276,7 +250,6 @@ const Brief = () => {
   );
   const data = state.status === 'ok' || state.status === 'partial' ? state.data : null;
 
-  // The latest retry, so the interval below never calls a stale one.
   const retryRef = useRef(state.retry);
   retryRef.current = state.retry;
 
@@ -288,8 +261,6 @@ const Brief = () => {
     return () => clearInterval(t);
   }, [running]);
 
-  // Viewed once, after the first successful load; a failed mark is tried again
-  // on the next load rather than dropped.
   const viewedRef = useRef(false);
   useEffect(() => {
     if (data === null || kind === null || viewedRef.current) return;

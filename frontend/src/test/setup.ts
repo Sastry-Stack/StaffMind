@@ -1,9 +1,5 @@
 import "@testing-library/jest-dom";
 
-// jsdom in this setup exposes `localStorage` as a method-less object (its
-// Storage prototype isn't wired), so any test that calls localStorage.clear()
-// — e.g. the tour suites — dies in beforeEach. Install a real in-memory
-// Storage for both web storages so storage-backed features are testable.
 class MemoryStorage implements Storage {
   #m = new Map<string, string>();
   get length() { return this.#m.size; }

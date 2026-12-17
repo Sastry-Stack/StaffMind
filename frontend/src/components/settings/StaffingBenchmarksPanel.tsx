@@ -1,21 +1,3 @@
-/**
- * Settings → Staffing benchmarks — the organisation's AE ramp policy
- * (Talent Solutions).
- *
- * Three things the Today scorecard reads and nothing else defines: per-cohort
- * targets + red flags, the win % applied to each pipeline stage for every
- * weighted figure, and the alert limits. The SERVER owns the numbers
- * (`GET/PUT /staffing/benchmarks`): it validates, audits and returns the
- * saved config, and says whether this viewer may change it (`can_edit`).
- *
- * The form keeps every value as the TEXT the user typed, so "1.5" or "abc" can
- * be refused on the box that holds it instead of being coerced into something
- * the user did not write. Save sends the WHOLE config (the endpoint is a PUT).
- * Refusals — the client's checks and the server's 422 `details.field` — go
- * through useFieldGuard (CLAUDE.md rule 12), and Save never disables itself
- * because of a value; only while a save is in flight, or for a viewer who may
- * not save at all.
- */
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, RotateCcw, Save } from 'lucide-react';
 import { toast } from 'sonner';
@@ -64,7 +46,6 @@ const WIN_ROWS: { key: WinKey; label: string }[] = [
   { key: 'interviews', label: 'Client interviews' },
   { key: 'offer', label: 'Offer / start pending' },
 ];
-/** Money targets: one per KIND of money, never added together. */
 const TARGET_ROWS: { key: TargetKey; label: string; per: string }[] = [
   { key: 'weekly_gp_per_week', label: 'Weekly GP (T&M + Enterprise)', per: 'per week' },
   { key: 'hiring_fees_per_quarter', label: 'Hiring fees (Full-Time)', per: 'per quarter' },
@@ -83,8 +64,6 @@ const COHORT_FALLBACK_LABEL: Record<StaffingCohort, string> = {
   days_181_plus: 'Days 181+',
 };
 
-/** Form field ids. They match the server's `details.field` paths, plus a
- *  `.min` / `.max` suffix for the two halves of a range. */
 type FieldKey = string;
 type FormValues = Record<FieldKey, string>;
 
@@ -124,7 +103,6 @@ const parseWhole = (
 const isRefusal = (v: unknown): v is Refusal =>
   typeof v === 'object' && v !== null && 'field' in v;
 
-/** Form text → config, or the FIRST refusal in screen order. */
 const fromForm = (f: FormValues): StaffingBenchmarkConfig | Refusal => {
   const cohorts = {} as Record<StaffingCohort, StaffingCohortBenchmark>;
   for (const ck of COHORT_KEYS) {
@@ -160,7 +138,6 @@ const fromForm = (f: FormValues): StaffingBenchmarkConfig | Refusal => {
   }
   const targets = {} as StaffingBenchmarkConfig['targets'];
   for (const { key } of TARGET_ROWS) {
-    // Dollars may be typed with separators ("50,000"); an empty box = no target.
     const raw = (f[`targets.${key}`] ?? '').replace(/[,s$]/g, '');
     const v = parseWhole(raw, `targets.${key}`, { lo: 0, hi: TARGET_MAX, optional: true });
     if (isRefusal(v)) return v;
@@ -169,8 +146,6 @@ const fromForm = (f: FormValues): StaffingBenchmarkConfig | Refusal => {
   return { cohorts, win_pct, targets, alerts };
 };
 
-/** A server `details.field` names a range without saying which half; the
- *  "upper below lower" refusal belongs on the max box, anything else on min. */
 const fieldForServer = (field: string, message: string, known: FormValues): FieldKey | null => {
   if (field in known) return field;
   if (`${field}.min` in known) return /upper/i.test(message) ? `${field}.max` : `${field}.min`;

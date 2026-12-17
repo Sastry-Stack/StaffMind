@@ -2,8 +2,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { currentFiscalPeriod } from './Forecasting';
 
-// Pin "now" to 2026-07-16 (noon UTC → July in every timezone) so the fiscal
-// quarter is deterministic regardless of the runner's clock/zone.
 describe('currentFiscalPeriod — fiscal-aware default (QA #18)', () => {
   beforeAll(() => {
     vi.useFakeTimers();

@@ -1,24 +1,3 @@
-/**
- * Generic combobox picker backed by an arbitrary fetcher.
- *
- * Phase 1 Slice A — eliminates the "paste a UUID" anti-pattern across
- * Create Lead / Create Opportunity / Reassign / Convert wizards. Build
- * one generic <EntityPicker> + a thin wrapper per entity type so every
- * picker shares the same UX (popover, type-ahead, empty state).
- *
- * Usage:
- *   <EntityPicker
- *     value={accountId}
- *     onChange={setAccountId}
- *     placeholder="Pick an account"
- *     loader={() => Accounts.list({ page_size: 200 })
- *                     .then((r) => unwrapList(r, (a) => ({ id: a.id, label: a.name })))}
- *   />
- *
- * The `loader` callback returns a plain `EntityOption[]`. Concrete pickers
- * (AccountPicker / ContactPicker / etc.) below wire the loader once so
- * pages don't have to repeat the adapter logic.
- */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Check, Loader2, AlertCircle, Plus, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -35,14 +14,8 @@ import { cn } from '@/lib/utils';
 export type EntityOption = {
   id: string;
   label: string;
-  // Optional secondary line shown under the label in the dropdown row.
   hint?: string | null;
-  // Optional default currency (regions carry one) so a caller can default a
-  // money field when the option is picked. Purely advisory data on the option.
   currency?: string | null;
-  // Optional owning region (accounts carry one) so a caller can default a
-  // region field when the option is picked. Advisory in the same way
-  // `currency` is: the picker never acts on it, the caller decides.
   regionId?: string | null;
 };
 
@@ -53,32 +26,13 @@ type Props = {
   placeholder?: string;
   disabled?: boolean;
   emptyMessage?: string;
-  // When `null`, the picker treats the dependency as "not yet ready" and
-  // shows a disabled state — used for ContactPicker which needs an
-  // account_id to fetch contacts for.
   dependencyKey?: string | null;
-  // Force a re-fetch when this changes (e.g. account_id for contacts).
   reloadKey?: unknown;
-  // Side-effect when the active value's option is resolved — lets the
-  // caller capture the chosen label (e.g. to default an opportunity name
-  // from the account name).
   className?: string;
   testid?: string;
-  /** When provided, renders a "+ Add new" footer button in the popover.
-   *  Callers wire this to open an inline create modal (and typically
-   *  gate visibility by role themselves before passing the callback). */
   onAddNew?: () => void;
-  /** Label for the onAddNew footer button. The Plus icon is rendered
-   *  automatically — pass plain text only (e.g. "Add new region"). */
   addNewLabel?: string;
-  /** Show an inline "×" to CLEAR the current selection (emits onChange('',
-   *  null)). Default true — required fields still validate on submit; set
-   *  false only where an empty value is genuinely never allowed. */
   clearable?: boolean;
-  /** Server-side type-ahead. Without this, the picker filters the base
-   *  loader's page CLIENT-side — record #201 of a large directory was
-   *  unpickable everywhere. When provided, typing calls this (debounced)
-   *  and the server does the matching over the full population. */
   searchLoader?: (query: string) => Promise<EntityOption[]>;
 };
 
@@ -104,8 +58,6 @@ export const EntityPicker = ({
   const [options, setOptions] = useState<EntityOption[] | typeof _LOADING | { error: string }>(_LOADING);
   const [baseOptions, setBaseOptions] = useState<EntityOption[]>([]);
   const [query, setQuery] = useState('');
-  // The chosen option is remembered so a server-searched selection keeps
-  // its label even after the result set changes underneath it.
   const [chosen, setChosen] = useState<EntityOption | null>(null);
   const searchSeq = useRef(0);
 
@@ -145,12 +97,11 @@ export const EntityPicker = ({
     const t = setTimeout(() => {
       searchLoader(q)
         .then((rows) => {
-          if (seq !== searchSeq.current) return; // superseded
+          if (seq !== searchSeq.current) return;
           setOptions(Array.isArray(rows) ? rows : []);
         })
         .catch(() => {
           if (seq !== searchSeq.current) return;
-          // Degrade to the base page — never a broken popover mid-typing.
           setOptions(baseOptions);
         });
     }, 250);
@@ -173,17 +124,6 @@ export const EntityPicker = ({
     : placeholder;
 
   return (
-    // `modal` is REQUIRED, not cosmetic (fixed 2026-08-25). Radix Dialog is
-    // modal by default, which wraps the dialog in react-remove-scroll — that
-    // blocks wheel/touch scrolling everywhere EXCEPT the dialog's own subtree.
-    // PopoverContent is portaled to document.body, i.e. OUTSIDE that subtree,
-    // so the list rendered a scrollbar but the wheel event was swallowed:
-    // inside any modal (New Account, Create Lead, Opportunity Quick Create) a
-    // long list was unscrollable and only the first ~7 rows were reachable.
-    // A modal Popover mounts its own scroll lock LAST, which whitelists its own
-    // content and hands scrolling back. Latent since this component was
-    // written; Industry (33 rows) was simply the first list long enough to
-    // need scrolling — Region has 4, Service Offering 3.
     <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger asChild>
         <button
@@ -202,9 +142,6 @@ export const EntityPicker = ({
           <span className="truncate">{triggerLabel}</span>
           <span className="flex shrink-0 items-center gap-1">
             {clearable && selected && ready && !disabled && (
-              // Not a <button> — nesting a button inside the trigger button is
-              // invalid HTML. A role="button" span with stopped propagation
-              // clears the value without opening the popover.
               <span
                 role="button"
                 tabIndex={-1}
@@ -228,15 +165,6 @@ export const EntityPicker = ({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        // z-[70] lifts above z-50 modals (Leads Create Lead, Settings Add)
-        // so the dropdown never gets hidden behind another layer.
-        //
-        // side="bottom" forces the popover to open below the trigger; with
-        // avoidCollisions (default true) it still flips when there's truly
-        // no room. Inline maxHeight binds the popover to the remaining
-        // viewport space via Radix's CSS variable, with a sane fallback
-        // so internal scroll handles any overflow instead of bleeding past
-        // the modal's frame.
         className="z-[70] w-[--radix-popover-trigger-width] overflow-hidden p-0 flex flex-col"
         align="start"
         side="bottom"

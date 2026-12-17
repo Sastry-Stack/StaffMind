@@ -76,8 +76,6 @@ const Landing = () => {
   const { isAuthenticated } = useAuth();
   const { scrollYProgress } = useScroll();
 
-  // MISSION-005 — Today is the front door post-auth (Dashboard remains
-  // reachable from the sidebar for the legacy overview).
   const handleLaunchApp = () => {
     if (isAuthenticated) {
       navigate('/today');
@@ -95,7 +93,6 @@ const Landing = () => {
   return (
     <>
     <div className="min-h-screen bg-background overflow-x-hidden">
-      {/* Nav */}
       <nav className="fixed top-0 z-50 w-full border-b border-border/50 bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2">
@@ -133,9 +130,7 @@ const Landing = () => {
         )}
       </nav>
 
-      {/* Hero */}
       <section className="relative overflow-hidden pt-20 pb-20 sm:pt-24 sm:pb-32">
-        {/* Animated background mesh */}
         <div className="absolute inset-0 overflow-hidden">
           <motion.div
             animate={{ scale: [1, 1.2, 1], rotate: [0, 5, 0] }}
@@ -152,7 +147,6 @@ const Landing = () => {
             transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }}
             className="absolute top-1/3 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-warning/5 blur-3xl"
           />
-          {/* Grid pattern */}
           <div className="absolute inset-0 bg-[linear-gradient(hsl(var(--border)/0.3)_1px,transparent_1px),linear-gradient(90deg,hsl(var(--border)/0.3)_1px,transparent_1px)] bg-[size:60px_60px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,black_70%,transparent_110%)]" />
         </div>
 
@@ -181,7 +175,7 @@ const Landing = () => {
                   transition={{ delay: 0.3 }}
                   className="block"
                 >
-                  Not a StaffMind of records.
+                  Not a CRM of records.
                 </motion.span>
                 <motion.span
                   initial={{ opacity: 0, y: 20 }}
@@ -221,7 +215,6 @@ const Landing = () => {
             </motion.div>
           </div>
 
-          {/* Dashboard preview */}
           <motion.div
             initial={{ opacity: 0, y: 60 }}
             animate={{ opacity: 1, y: 0 }}
@@ -236,12 +229,6 @@ const Landing = () => {
                 <div className="h-3 w-3 rounded-full bg-success/60" />
                 <span className="ml-2 text-xs text-muted-foreground">{BRAND_NAME} — Mission Control (illustrative preview)</span>
               </div>
-              {/* Landing-page preview KPIs. These are illustrative
-                  values chosen to match the shape of the demo dataset the
-                  visitor will see after signing in (see MANUAL_TEST_GUIDE.md).
-                  Kept as constants — the landing page is pre-auth so we
-                  can't fetch real KPIs, and empty placeholders ('—') look
-                  broken. Trend deltas are directional hints, not claims. */}
               <div className="grid grid-cols-4 gap-4 p-6">
                 {[
                   { label: 'Total Pipeline',   value: '$6.9M',  delta: '+18% QoQ',   color: 'text-primary'    },
@@ -308,7 +295,6 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Trust Bar */}
       <section className="relative border-y border-border/50 bg-card/30 py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <p className="mb-6 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">Built for enterprise revenue teams</p>
@@ -329,7 +315,6 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Stats */}
       <section id="stats" className="relative py-20 sm:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
@@ -353,7 +338,6 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Features */}
       <section id="features" className="relative py-20 sm:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto mb-16 max-w-2xl text-center">
@@ -381,7 +365,6 @@ const Landing = () => {
                 transition={{ delay: i * 0.1 }}
                 className="group relative rounded-2xl border border-border bg-card p-6 shadow-card transition-all hover:border-primary/30 hover:shadow-glow overflow-hidden"
               >
-                {/* Hover gradient */}
                 <div className={`absolute inset-0 bg-gradient-to-br ${feature.gradient} opacity-0 group-hover:opacity-[0.03] transition-opacity duration-500`} />
                 <div className={`relative mb-4 inline-flex items-center justify-center rounded-xl bg-gradient-to-br ${feature.gradient} p-3 text-white shadow-lg`}>
                   <feature.icon className="h-6 w-6" />
@@ -397,7 +380,6 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Capabilities / Lifecycle */}
       <section className="relative py-20 sm:py-28 bg-card/50">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid gap-16 lg:grid-cols-2 lg:items-center">
@@ -481,15 +463,14 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Comparison Table */}
       <section id="comparison" className="relative py-20 sm:py-28">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
           <div className="mb-16 text-center">
             <span className="mb-4 inline-block rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning">WHY {BRAND_NAME.toUpperCase()}</span>
             <h2 className="mb-4 text-3xl font-bold tracking-tight sm:text-4xl">
-              Legacy StaffMind vs <span className="text-gradient">an AI-native StaffMind</span>
+              A traditional CRM vs <span className="text-gradient">an AI-native StaffMind</span>
             </h2>
-            <p className="text-muted-foreground">See why teams are moving beyond the StaffMind of records</p>
+            <p className="text-muted-foreground">See why teams are moving beyond the CRM of records</p>
           </div>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -500,7 +481,7 @@ const Landing = () => {
             <div className="grid grid-cols-3 border-b border-border bg-muted/30 p-4 text-sm font-semibold">
               <span>Capability</span>
               <span className="text-center text-gradient">{BRAND_NAME}</span>
-              <span className="text-center text-muted-foreground">Legacy StaffMind</span>
+              <span className="text-center text-muted-foreground">CRM</span>
             </div>
             {comparisonRows.map((row, i) => (
               <motion.div
@@ -528,7 +509,6 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Testimonials */}
       <section id="testimonials" className="relative py-20 sm:py-28 bg-card/50">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mb-16 text-center">
@@ -570,7 +550,6 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* CTA */}
       <section className="relative py-20 sm:py-28">
         <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
           <motion.div
@@ -579,7 +558,6 @@ const Landing = () => {
             viewport={{ once: true }}
             className="relative overflow-hidden rounded-3xl gradient-primary p-12 shadow-glow sm:p-16"
           >
-            {/* Decorative circles */}
             <div className="absolute -top-20 -right-20 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
             <div className="absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
             <div className="relative">
@@ -587,7 +565,7 @@ const Landing = () => {
                 Ready to Run Your Revenue?
               </h2>
               <p className="mb-8 text-primary-foreground/80 max-w-lg mx-auto">
-                Move beyond the StaffMind of records. Put an AI organization to work on your book — governed, audited, and grounded in your own data.
+                Move beyond the CRM of records. Put an AI organization to work on your book — governed, audited, and grounded in your own data.
               </p>
               <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
                 <button
@@ -605,7 +583,6 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Footer */}
       <footer className="border-t border-border py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">

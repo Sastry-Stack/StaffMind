@@ -1,11 +1,3 @@
-/**
- * RiskBadge — a consistent risk-level chip.
- *
- * Accepts either a level string (low | medium | high | critical) or a numeric
- * risk score (with an optional max) and renders a toned chip. Purely a
- * presentation of a risk value the backend already computed — it never
- * derives risk itself (the Deal Coach owns risk).
- */
 import * as React from 'react';
 import { AlertTriangle, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -27,7 +19,6 @@ const LEVEL_ICON: Record<RiskLevel, React.ComponentType<{ className?: string }>>
   critical: AlertTriangle,
 };
 
-/** Map a 0..max score onto a level. Thresholds mirror the coach bands. */
 export const scoreToLevel = (score: number, max = 10): RiskLevel => {
   const pct = max > 0 ? score / max : 0;
   if (pct >= 0.6) return 'critical';
@@ -37,12 +28,9 @@ export const scoreToLevel = (score: number, max = 10): RiskLevel => {
 };
 
 export interface RiskBadgeProps {
-  /** Explicit level, or omit and pass `score`. */
   level?: RiskLevel;
-  /** Numeric score — mapped to a level via `scoreToLevel`. */
   score?: number;
   scoreMax?: number;
-  /** Show the numeric score alongside the level label. */
   showScore?: boolean;
   showIcon?: boolean;
   size?: 'sm' | 'md';

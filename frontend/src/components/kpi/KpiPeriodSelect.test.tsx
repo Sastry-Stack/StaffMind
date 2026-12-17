@@ -1,15 +1,3 @@
-/**
- * KpiPeriodSelect — the custom-range fields must be readable.
- *
- * Reported 2026-07-28: the dates rendered as "06/28/202" — the year cut off.
- * Two `flex-1` date inputs shared roughly 95px inside a w-56 popover, while a
- * native date control needs ~120px for MM/DD/YYYY plus its calendar button.
- * They are stacked full-width now, which removes the squeeze at any font size.
- *
- * These tests pin the things that caused or hid the bug: full-width inputs
- * (never flex-1 sharing a row), visible labels rather than two identical boxes,
- * and the min/max guard that stops an inverted range.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
@@ -35,7 +23,6 @@ describe('KpiPeriodSelect — custom range fields', () => {
     for (const name of ['From', 'To']) {
       const input = screen.getByLabelText(name);
       expect(input.className).toContain('w-full');
-      // flex-1 is what squeezed the year out of view.
       expect(input.className).not.toContain('flex-1');
     }
   });
@@ -49,7 +36,6 @@ describe('KpiPeriodSelect — custom range fields', () => {
   it('guards against an inverted range via min/max', () => {
     open();
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-03-01' } });
-    // The end field cannot be set before the start.
     expect(screen.getByLabelText('To')).toHaveAttribute('min', '2026-03-01');
   });
 
@@ -63,15 +49,6 @@ describe('KpiPeriodSelect — custom range fields', () => {
   });
 });
 
-/**
- * The pill must not hide the YEAR of a custom range.
- *
- * Found live 2026-07-28: a 2023-01-28 → 2026-07-28 range rendered as
- * "Jan 28 – Jul 28". That reads as a six-month window inside one year, not the
- * three and a half years it actually covers — the control was understating its
- * own filter, which then made every KPI beneath it look wrong rather than
- * wide.
- */
 describe('KpiPeriodSelect — custom range label', () => {
   const trigger = (range: { period: 'custom'; start: string; end: string }) => {
     render(<KpiPeriodSelect value={range} onChange={vi.fn()} />);
@@ -111,7 +88,6 @@ describe('KpiPeriodSelect — a long range must not widen the row', () => {
     );
     const trigger = screen.getByLabelText('KPI period');
     expect(trigger.className).toContain('max-w-[15rem]');
-    // Nothing is lost — the whole range is on the title.
     expect(trigger).toHaveAttribute('title', expect.stringContaining('2022'));
     expect(trigger.querySelector('.truncate')).not.toBeNull();
   });

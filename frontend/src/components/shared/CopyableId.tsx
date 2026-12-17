@@ -1,9 +1,3 @@
-/**
- * CopyableId — the ONE chip for showing a human-readable short id (OPP-6F08B9,
- * …) that the user can copy (CLAUDE.md rule 12). Click to copy; a brief check
- * confirms. Monospace so ids stay legible. Used on listing rows and record
- * headers alike.
- */
 import { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 
@@ -12,13 +6,12 @@ export const CopyableId = ({ value, className = '' }: { value: string; className
   if (!value) return null;
 
   const copy = async (e: React.MouseEvent) => {
-    e.stopPropagation(); // never trigger the row's onRowClick
+    e.stopPropagation();
     try {
       await navigator.clipboard.writeText(value);
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {
-      /* clipboard blocked (insecure context) — no-op, id stays visible */
     }
   };
 

@@ -1,14 +1,3 @@
-/**
- * Tour CONTENT + routing rules.
- *
- * The engine is tested in ProductTour.test.tsx; this file guards the data and
- * the two rules that made page tours work at all:
- *   • dynamic routes resolve by prefix — `/opportunities/<uuid>` is the densest
- *     screen in the app and exact-match lookup told it it had no tour;
- *   • a step carrying a `route` survives resolution even though its target
- *     cannot exist yet, or the cross-page tour would resolve to nothing and
- *     refuse to start.
- */
 import { describe, it, expect } from 'vitest';
 
 import {
@@ -29,10 +18,8 @@ describe('authored tour content', () => {
   });
 
   it('resolves a DYNAMIC route by prefix (the Deal Workspace)', () => {
-    // The bug this pins: '/opportunities/abc-123' never equals a literal key.
     const t = tourForPath('/opportunities/4f2a8c31-0000-4a00-8000-000000000000');
     expect(t?.id).toBe('deal');
-    // ...and the list page must still get its OWN tour, not the deal one.
     expect(tourForPath('/opportunities')?.id).toBe('opportunities');
   });
 
@@ -47,7 +34,6 @@ describe('authored tour content', () => {
       for (const s of tour.steps) {
         expect(s.target, `${tour.id}: step without target`).toBeTruthy();
         expect(s.title, `${tour.id}: step without title`).toBeTruthy();
-        // A real explanation, not a placeholder.
         expect(s.body.length, `${tour.id}/${s.title}: body too short`).toBeGreaterThan(30);
       }
     }
@@ -72,8 +58,6 @@ describe('the complete app tour', () => {
   });
 
   it('survives resolution when NONE of its targets are on screen yet', () => {
-    // The regression: filtering purely on current DOM emptied this tour, so it
-    // refused to start. Routed steps must be kept and judged after navigation.
     const kept = resolveSteps(FULL_APP_TOUR.steps, () => false);
     expect(kept.length).toBe(FULL_APP_TOUR.steps.length);
   });

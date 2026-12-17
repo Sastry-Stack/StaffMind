@@ -1,13 +1,3 @@
-/**
- * Company details for a NEW-company lead: website, industry, staff, city,
- * country. ONE component for the create form and the edit drawer (rule 12),
- * rendered only in the new-company branch (rule 11) — a lead against an
- * existing account never shows these; the account holds them.
- *
- * Industry is the same catalog picker the account form uses. Country is stored
- * as ISO 3166-1 alpha-2 (the lead column is String(2)); the account service
- * normalises it to the canonical name on conversion.
- */
 import { IndustryTypePicker } from '@/components/pickers';
 import { COUNTRIES } from '@/lib/countries';
 

@@ -1,25 +1,3 @@
-/**
- * DecideSeatDialog — close ONE seat Won or Lost (0113).
- *
- * Won used to be one click and Lost a free-text confirm. Neither said enough:
- * a won seat is a PLACEMENT, and a placement has dates (the backlog and the
- * account's placements both read them); a lost seat is a lesson, and a lesson
- * nobody can count is not one — "rate" vs "competitor" vs "client hold" is the
- * question a Head of Operations actually asks.
- *
- * Won: start date (prefilled from the role's start, else today) and, for
- * every type but Full-Time, an end date prefilled as start + the role's
- * duration. That prefill is CALENDAR arithmetic, not money. A Full-Time hire
- * is permanent — the server refuses an end date for it — so the field is not
- * rendered at all (rule 11: a field that only makes sense in one branch does
- * not appear in the other). The "what this win adds" line prints a figure the
- * server already computed for the role and does nothing to it.
- *
- * Lost: a reason from the fixed list (required) plus an optional note.
- *
- * Server refusals that name a field (`details.field`) land on that field via
- * the same `guard.block` as the client checks.
- */
 import { useEffect, useId, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -50,11 +28,6 @@ const SERVER_FIELD: Record<string, Field> = {
   start_date: 'start', end_date: 'end', loss_reason: 'loss_reason', reason: 'note',
 };
 
-/**
- * `iso` + `months`, as a calendar date (yyyy-mm-dd). Day clamped to the end of
- * the target month, so Jan 31 + 1 month is Feb 28/29, not Mar 3. Dates only —
- * nothing here touches money.
- */
 export const addMonthsISO = (iso: string, months: number): string => {
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return '';
@@ -66,7 +39,6 @@ export const addMonthsISO = (iso: string, months: number): string => {
   return `${target.getFullYear()}-${mm}-${dd}`;
 };
 
-/** What a win on this role adds — a server figure, displayed as is. */
 const winAdds = (role: StaffingRole | null): string => {
   if (!role) return '';
   if (!role.has_rates) return 'No rates on this requirement yet, so this win adds no profit anywhere until the owner adds them.';
@@ -86,7 +58,6 @@ export const DecideSeatDialog = ({ open, outcome, requirementId, position, role,
   outcome: 'won' | 'lost';
   requirementId: string;
   position: StaffingPosition | null;
-  /** The role the seat belongs to; null for a seat outside any role. */
   role: StaffingRole | null;
   onClose: () => void;
   onSaved: (req: StaffingRequirement) => void;
@@ -112,8 +83,6 @@ export const DecideSeatDialog = ({ open, outcome, requirementId, position, role,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, outcome, position?.id]);
 
-  // Moving the start drags a prefilled end along with it, so the two do not
-  // silently disagree with the role's duration.
   const changeStart = (v: string) => {
     if (!permanent && role?.duration_months && start && end === addMonthsISO(start, role.duration_months) && v) {
       setEnd(addMonthsISO(v, role.duration_months));
@@ -211,7 +180,6 @@ export const DecideSeatDialog = ({ open, outcome, requirementId, position, role,
             <FieldError guard={guard} field="note" />
           </div>
         </div>
-        {/* Never disabled for an empty field — busy only. */}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} disabled={busy}
             className="rounded-lg border border-border bg-card px-3.5 py-1.5 text-sm hover:bg-accent disabled:opacity-50">

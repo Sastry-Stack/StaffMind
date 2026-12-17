@@ -1,11 +1,3 @@
-/**
- * SectionPanel — the standard titled content container.
- *
- * Composes the shadcn Card primitive with a consistent, dense header
- * (icon + title + optional description + right-aligned actions) and an
- * optional footer. Use this instead of hand-rolling Card + header markup on
- * every page.
- */
 import * as React from 'react';
 import { LucideIcon } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -15,10 +7,8 @@ export interface SectionPanelProps {
   title?: React.ReactNode;
   description?: React.ReactNode;
   icon?: LucideIcon;
-  /** Right-aligned header actions. */
   actions?: React.ReactNode;
   footer?: React.ReactNode;
-  /** Remove inner padding on the body (e.g. when wrapping a DataTable). */
   flush?: boolean;
   children: React.ReactNode;
   className?: string;

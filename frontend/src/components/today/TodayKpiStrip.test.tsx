@@ -1,8 +1,3 @@
-/**
- * TodayKpiStrip — role-driven KPI row. Mocks Today.kpis to prove tiles render
- * with their "so what" sublabel, the period selector refetches, and the strip
- * self-hides when the role has no tiles (honest — no empty strip).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -46,16 +41,16 @@ describe('TodayKpiStrip', () => {
     renderStrip();
     expect(await screen.findByText('Attainment')).toBeInTheDocument();
     expect(screen.getByText('25%')).toBeInTheDocument();
-    expect(screen.getByText(/behind pace/)).toBeInTheDocument(); // the "so what"
-    expect(screen.getByText('$1.2M')).toBeInTheDocument(); // short currency
+    expect(screen.getByText(/behind pace/)).toBeInTheDocument();
+    expect(screen.getByText('$1.2M')).toBeInTheDocument();
   });
 
   it('switches period via the slim popover and refetches', async () => {
     api.kpis.mockResolvedValue(leadershipTiles('quarter'));
     renderStrip();
     await screen.findByText('Attainment');
-    expect(api.kpis).toHaveBeenCalledWith({ period: 'quarter' }); // default range
-    fireEvent.click(screen.getByLabelText('KPI period')); // open the popover
+    expect(api.kpis).toHaveBeenCalledWith({ period: 'quarter' });
+    fireEvent.click(screen.getByLabelText('KPI period'));
     fireEvent.click(await screen.findByText('Year'));
     await waitFor(() => expect(api.kpis).toHaveBeenCalledWith({ period: 'year' }));
   });

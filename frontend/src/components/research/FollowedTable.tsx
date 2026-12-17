@@ -1,17 +1,3 @@
-/**
- * The companies, or the people, being followed — one table for both, on the
- * shared EntityGrid (server pagination; the routes take no keyword, so the grid
- * shows no search box).
- *
- * "Spent, 30 days" renders only when the server sent it: it sends `spent_30d`
- * to leadership alone, so the column follows the data rather than a role check
- * of its own. "Also competitors" (companies) follows the competitors research
- * names for that company. Unfollow — offered for what is followed on its own or
- * as a competitor; a record's subject is followed because the record exists —
- * goes through the shared ConfirmActionDialog, and the server's reason is shown
- * if it refuses (a followed person can be dropped only by who followed them or
- * a manager).
- */
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -41,7 +27,6 @@ const unfollowMessage = (kind: Kind, name: string) =>
 
 export const FollowedTable = ({ kind, reloadKey = 0 }: {
   kind: Kind;
-  /** Bump to read the table again (the page does after a new follow). */
   reloadKey?: number;
 }) => {
   const [version, setVersion] = useState(0);

@@ -1,11 +1,3 @@
-/**
- * About the company: the record's value above the research, row by row, then
- * the Use this note and what was looked for and not found (only once
- * something has been looked for — the server sends an empty list before).
- * When several registered companies share the name and the record gives no
- * website (`ask_for_website`), the card says so and asks for the website —
- * nothing is researched against a guess.
- */
 import { Link } from 'react-router-dom';
 
 import type { BriefFact, BriefKind, BriefOut } from '@/lib/api/endpoints';
@@ -19,13 +11,8 @@ export const AboutCompanyCard = ({ kind, recordId, about, onUseThis, busyField =
   recordId: string;
   about: BriefOut['about_company'];
   onUseThis: (fact: BriefFact) => void;
-  /** The field whose Use this is in flight. */
   busyField?: string | null;
-  /** The latest run's note: on an ambiguous run, it names the candidates. */
   runNote?: string | null;
-  /** The account whose record the rows show. On a contact's or an
-   *  account-lead's brief the rows are the ACCOUNT's, so the card names and
-   *  links the account, not the person's record. */
   accountId?: string | null;
 }) => {
   const [ownerKind, ownerId] = kind !== 'accounts' && accountId ? ['accounts' as const, accountId] : [kind, recordId];

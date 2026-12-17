@@ -1,12 +1,3 @@
-/**
- * CloseDealDialog — the blocked-field contract.
- *
- * Governance means this dialog refuses to submit more often than most: a win
- * reason, an "Other" explanation, and — when finalizing a hard win (RD §C.2) —
- * a governed exception plus an evidence reference. A toast said WHAT was
- * missing but never WHERE, so these tests pin that the offending field is
- * marked invalid, names its own error, and takes focus.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -17,8 +8,6 @@ vi.mock('@/lib/api/endpoints', () => ({
   Opportunities: { closeWon: vi.fn(), closeLost: vi.fn() },
 }));
 vi.mock('@/lib/api/adapters', () => ({ toOpportunity: (o: unknown) => o }));
-// The attach-proof section has its own suite; stub it out so this one stays
-// about validation.
 vi.mock('@/components/shared/SupportingDocuments', () => ({
   SupportingDocuments: () => null,
 }));
@@ -30,10 +19,6 @@ import { toast } from 'sonner';
 const api = OpportunitiesApi as unknown as Record<string, ReturnType<typeof vi.fn>>;
 const errorToast = (toast as unknown as { error: ReturnType<typeof vi.fn> }).error;
 
-// `value` + `currency` are the PURSUIT ESTIMATE the dialog shows beside the
-// closed-amount intake. They are read-only there — the dialog must never write
-// them back — but the intake cannot state its fallback ("leave blank and this
-// books the pursued amount") without them.
 const OPP = {
   id: 'opp-1',
   name: 'TechCorp Legacy Replatform',
@@ -61,14 +46,13 @@ beforeEach(() => {
 
 describe('CloseDealDialog — blocked fields', () => {
   it('highlights the evidence reference when finalizing without one', async () => {
-    openWon('finalize'); // finalize forced on — evidence is required
+    openWon('finalize');
     fireEvent.change(screen.getByLabelText('How is this win evidenced? *'),
       { target: { value: 'customer_paper' } });
     fireEvent.click(screen.getByRole('button', { name: 'Finalize Win' }));
 
     const field = screen.getByLabelText('Evidence reference *');
     await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'));
-    // Named at the field, not only in a toast that floats in a corner.
     expect(screen.getByRole('alert')).toHaveTextContent(/evidence reference/i);
     expect(errorToast).toHaveBeenCalledWith(
       'Add an evidence reference (a PO#, order-form link, or id).');
@@ -100,14 +84,9 @@ describe('CloseDealDialog — blocked fields', () => {
   });
 
   it('refuses a plain close with no win reason, and says how many are needed', async () => {
-    // Win reasons became MULTI-select (2026-08-13), so this is a GROUP of
-    // toggles rather than a <select> — the refusal marks the group.
     openWon('close');
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Win' }));
 
-    // The contract is what the USER sees plus the refusal itself: the group is
-    // ring-highlighted (a class, not an attribute — see useFieldGuard.badGroup),
-    // the sentence names the fix, and nothing was submitted.
     const group = screen.getByRole('group', { name: 'Win reasons' });
     expect(group.className).toMatch(/ring-destructive/);
     expect(screen.getByRole('alert'))
@@ -116,7 +95,6 @@ describe('CloseDealDialog — blocked fields', () => {
   });
 
   it('sends EVERY reason the user picked, not just the last one', async () => {
-    // The whole point of the change: the old single select discarded the rest.
     api.closeWon.mockResolvedValue({ id: 'opp-1' });
     openWon('close');
     fireEvent.click(screen.getByRole('checkbox', { name: /Competitive Pricing/ }));
@@ -134,7 +112,7 @@ describe('CloseDealDialog — blocked fields', () => {
     const pricing = screen.getByRole('checkbox', { name: /Competitive Pricing/ });
     fireEvent.click(pricing);
     fireEvent.click(screen.getByRole('checkbox', { name: /Strong Relationship/ }));
-    fireEvent.click(pricing);                       // toggle it back off
+    fireEvent.click(pricing);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Win' }));
 
     await waitFor(() => expect(api.closeWon).toHaveBeenCalled());
@@ -173,28 +151,12 @@ describe('CloseDealDialog — blocked fields', () => {
   });
 });
 
-/**
- * The closed-won amount intake (RD §H, migration 0071).
- *
- * `close_won` used to take no amount at all, so every won-revenue number in
- * the product reused the rep's PURSUIT ESTIMATE as the outcome. The fix is
- * only as good as this field: if it sends a wrong figure, or sends one when
- * the closer stated none, it corrupts the book more confidently than the bug
- * it replaces.
- *
- * The design decision these tests protect is that BLANK IS VALID and blank is
- * NOT a captured amount. The alternative — pre-filling the estimate — would
- * put the system's guess one click from being recorded as a stated outcome,
- * which is the assumption the intake exists to remove.
- */
 describe('CloseDealDialog — the closed-won amount', () => {
   const amountField = () => screen.getByLabelText(/Final closed amount/i);
 
   it('starts empty and says what happens if it is left that way', () => {
     openWon();
     expect(amountField()).toHaveValue('');
-    // The consequence is stated, not implied: without this sentence the closer
-    // cannot tell that the book will carry an estimate rather than an outcome.
     expect(
       screen.getByText(/Leave blank and this books the pursued amount/i),
     ).toBeInTheDocument();
@@ -208,8 +170,6 @@ describe('CloseDealDialog — the closed-won amount', () => {
 
     await waitFor(() => expect(api.closeWon).toHaveBeenCalledOnce());
     const body = api.closeWon.mock.calls[0][1] as Record<string, unknown>;
-    // Absent, not null and not 0. The server reads absence as "not stated";
-    // a 0 would book a real win at nothing, and a null would be rejected.
     expect(body).not.toHaveProperty('won_amount');
     expect(body).not.toHaveProperty('won_currency');
   });
@@ -223,11 +183,7 @@ describe('CloseDealDialog — the closed-won amount', () => {
 
     await waitFor(() => expect(api.closeWon).toHaveBeenCalledOnce());
     const body = api.closeWon.mock.calls[0][1] as Record<string, unknown>;
-    // A STRING: a NUMERIC(14,2) figure must not pass through a JS float on the
-    // way out, or a large amount comes back a few cents different.
     expect(body.won_amount).toBe('220000');
-    // Omitted because it equals the deal's own currency — one fewer field on
-    // the wire is one fewer way for the pair to disagree.
     expect(body).not.toHaveProperty('won_currency');
   });
 
@@ -243,8 +199,6 @@ describe('CloseDealDialog — the closed-won amount', () => {
     await waitFor(() => expect(api.closeWon).toHaveBeenCalledOnce());
     const body = api.closeWon.mock.calls[0][1] as Record<string, unknown>;
     expect(body.won_amount).toBe('200000');
-    // A deal pursued in USD can contract in EUR. Dropping this would file a
-    // EUR figure under USD — an FX error in every downstream conversion.
     expect(body.won_currency).toBe('EUR');
   });
 
@@ -252,9 +206,6 @@ describe('CloseDealDialog — the closed-won amount', () => {
     api.closeWon.mockResolvedValue({ id: 'opp-1' });
     openWon();
     fireEvent.click(screen.getByRole('checkbox', { name: /Better Technical Fit/ }));
-    // Commas and a currency symbol are how the figure is written on the paper
-    // the closer is reading from. Refusing them would be pedantry about
-    // formatting the user had no reason to think mattered.
     fireEvent.change(amountField(), { target: { value: '$1,250,000.50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Win' }));
 
@@ -294,8 +245,6 @@ describe('CloseDealDialog — the closed-won amount', () => {
     fireEvent.change(amountField(), { target: { value: '220000.123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Win' }));
 
-    // NUMERIC(14,2) would silently round this, so the value stored would not
-    // be the value typed — on a revenue figure that is not acceptable.
     await waitFor(() =>
       expect(errorToast).toHaveBeenCalledWith('Use at most two decimal places.'));
     expect(api.closeWon).not.toHaveBeenCalled();
@@ -308,8 +257,6 @@ describe('CloseDealDialog — the closed-won amount', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Win' }));
 
     await waitFor(() => expect(errorToast).toHaveBeenCalled());
-    // The refusal names the limit — "too large" without a number leaves the
-    // user guessing how much to delete.
     expect(String(errorToast.mock.calls[0][0])).toMatch(/999,999,999,999/);
     expect(api.closeWon).not.toHaveBeenCalled();
   });
@@ -325,9 +272,6 @@ describe('CloseDealDialog — the closed-won amount', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Finalize Win' }));
 
     await waitFor(() => expect(api.closeWon).toHaveBeenCalledOnce());
-    // Finalizing is the moment revenue is BOOKED, so it is the moment the
-    // amount matters most — an intake only on the provisional path would miss
-    // exactly the closes that hit the book.
     expect(api.closeWon.mock.calls[0][1]).toMatchObject({
       provisional: false, won_amount: '221500.50',
     });
@@ -343,15 +287,11 @@ describe('CloseDealDialog — the closed-won amount', () => {
         onClosed={() => {}}
       />,
     );
-    // A lost deal books nothing. Rule 11: a field that only makes sense in one
-    // branch must not render in the other.
     expect(screen.queryByLabelText(/Final closed amount/i)).toBeNull();
   });
 
   it('shows no currency picker until an amount is typed', () => {
     openWon();
-    // A currency select beside an empty amount is a control with nothing to
-    // act on, and the deal's own currency is the answer in nearly every case.
     expect(screen.queryByLabelText('Closed amount currency')).toBeNull();
     fireEvent.change(amountField(), { target: { value: '1' } });
     expect(screen.getByLabelText('Closed amount currency')).toBeInTheDocument();

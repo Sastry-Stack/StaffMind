@@ -1,7 +1,3 @@
-/**
- * The cap is reached: said on screen in the ledger's own words (org budget or
- * this company's cap), so a brief that stopped short never reads as complete.
- */
 import type { BriefOut } from '@/lib/api/endpoints';
 
 export const CappedNote = ({ capped }: { capped: NonNullable<BriefOut['capped']> }) => (

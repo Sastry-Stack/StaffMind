@@ -1,11 +1,3 @@
-/**
- * Where a new lead STARTS (0115, 2026-12-10) - an exclusive choice on the
- * New lead form, each branch asking only for what it needs (CLAUDE.md rule
- * 11): an account; a contact at an account; an account + its hiring manager;
- * or something new, whose company is created here with the ONE Staffing
- * account dialog (rule 12). Refusals go through the field guard, and the
- * payload names the branch.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

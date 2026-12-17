@@ -1,22 +1,3 @@
-/**
- * PromptDialog — in-app replacement for window.prompt().
- *
- * Rebuilt on shadcn <Dialog> (rule 10 — no hand-rolled overlays) with the
- * SAME props API as the original hand-rolled version, so callers didn't
- * change. Matches ConfirmDialog so prompts feel consistent with confirms.
- * Use when the action needs free-text input (rationale, note, name) before
- * the user can confirm.
- *
- * - `required`: when true, the confirm button stays disabled until the
- *   input is non-empty.
- * - `multiline`: textarea instead of a single-line input.
- * - `placeholder`, `label`: form-control text.
- * - `destructive`: red primary button for risky actions.
- * - `extra`: an optional slot rendered under the input, before the buttons.
- *   Used for the shared SupportingDocuments section on governed corrections
- *   (re-open, revert win, backward stage move) — kept generic so PromptDialog
- *   itself stays a primitive and never learns about documents.
- */
 import { useEffect, useState } from 'react';
 
 import {
@@ -46,13 +27,11 @@ export const PromptDialog = ({
   destructive?: boolean;
   busy?: boolean;
   defaultValue?: string;
-  /** Optional content under the input (e.g. an attach-proof section). */
   extra?: React.ReactNode;
   onConfirm: (value: string) => void;
   onClose: () => void;
 }) => {
   const [value, setValue] = useState(defaultValue);
-  // Reset on open so re-opening the same dialog doesn't keep the prior text.
   useEffect(() => {
     if (open) setValue(defaultValue);
   }, [open, defaultValue]);
@@ -100,8 +79,6 @@ export const PromptDialog = ({
           )}
         </div>
 
-        {/* Wide children (a document row) can't push past the dialog edge —
-            DialogContent pins its grid items to min-width:0 (see dialog.tsx). */}
         {extra && <div>{extra}</div>}
 
         <div className="mt-2 flex justify-end gap-3">

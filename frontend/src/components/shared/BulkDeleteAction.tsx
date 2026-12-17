@@ -1,22 +1,3 @@
-/**
- * BulkDeleteAction — the ONE reusable bulk soft-delete control for grid
- * selections (CLAUDE.md rule 12). Parameterized by the entity's own
- * bulk-delete / bulk-restore API fns + a noun, so every grid shares one
- * implementation. Soft-delete is recoverable (rule 13), so a successful
- * delete raises an Undo toast that calls the restore endpoint with the same
- * ids — the recoverability path the user actually sees.
- *
- * Callers pass `disabled` when the current role can't delete (the button
- * simply doesn't render); the server enforces the real gate regardless.
- *
- * `entityKey` (e.g. "opportunities") invalidates every cached query for
- * this entity, not just the grid's own — found live: the grid's `refetch`
- * only refetches its own ['<entity>','grid',...] query, so the page-level
- * ['<entity>','list'] query that drives the header count / filter chips /
- * Board view went stale (and could show a soft-deleted row) until a full
- * reload. invalidateQueries matches by key prefix, so [entityKey] catches
- * both.
- */
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -30,9 +11,7 @@ export const BulkDeleteAction = ({
   keys: string[];
   clear: () => void;
   refetch: () => void;
-  /** Singular noun, e.g. "account" — pluralized with a trailing s. */
   noun: string;
-  /** Query-key prefix for this entity, e.g. "opportunities". */
   entityKey: string;
   del: (ids: string[]) => Promise<{ affected: number }>;
   restore: (ids: string[]) => Promise<{ affected: number }>;

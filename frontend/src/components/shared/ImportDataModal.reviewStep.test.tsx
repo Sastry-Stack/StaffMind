@@ -1,27 +1,3 @@
-/**
- * ImportDataModal — finishing an import that the server held back.
- *
- * Until 2026-11-17 this modal assumed every upload auto-committed. That was
- * true for the only entity it was open to (leads commit inside the upload via
- * `AUTO_COMMIT_ENTITIES`), and quietly false for the rest: an account upload
- * staged rows, reported "Created 0", and left the user to discover that the
- * only Commit button in the product lived on an entirely different page.
- *
- * Opening import to every role made that the common case rather than the
- * admin's edge case, so the review and commit steps moved into the modal.
- *
- * Three properties are worth pinning, and the third is the one a careless
- * refactor would break:
- *
- *   * a held job reaches a REVIEW step, and commit is refused until something
- *     is actually accepted — a button that creates nothing must not be live;
- *   * committing goes through `commitAll`, the CHUNKED path, not a single
- *     request. One request here times out on a real file while every row
- *     lands, which is the failure mode that makes someone import twice;
- *   * the LEAD path is unchanged. Leads arrive already committed, so they must
- *     still go straight to Done. The step is chosen by what the rows say, not
- *     by an entity name in the component — this is what proves that.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
@@ -52,15 +28,11 @@ const ANALYSIS = {
   fields: [{ field: 'name', label: 'Account name', kind: 'text', required: true, hint: '' }],
 };
 
-/** A job the server staged and did NOT commit — the account/contact/opp shape. */
 const HELD_JOB = {
   id: 'job-1', total_rows: 2, rows_committed: 0, rows_failed: 0,
   rows_pending_review: 2, rows_rejected: 0,
 };
 
-/** Typed against the real wire shape, so a field rename breaks this test
- *  rather than being papered over by an object literal that merely looks
- *  plausible — which is exactly how the first draft of it failed. */
 const row = (id: string, status: string): BulkImportRow => ({
   id, row_number: 1, status, raw_data: { name: 'Ridgeline' },
   matched_entity_id: null, dedup_similarity: null,
@@ -75,7 +47,6 @@ const open = (entityType: 'account' | 'lead' = 'account') =>
     />,
   );
 
-/** file -> mapping -> preview -> upload. Leaves the modal wherever upload sent it. */
 const uploadThrough = async () => {
   const input = document.querySelector('input[type="file"]') as HTMLInputElement;
   fireEvent.change(input, {
@@ -104,7 +75,6 @@ describe('ImportDataModal — the review step', () => {
     await uploadThrough();
 
     expect(await screen.findByTestId('import-review')).toBeInTheDocument();
-    // And it has NOT claimed success for rows that do not exist yet.
     expect(screen.queryByTestId('import-created')).not.toBeInTheDocument();
   }, 30_000);
 
@@ -122,7 +92,6 @@ describe('ImportDataModal — the review step', () => {
     open();
     await uploadThrough();
 
-    // Accepting flips the rows, which is what makes the commit button live.
     api.listRows.mockResolvedValue([row('r1', 'accepted'), row('r2', 'accepted')]);
     fireEvent.click(await screen.findByRole('button', { name: /Accept all 2 waiting/i }));
     await waitFor(() => expect(api.bulkReview).toHaveBeenCalledWith('job-1', {
@@ -132,13 +101,10 @@ describe('ImportDataModal — the review step', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Import 2 accepted accounts/i }));
     await waitFor(() => expect(api.commitAll).toHaveBeenCalled());
     expect(api.commitAll.mock.calls[0][0]).toBe('job-1');
-    // Then, and only then, does it report creation.
     expect(await screen.findByTestId('import-created')).toBeInTheDocument();
   }, 30_000);
 
   it('asks about duplicates SEPARATELY from untouched rows', async () => {
-    // One waiting, one possible duplicate. "Import what nobody looked at" and
-    // "import something that matches a record we hold" are two decisions.
     api.listRows.mockResolvedValue([row('r1', 'pending_review'), row('r2', 'duplicate')]);
     open();
     await uploadThrough();
@@ -150,8 +116,6 @@ describe('ImportDataModal — the review step', () => {
   }, 30_000);
 
   it('leaves the LEAD path alone — an auto-committed job goes straight to Done', async () => {
-    // Leads commit inside the upload, so the job comes back decided and the
-    // only rows left are duplicates, which can never be accepted.
     api.upload.mockResolvedValue({
       id: 'job-2', total_rows: 2, rows_committed: 1, rows_failed: 0,
       rows_pending_review: 1, rows_rejected: 0,

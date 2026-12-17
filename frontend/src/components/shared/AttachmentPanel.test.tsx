@@ -1,16 +1,7 @@
-/**
- * AttachmentPanel — the ONE reusable Documents surface mounted on Account,
- * Contact, Lead and Opportunity. These tests mock the Documents API + a fake
- * XHR so the component's own orchestration (list/empty/upload→complete,
- * progress, failure, role-gated actions) is exercised without a network.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 
-// --- mocks -------------------------------------------------------------------
 let role = 'sales_rep';
-// The signed-in person's ID matters now: since 2026-12-09 the delete button is
-// gated on "did YOU upload this", not on role alone. READY_DOC belongs to 'u1'.
 let userId = 'u1';
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: userId, role } }),
@@ -39,7 +30,6 @@ const READY_DOC = {
   created_at: '2026-07-23T00:00:00Z', updated_at: null, archived_at: null,
 };
 
-// Fake XHR that reports progress and succeeds.
 class FakeXHR {
   upload = { onprogress: null as null | ((e: any) => void) };
   onload: null | (() => void) = null;
@@ -91,7 +81,6 @@ describe('AttachmentPanel', () => {
     const file = new File([new Uint8Array(2048)], 'Proposal.pdf', { type: 'application/pdf' });
     fireEvent.change(input, { target: { files: [file] } });
 
-    // Upload dialog opens BEFORE any upload — nothing sent yet.
     const dialog = await screen.findByRole('dialog');
     expect(api.initiate).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText('Document type'), { target: { value: 'contract' } });
@@ -123,17 +112,12 @@ describe('AttachmentPanel', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
     await waitFor(() => expect(screen.getByTestId('upload-row')).toHaveTextContent('storage down'));
-    // the never-completed stub is abandoned
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith('x1'));
   });
 
-  // Prod report #4 (2026-12-09): a rep could not remove a document they had
-  // uploaded themselves. This block used to be a single test asserting the
-  // opposite ('hides delete for a rep'). The rule it was really pinning -- you
-  // cannot delete someone ELSE's -- is still true and is the second test here.
   it("shows delete on a rep's OWN document", async () => {
     role = 'sales_rep';
-    api.list.mockResolvedValue([READY_DOC]); // uploaded_by_user_id: 'u1'
+    api.list.mockResolvedValue([READY_DOC]);
     render(<AttachmentPanel entityType="account" entityId="acc-1" />);
     await waitFor(() => screen.getByText('Proposal.pdf'));
     expect(screen.getByLabelText('Delete Proposal.pdf')).toBeInTheDocument();
@@ -149,9 +133,6 @@ describe('AttachmentPanel', () => {
   });
 
   it("hides delete on a rep's own CONTRACT document", async () => {
-    // A ready contract document is read elsewhere as evidence the deal is
-    // real. Hidden rather than shown-and-403'd, and the server refuses it too
-    // with a sentence saying why -- this button is only the first line.
     role = 'sales_rep';
     api.list.mockResolvedValue([{ ...READY_DOC, category: 'contract' }]);
     render(<AttachmentPanel entityType="account" entityId="acc-1" />);
@@ -160,8 +141,6 @@ describe('AttachmentPanel', () => {
   });
 
   it('hides delete from a restricted partner, even on their own upload', async () => {
-    // restricted_partner sits inside PIPELINE_WRITE_ROLES, so without the
-    // explicit fence it would inherit this right from the role tuple.
     role = 'restricted_partner';
     api.list.mockResolvedValue([READY_DOC]);
     render(<AttachmentPanel entityType="account" entityId="acc-1" />);
@@ -170,8 +149,6 @@ describe('AttachmentPanel', () => {
   });
 
   it("shows delete for a manager, including on a contract and on someone else's", async () => {
-    // The manager+ fallback is UNCHANGED: this widened who may delete, it
-    // narrowed nothing.
     role = 'sales_manager';
     userId = 'u2';
     api.list.mockResolvedValue([{ ...READY_DOC, category: 'contract' }]);
@@ -192,8 +169,6 @@ describe('AttachmentPanel', () => {
   });
 
   it('offers no type filter until there are two types to choose between', async () => {
-    // One option is not a filter — beside the Upload button it read as "pick
-    // the type of the file I'm adding", which is the upload dialog's job.
     api.list.mockResolvedValue([{ ...READY_DOC, category: 'quote' }]);
     render(<AttachmentPanel entityType="opportunity" entityId="opp-1" />);
     await waitFor(() => screen.getByText('Proposal.pdf'));
@@ -218,8 +193,6 @@ describe('AttachmentPanel', () => {
       { target: { value: 'presentation' } });
     expect(screen.queryByText('MSA.pdf')).toBeNull();
 
-    // The presentation is deleted elsewhere: the filter's own control vanishes
-    // with it, so a stuck filter would leave an empty list and no way out.
     api.list.mockResolvedValue([
       { ...READY_DOC, id: 'a', display_name: 'MSA.pdf', category: 'contract' },
     ]);
@@ -242,8 +215,6 @@ describe('AttachmentPanel', () => {
   });
 
   it('clears an active filter after an upload so the new file is visible', async () => {
-    // Filtered on Contract, uploading a Quote: the file landed outside the
-    // visible list, which reads as a failed upload — then it gets uploaded again.
     api.list.mockResolvedValue([
       { ...READY_DOC, id: 'a', display_name: 'MSA.pdf', category: 'contract' },
       { ...READY_DOC, id: 'b', display_name: 'Deck.pdf', category: 'presentation' },
@@ -283,7 +254,6 @@ describe('AttachmentPanel', () => {
     render(<AttachmentPanel entityType="account" entityId="acc-1" />);
     await waitFor(() => screen.getByText('Proposal.pdf'));
     fireEvent.click(screen.getByLabelText('Edit Proposal.pdf'));
-    // set category + tags in the dialog
     fireEvent.change(screen.getByLabelText('Document type'), { target: { value: 'contract' } });
     const tagInput = screen.getByPlaceholderText('e.g. signed, final, q3');
     fireEvent.change(tagInput, { target: { value: 'signed, , final' } });
@@ -295,9 +265,6 @@ describe('AttachmentPanel', () => {
   });
 
   it('labels a mirrored document but keeps it actionable (delete included)', async () => {
-    // A converted lead showing the deal's file. The badge is provenance, not a
-    // permission: the server authorizes writes against the real parent, so
-    // forcing the user to navigate to the deal just to delete would be theatre.
     role = 'sales_manager';
     api.list.mockResolvedValue([
       { ...READY_DOC, entity_type: 'opportunity', entity_id: 'opp-9', mirrored: true },
@@ -312,9 +279,6 @@ describe('AttachmentPanel', () => {
   });
 
   it('reloads when another panel reports a document change', async () => {
-    // Two panels show the same documents (the Promote dialog's uploader over
-    // the lead's own panel). Without this, an upload in one looked like it had
-    // failed in the other until a page refresh — and users re-uploaded.
     api.list.mockResolvedValueOnce([]).mockResolvedValue([READY_DOC]);
     render(<AttachmentPanel entityType="lead" entityId="lead-1" />);
     await waitFor(() => expect(screen.getByTestId('doc-empty')).toBeInTheDocument());
@@ -334,12 +298,10 @@ describe('AttachmentPanel', () => {
     fireEvent.change(input);
 
     const select = await screen.findByLabelText('Document type');
-    // Conversion evidence is offered; deal-only paperwork is not.
     expect(screen.getByRole('option', { name: 'RFP / RFI' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Budget approval' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Invoice' })).toBeNull();
 
-    // A user-defined type is normalized to the key the server will store.
     fireEvent.change(select, { target: { value: '__custom__' } });
     fireEvent.change(screen.getByLabelText('Custom document type'), {
       target: { value: 'Security Questionnaire' },
@@ -357,7 +319,6 @@ describe('AttachmentPanel', () => {
     render(<AttachmentPanel entityType="lead" entityId="lead-1" />);
     await waitFor(() => screen.getByText('Q.pdf'));
     const filter = screen.getByLabelText('Filter documents by type');
-    // An org-authored key gets a readable label, and dead options are absent.
     expect(within(filter).getByRole('option', { name: 'Security questionnaire' })).toBeInTheDocument();
     expect(within(filter).queryByRole('option', { name: 'Contract' })).toBeNull();
     fireEvent.change(filter, { target: { value: 'rfp_rfi' } });
@@ -366,7 +327,7 @@ describe('AttachmentPanel', () => {
   });
 
   it('hides upload affordances for a role without write access (pre_sales on account)', async () => {
-    role = 'pre_sales'; // not in PIPELINE_WRITE_ROLES
+    role = 'pre_sales';
     render(<AttachmentPanel entityType="account" entityId="acc-1" />);
     await waitFor(() => screen.getByTestId('doc-empty'));
     expect(screen.queryByRole('button', { name: /Upload documents/i })).toBeNull();

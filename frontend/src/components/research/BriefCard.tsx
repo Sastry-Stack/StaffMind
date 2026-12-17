@@ -1,7 +1,3 @@
-/**
- * The one card shell every section of the brief wears: a heading, a short
- * line saying what is inside, an optional action on the right, then the body.
- */
 import type { ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
@@ -23,11 +19,9 @@ export const BriefCard = ({ title, meta, action, children, className }: {
   </section>
 );
 
-/** The small outline action used inside the brief's cards. */
 export const cardActionClass =
   'inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs font-medium hover:bg-accent disabled:opacity-50';
 
-/** A small tag: New, Likely, a tone, a kind. */
 export const Tag = ({ children, tone }: { children: ReactNode; tone?: 'new' | 'good' | 'watch' | 'mixed' | 'plain' }) => (
   <span
     className={cn(

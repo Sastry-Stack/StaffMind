@@ -1,16 +1,3 @@
-/**
- * AE ramp & recency — one row per Account Executive, laid out like the
- * client's "AE Ramp & Recency Scorecard": activity counts as Week / MTD (deals
- * as MTD / QTD) pairs, how long since their last client interview and last
- * deal, what they are running at, and whether they are on track for their
- * cohort. The reporting period is stated once above the table, as the
- * client's dashboard does — QTD is the org's fiscal quarter.
- *
- * The status is a DETERMINISTIC RULE (the org's ramp benchmarks, Settings →
- * Staffing benchmarks), not a prediction — so its source pill says "rule" and
- * the misses render as the plain sentences the server wrote. Every number is
- * the server's (`GET /staffing/ramp/scorecard`); this file only prints them.
- */
 import { Fragment, useState } from 'react';
 import { ChevronDown, ChevronRight, Flag, Gauge } from 'lucide-react';
 import { EvidencePill } from '@/components/enterprise';
@@ -29,13 +16,11 @@ const TEAMS = [
 ];
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "2026-12-07" → Date parts, read as a calendar day (no time-zone shift). */
 const ymd = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
   return { y, m, d };
 };
 
-/** The client's "Reporting Period" line: Week of Dec 7–13 · MTD: Dec 2026 · QTD: Q4 FY2026 (from Oct 1). */
 export const reportingLine = (r: StaffingScorecard['reporting']) => {
   const ws = ymd(r.week_start);
   const we = ymd(r.week_end);
@@ -51,7 +36,6 @@ export const reportingLine = (r: StaffingScorecard['reporting']) => {
   };
 };
 
-/** "4 / 4" — the first figure is the one the column leads with. */
 const Pair = ({ a, b }: { a: number; b: number }) => (
   <span className="tabular-nums whitespace-nowrap"><span className="font-semibold text-foreground">{a}</span>
     <span className="text-muted-foreground"> / {b}</span></span>
@@ -59,7 +43,6 @@ const Pair = ({ a, b }: { a: number; b: number }) => (
 const wkMtd = (c: StaffingPeriodCounts) => <Pair a={c.week} b={c.mtd} />;
 const mtdQtd = (c: StaffingPeriodCounts) => <Pair a={c.mtd} b={c.qtd} />;
 
-/** "Nov 20 (12d ago)" — red when the server flagged it past the org's limit. */
 const Recency = ({ on, days, flagged, none }: { on: string | null; days: number | null; flagged: boolean; none: string }) => {
   if (!on) return <span className={cn(flagged ? 'text-destructive' : 'text-muted-foreground')}>{none}</span>;
   return (
@@ -69,11 +52,6 @@ const Recency = ({ on, days, flagged, none }: { on: string | null; days: number 
   );
 };
 
-/**
- * The verdict. "5 behind" read as "5 submissions behind" in the 2026-12-08
- * demo (Srikanth) — it means 5 targets missed — so a miss is shown as what it
- * is: a red flag, with how many. Click the row for each flag in words.
- */
 export const StatusPill = ({ row }: { row: StaffingScorecardRow }) => {
   if (row.status === 'on_track') return <Pill tone="green">On track</Pill>;
   if (row.status === 'behind') {
@@ -134,8 +112,6 @@ export const AeScorecardBlock = () => {
 
   const d = state.data;
   const rp = reportingLine(d.reporting);
-  // Only the money columns that can hold the selected type (no SOW column here:
-  // a SOW-only view shows no money column at all rather than a column of $0).
   const show = moneyColumnsFor(type);
   const cols = 10 + Number(show.weeklyGp) + Number(show.hiringFees);
   return (

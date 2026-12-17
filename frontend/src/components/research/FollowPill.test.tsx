@@ -38,7 +38,6 @@ describe('FollowPill', () => {
   });
 
   it('asks for nothing while research is unavailable to the viewer', async () => {
-    // A recruiter, a Services user, or an org with research off: no request, no pill.
     await expect(fetchFollowStatus(['a1'], false)).resolves.toEqual({});
   });
 });

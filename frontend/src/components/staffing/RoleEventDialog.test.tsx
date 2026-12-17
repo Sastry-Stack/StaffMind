@@ -1,10 +1,3 @@
-/**
- * RoleEventDialog — a submittal or client interview on one role (0113).
- *
- * The refusals mirror the server's (required fields, candidates 1–100, only a
- * SCHEDULED interview may be in the future) and must land on the field, never
- * as a bare toast with the request already gone out.
- */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -195,7 +188,6 @@ describe('RoleEventDialog — a position’s status (0114)', () => {
       'First round scheduled', 'Second round scheduled', 'Third round scheduled',
       'First round completed', 'Second round completed', 'Third round completed',
     ]);
-    // Only Interview has rounds.
     fireEvent.change(screen.getByTestId('role-event-step'), { target: { value: 'offer' } });
     expect(screen.queryByTestId('role-event-interview')).toBeNull();
   });

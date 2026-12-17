@@ -1,13 +1,3 @@
-/**
- * About the prospect (a lead's or a contact's brief): Role, Before this, Talks
- * about, Recent posts, Reason for the conversation, In common, Contact with us
- * so far — in that order, and ONLY the rows the server sent. A row with
- * nothing in it is an absent key (research_rules.prospect_card), so a source
- * that is not wired (LinkedIn, ZoomInfo) produces no row and no placeholder.
- *
- * The reason is always Likely and names the items it rests on. "In common"
- * shows only what our records can prove: our customers who are theirs.
- */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -28,7 +18,6 @@ const Row = ({ label, runId, children }: { label: string; runId?: string | null;
   </div>
 );
 
-/** Each distinct source once, in the order first met. */
 const Sources = ({ sources }: { sources: ResearchSource[] }) => {
   const seen = new Set<string>();
   const unique = sources.filter((s) => (seen.has(s.url) ? false : (seen.add(s.url), true)));
@@ -52,20 +41,16 @@ const Post = ({ item }: { item: BriefItem }) => (
   </li>
 );
 
-/** Ends with a full stop (for text after a colon). */
 const ending = (text: string) => {
   const t = text.trim();
   return /[.!?]$/.test(t) ? t : `${t}.`;
 };
 
-/** A sentence on its own: capital first, full stop last. */
 const sentence = (text: string) => {
   const t = ending(text);
   return `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
 };
 
-/** What the card says when it has no rows: honest about why, by the run's
- *  status — a failed check WAS looked for, so it never reads "not looked for". */
 const emptyLine = (name: string, run: BriefOut['person_run']): string => {
   if (!run) return 'This person has not been looked up yet.';
   switch (run.status) {
@@ -79,7 +64,6 @@ const emptyLine = (name: string, run: BriefOut['person_run']): string => {
     case 'skipped':
       return run.note ? `Not looked for: ${ending(run.note)}` : 'Not looked for.';
     case 'done':
-      // A done run may end early on purpose ("Not looked for: no company is known…").
       return run.note ? sentence(run.note) : `Nothing found about ${name} in public, professional sources.`;
     default:
       return run.note ? sentence(run.note) : 'This person has not been looked up yet.';

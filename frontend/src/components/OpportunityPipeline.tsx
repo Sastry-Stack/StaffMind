@@ -1,23 +1,3 @@
-/**
- * OpportunityPipeline — deck-based pipeline visualisation for the
- * Opportunities page. Direct sibling to LeadPipeline, with the same
- * two-section "lifecycle on top, cross-cutting tiles below" shape.
- *
- * Sections:
- *
- *   1. LIFECYCLE — linear (Qualifying → Developing → Proposing →
- *      Closing). Total deck on the left as the entry point. Click a
- *      stage deck → filter the list to that stage. Click again to
- *      clear. Closed-Won and Closed-Lost render as side-drops below
- *      the main row because they're terminal, not in-flight.
- *
- *   2. CROSS-CUTTING TILES (2x2 grid) — Hot Heat / High Probability /
- *      Stale / At-Risk. These dimensions are orthogonal to lifecycle
- *      — a "hot" deal can be at any in-flight stage. Click → filter
- *      to deals matching that signal regardless of stage. Source
- *      labels are honestly attributed (real backend field vs.
- *      derived).
- */
 import type { ReactNode } from 'react';
 import { STAGE_LABEL_SHORT } from '@/lib/opportunityStages';
 import { Trophy, XCircle, Flame, Target, AlertTriangle, Search, Wrench, FileText, Handshake, Package, Clock } from 'lucide-react';
@@ -42,7 +22,6 @@ type OppStage =
 
 const LIFECYCLE: OppStage[] = ['qualifying', 'developing', 'proposing', 'closing'];
 
-// Short variant — a funnel header has no room for the word "Closed".
 const STAGE_LABEL: Record<string, string> = {
   ...STAGE_LABEL_SHORT,
 };
@@ -56,9 +35,6 @@ const STAGE_ICON: Record<OppStage, ReactNode> = {
   closed_lost: <XCircle className="h-5 w-5" />,
 };
 
-// Unified Quick-Actions deck vocab — same shape as Pipeline.tsx DECK_TONES
-// and LeadPipeline.tsx. Every deck on every page draws its colour cue
-// from this table so light + dark stay visually consistent.
 type OppDeckTone = 'primary' | 'info' | 'warning' | 'success' | 'green' | 'destructive' | 'muted';
 const DECK_TONES: Record<OppDeckTone, {
   gradient: string; value: string; countBg: string; bar: string; ring: string;
@@ -84,10 +60,6 @@ const STAGE_TONE: Record<OppStage, OppDeckTone> = {
 const pct = (top: number, bottom: number): number =>
   bottom > 0 ? Math.round((top / bottom) * 100) : 0;
 
-/** Full-population counts (EntityKpisService.opportunities -> `board`).
- *  `open_stages` is the strip's lens: OPEN deals per stage, because Won and
- *  Lost are their own chips here — using every-deal-by-stage would double-count
- *  every closed deal ("Closing 418" beside "Won 143"). */
 export type OppPipelineCounts = {
   all?: number;
   won?: number;
@@ -98,28 +70,17 @@ export type OppPipelineCounts = {
 };
 
 type Props = {
-  /** Server-computed counts. Strongly preferred: `opps` is a page. */
   counts?: OppPipelineCounts;
   opps: Opportunity[];
   filter: OpportunityFilter;
   onFilterChange: (next: OpportunityFilter) => void;
-  /** IDs of opps the AT-RISK agent has flagged (from the leadership
-   *  dashboard endpoint). When empty, the At-Risk tile shows 0. */
   atRiskIds?: Set<string>;
-  /** Compact mode — a single-row chip strip instead of the full tile card.
-   *  Used on the List view (grid-first) so the rows are above the fold; the
-   *  full visualization stays on the Board view. Chips filter the grid below
-   *  (only the server-filterable dimensions — stages + Hot — are shown compact;
-   *  the derived signals stay on the full Board card). */
   compact?: boolean;
 };
 
 export const OpportunityPipeline = ({
   opps, counts, filter, onFilterChange, atRiskIds, compact,
 }: Props) => {
-  // Server counts where we have them, the loaded page as a fallback. `opps` is
-  // ONE PAGE (page_size=200), so on a 483-deal book every chip read 200 — and
-  // Won/Lost read 55/69 against a real 143/262.
   const n = (key: keyof NonNullable<Props['counts']>, fallback: () => number) => {
     const v = counts?.[key];
     return typeof v === 'number' ? v : fallback();
@@ -133,11 +94,6 @@ export const OpportunityPipeline = ({
   const hotCount = n('hot', () => opps.filter((o) => isHot(o)).length);
   const highProbCount = n('high_prob',
     () => opps.filter((o) => o.probability >= 70 && !isTerminal(o)).length);
-  // STALE and AT RISK stay page-scoped, honestly: "stale" needs a
-  // stage-entry timestamp aggregated server-side, and "at risk" comes from the
-  // Deal Coach's per-deal assessments for the loaded page. Counting those from
-  // the page is a real limit — but inventing a population number for them
-  // would be worse than a small one that matches the list beneath it.
   const staleCount = opps.filter((o) => o.daysInStage > 14 && !isTerminal(o)).length;
   const atRiskCount = atRiskIds ? opps.filter((o) => atRiskIds.has(o.id)).length : 0;
 
@@ -150,9 +106,6 @@ export const OpportunityPipeline = ({
 
   const isAnyFilterActive = filter !== 'all';
 
-  // COMPACT — a slim single-row filter strip for the List view. Same counts
-  // and filter keys as the full card; just a denser presentation so the grid
-  // stays above the fold (grid-first list pages).
   if (compact) {
     const stageChips: Array<{ key: OpportunityFilter; label: string; count: number; tone: string }> = [
       { key: 'all', label: 'All', count: totalCount, tone: 'text-foreground' },
@@ -165,9 +118,6 @@ export const OpportunityPipeline = ({
       { key: 'closed_won', label: 'Won', count: wonCount, tone: 'text-success' },
       { key: 'closed_lost', label: 'Lost', count: lostCount, tone: 'text-destructive' },
     ];
-    // Only Hot maps to a server facet (heat); the derived signals
-    // (≥70% / stale / at-risk) have no server filter, so they'd be dead chips
-    // in the List — they stay on the full Board card + "Needs you now".
     const signalChips: Array<{ key: OpportunityFilter; label: string; count: number; tone: string }> = [
       { key: 'hot', label: 'Hot', count: hotCount, tone: 'text-destructive' },
     ];
@@ -211,12 +161,7 @@ export const OpportunityPipeline = ({
         )}
       </div>
 
-      {/* SECTION 1 — Lifecycle (linear). Total entry-point + 4 stages.
-          All decks share the unified Quick-Actions vocabulary: icon
-          top-left, count pill top-right, tone label + muted subtitle,
-          hairline share bar, and faded corner glyph. */}
       <div className="flex items-stretch gap-2 overflow-x-auto overflow-y-visible px-0.5 pt-2 pb-1">
-        {/* Total / entry-point deck (muted tone — "baseline, not a state"). */}
         {(() => {
           const tone = DECK_TONES.muted;
           const isActive = filter === 'all';
@@ -297,10 +242,6 @@ export const OpportunityPipeline = ({
         })}
       </div>
 
-      {/* Terminal-stage decks — Closed Won / Closed Lost. Same Quick-Actions
-          vocabulary as the active-stage decks above so closed deals get the
-          attention they deserve. Always rendered (even at count 0) for
-          layout stability. */}
       <div className="mt-3 grid grid-cols-2 gap-2">
         {[
           { key: 'closed_won' as OpportunityFilter, label: 'Closed Won',  count: wonCount,  tone: 'green' as OppDeckTone,       icon: <Trophy className="h-5 w-5" /> },
@@ -345,7 +286,6 @@ export const OpportunityPipeline = ({
         })}
       </div>
 
-      {/* SECTION 2 — Cross-cutting tiles (Hot / High Prob / Stale / At-Risk). */}
       <div className="mt-4 border-t border-border pt-3">
         <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
           Signals · cross-cutting · {pct(hotCount, totalCount)}% hot · {pct(staleCount, totalCount)}% stale
@@ -392,9 +332,6 @@ export const OpportunityPipeline = ({
             const isActive = filter === tile.key;
             const tone = DECK_TONES[tile.tone];
             const pctShare = totalCount > 0 ? (tile.count / totalCount) * 100 : 0;
-            // Bump inner icon sizing to h-5 w-5 to match the vocab; wrap
-            // in a span so we can render the same node in both the header
-            // and the faded corner without cloning.
             const iconAtSize = (
               <span className="[&>svg]:h-5 [&>svg]:w-5">{tile.icon}</span>
             );
@@ -447,11 +384,8 @@ export const OpportunityPipeline = ({
   );
 };
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
 
 const isHot = (o: Opportunity): boolean => {
-  // Real backend field — Opportunity.heat ∈ { hot, warm, cold }.
-  // Terminal deals don't count even if they were marked hot before close.
   return o.heat === 'hot' && !isTerminal(o);
 };
 

@@ -1,8 +1,3 @@
-/**
- * DecideSeatDialog — close one seat Won (with placement dates) or Lost (with a
- * countable reason). The server refuses an end date on a Full-Time hire, so
- * the dialog must never render or send one.
- */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 

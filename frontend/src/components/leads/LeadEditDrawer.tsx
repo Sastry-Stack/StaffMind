@@ -1,22 +1,3 @@
-/**
- * LeadEditDrawer — THE Edit Lead surface, extracted from the Lead record
- * page's inline modal (pages/Leads.tsx) so the record page AND the Leads
- * grid's row-actions share ONE edit implementation (CLAUDE.md rule 12).
- * Also closes one instance of the rule-10 hand-rolled-overlay debt.
- *
- * Self-fetches the full lead + the org's lead-source/sub-channel catalogs —
- * the grid's row only carries summary columns, not every editable field.
- *
- * Behavior preserved exactly from the page-embedded modal:
- *  - Diff-based PATCH — account/contact only sent when actually changed
- *    (explicit null would clear the column, rarely what an edit intends).
- *  - Est. Value: blank means "leave unchanged" (no clear-via-PATCH today).
- *
- * Scope note: the page's inline "+ Add new sub-channel" sentinel (an admin
- * escape hatch nested inside the edit modal) is NOT replicated here — it
- * stays a Create-Lead-flow feature. Editing picks from the existing catalog
- * or types free text (the sub-channel field always allowed free text).
- */
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { FieldError } from '@/components/shared/FieldError';
@@ -63,9 +44,6 @@ type Draft = {
   primaryContactId: string;
   estimatedValue: string;
   currency: string;
-  // Person & company (net-new-company leads only — no account_id). These
-  // map to LeadUpdate contact_* / company_name; for account-backed leads
-  // the person lives on the Contact record, so the section never renders.
   firstName: string;
   lastName: string;
   email: string;
@@ -73,15 +51,9 @@ type Draft = {
   title: string;
   companyName: string;
   company: LeadCompanyValues;
-  /** Owner is NOT part of the details PATCH — reassignment is its own governed
-   *  endpoint (manager+, its own audit row). Held in the draft so the drawer can
-   *  show and change it in one place (requested 2026-08-25), then saved through
-   *  POST /leads/{id}/reassign alongside the PATCH. */
   ownerUserId: string;
 };
 
-// The adapter folds company_name into `company` ('—' when unset); undo
-// that placeholder so the input starts blank rather than a literal dash.
 const companyOf = (l: Lead): string =>
   l.accountId ? '' : (l.company === '—' ? '' : l.company);
 
@@ -117,7 +89,6 @@ export const LeadEditDrawer = ({
   open: boolean;
   leadId: string | null;
   onClose: () => void;
-  /** Receives the fresh backend record after a successful save. */
   onSaved: (updated: Lead) => void;
 }) => {
   const [lead, setLead] = useState<Lead | null>(null);
@@ -127,15 +98,10 @@ export const LeadEditDrawer = ({
   const guard = useFieldGuard<'subject'>();
   const [leadSources, setLeadSources] = useState<LeadSourceRow[]>([]);
   const [leadSubChannels, setLeadSubChannels] = useState<LeadSubChannelRow[]>([]);
-  // Inline "+ New account/contact" — the SHARED quick-creates (CLAUDE.md rule 12).
   const [showNewAccount, setShowNewAccount] = useState(false);
   const [showNewContact, setShowNewContact] = useState(false);
   const [acctReloadKey, setAcctReloadKey] = useState(0);
   const [contactReloadKey, setContactReloadKey] = useState(0);
-  // Owner reassignment (2026-08-25). Mirrors LeadService.reassign: manager+
-  // only, and never on a terminal lead (converted/disqualified keep their
-  // owner — closed history). A rep sees the owner read-only rather than a
-  // control whose save is guaranteed to 403.
   const { user } = useAuth();
   const isTerminalLead = lead?.status === 'converted' || lead?.status === 'disqualified';
   const canReassign = isManagerPlus(user?.role) && !isTerminalLead;
@@ -217,10 +183,6 @@ export const LeadEditDrawer = ({
       if (draft.currency && draft.currency !== (lead.currency ?? '')) {
         body.currency = draft.currency;
       }
-      // Person & company — net-new-company leads only (no account_id).
-      // Diff-based like the rest: a key is sent only when actually changed;
-      // blank clears via explicit null (never an empty string — the backend
-      // validates contact_email as a real email and would 422 on '').
       if (!lead.accountId) {
         const person: Array<[keyof Draft, string, string]> = [
           ['firstName', 'contact_first_name', lead.contactFirstName ?? ''],
@@ -234,8 +196,6 @@ export const LeadEditDrawer = ({
           const next = String(draft[draftKey]).trim();
           if (next !== current) body[apiKey] = next || null;
         }
-        // Company details — same diff rule; the server refuses them on an
-        // account lead, and this branch only runs for a new-company lead.
         const was = companyValuesOf(lead);
         const now = draft.company;
         const pairs: Array<[keyof LeadCompanyValues, string]> = [
@@ -256,15 +216,6 @@ export const LeadEditDrawer = ({
       }
       let saved = await LeadsApi.update(lead.id, body);
 
-      // Owner rides ALONGSIDE the details save, not inside it: reassignment is
-      // a separate governed endpoint (manager+, its own audit row), so it
-      // cannot be folded into the PATCH body.
-      //
-      // Reported honestly on partial failure. The details PATCH has already
-      // committed by this point, so a refused reassign must NOT read as "Failed
-      // to save lead" — that would tell the user nothing was saved when most of
-      // it was. The server's own sentence explains the refusal (a closed lead
-      // keeps its owner; an owner who cannot work it).
       const ownerChanged = canReassign
         && draft.ownerUserId
         && draft.ownerUserId !== (lead.ownerUserId ?? '');
@@ -314,11 +265,6 @@ export const LeadEditDrawer = ({
                               guard.bad('subject'))} />
               <FieldError guard={guard} field="subject" />
             </div>
-            {/* Person & company — net-new-company branch only. For a lead with
-                no account_id these inline-captured fields ARE the person record
-                (a typo'd email here silently broke meeting auto-anchor and was
-                previously unfixable). Account-backed leads edit the Contact
-                record instead, so the section is hidden for them. */}
             {lead && !lead.accountId && (
               <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Person &amp; company</p>
@@ -423,14 +369,6 @@ export const LeadEditDrawer = ({
               </div>
             </div>
 
-            {/* Owner (2026-08-25). Editable HERE as well as from the Owner row
-                on the record, because this is the drawer people open to change
-                lead fields and its absence read as "the owner cannot be
-                changed".
-                Saved through the reassign endpoint, not the PATCH body — see
-                `submit`. A rep, or anyone on a terminal lead, gets the name as
-                plain text: the server would refuse the write, so offering the
-                control would be offering a guaranteed failure. */}
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Owner</label>
               {canReassign ? (

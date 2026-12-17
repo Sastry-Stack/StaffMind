@@ -1,18 +1,6 @@
 import { formatCurrency } from '@/lib/format';
 import type { Currency } from '@/lib/format';
 
-/**
- * GoalProgressBar — the ONE place a goal's rollup renders (rule 12).
- *
- * Consumes GET /goals/{id}/rollup as-is — target / won_to_date /
- * provisional_won / in_pipeline / gap are ALL computed server-side through
- * the Formula Library (`revenue_formulas.gap`, `weighted_pipeline`); this
- * component never re-derives any of them, only lays the numbers out.
- *
- * No target set ⇒ no bar, no fabricated percentage — an honest line
- * instead (matches the "no evidence ⇒ no number" rule used for health
- * scores elsewhere in this app).
- */
 export type GoalRollup = {
   target: number;
   won_to_date: number;

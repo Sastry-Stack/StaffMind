@@ -1,15 +1,3 @@
-/**
- * Dense KPI row — fitting real content on ONE line.
- *
- * The API labels tiles as `Won {this quarter}` (entity_kpis_service), so a
- * four-tile row stated the period four times while the period selector beside
- * it stated it once. That redundancy pushed the evidence line — and even the
- * labels themselves — off the clipped edge.
- *
- * The period is dropped for DISPLAY only: it must survive in the tooltip and in
- * the accessible name, or the fix would be deleting information rather than
- * deduplicating it.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -51,7 +39,6 @@ describe('shortTileLabel', () => {
   });
 
   it('never returns an empty label', () => {
-    // A label that is ONLY the period phrase would otherwise vanish entirely.
     expect(shortTileLabel('this quarter')).toBe('this quarter');
     expect(shortTileLabel('')).toBe('');
   });
@@ -66,9 +53,7 @@ describe('dense row', () => {
     renderDense();
     expect(screen.getByText('Won')).toBeInTheDocument();
     expect(screen.getByText('Win rate')).toBeInTheDocument();
-    // The period is not lost — it is on the label's title...
     expect(screen.getByTitle('Won this quarter')).toBeInTheDocument();
-    // ...and in the drill-through's accessible name.
     expect(
       screen.getByRole('button', { name: 'Won this quarter — open details' }),
     ).toBeInTheDocument();
@@ -86,10 +71,6 @@ describe('dense row', () => {
     const row = container.querySelector('.lg\\:flex-nowrap');
     expect(row).not.toBeNull();
     expect(row!.children).toHaveLength(TILES.length);
-    // Each tile may shrink below its content so the ROW never wraps; without
-    // min-w-0 a long evidence line forces a second line instead of truncating.
-    // lg:flex-1 supplies the `flex: 1 1 0%` that lets it shrink — a FIXED basis
-    // is what once made tiles half the page wide, so none is asserted here.
     for (const child of Array.from(row!.children)) {
       expect(child.className).toContain('min-w-0');
       expect(child.className).toContain('lg:flex-1');

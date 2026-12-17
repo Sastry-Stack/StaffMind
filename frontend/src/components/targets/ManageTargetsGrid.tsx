@@ -1,22 +1,3 @@
-/**
- * ManageTargetsGrid — Phase-1 target management grid for /book-of-business.
- *
- * A real editable grid over the raw GtmTarget rows (GET /targets?fiscal_year).
- * Annual rows have quarter=null; quarterly rows carry quarter 1..4 and an
- * optional region_id (Phase-2 dimensions). Resolves ids→names against the
- * ServiceOfferings / Regions / Users reference lookups.
- *
- * Row actions:
- *   • Edit    → PATCH /targets/{id} (Targets.update). Surfaces the server's
- *               "Executive Sponsor approval required" 403 via toast.
- *   • Delete  → DELETE /targets/{id} (Targets.remove), behind ConfirmDialog.
- *   • Re-plan → POST /targets/{id}/new-version (Targets.createNewVersion).
- *
- * Styling matches the standardized deck vocabulary: cards use
- * `rounded-xl border-2 border-foreground/15 dark:border-border bg-card
- * shadow-md`; section headers use a colored lucide icon + tiny uppercase
- * label with a bottom divider. Tinted backgrounds are dark-mode-only.
- */
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -47,8 +28,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast as sonnerToast } from 'sonner';
-
-// ─── Row shape (raw /targets rows) ───────────────────────────────────────────
 
 type TargetRow = {
   id: string;
@@ -83,8 +62,6 @@ const errMessage = (err: unknown, fallback: string): string =>
     ? String((err as { message?: string }).message)
     : fallback;
 
-// ─── Filter / sort types ─────────────────────────────────────────────────────
-
 type CadenceFilter = 'all' | 'annual' | 'quarterly';
 type SortKey = 'scope' | 'amount';
 
@@ -94,11 +71,7 @@ const CADENCE_OPTIONS: { key: CadenceFilter; label: string }[] = [
   { key: 'quarterly', label: 'Quarterly' },
 ];
 
-// ─── Grid ────────────────────────────────────────────────────────────────────
-
 export const ManageTargetsGrid = ({ fiscalYear }: { fiscalYear: number }) => {
-  // Reference lookups — used to resolve ids→names for the grid + filter
-  // dropdowns. Failures degrade gracefully to "Unknown"/"—".
   const offerings = useRemoteData<ServiceOfferingRow[]>(
     ['service-offerings'],
     async () => (await ServiceOfferings.list()) as ServiceOfferingRow[],
@@ -128,7 +101,6 @@ export const ManageTargetsGrid = ({ fiscalYear }: { fiscalYear: number }) => {
   const directoryRows =
     directory.status === 'ok' || directory.status === 'partial' ? directory.data : [];
 
-  // id → name maps.
   const soMap = useMemo(
     () => new Map(offeringRows.map((o) => [o.id, `${o.name} (${o.code})`])),
     [offeringRows],
@@ -138,9 +110,6 @@ export const ManageTargetsGrid = ({ fiscalYear }: { fiscalYear: number }) => {
     [regionRows],
   );
   const userMap = useMemo(() => {
-    // Disambiguate same-named people (two active users can share a display
-    // name — dev/test accounts, or one person seeded under two emails). When
-    // a name collides, append the email so Scope column + filter are unique.
     const nameOf = (u: UserDirectoryItem) =>
       u.full_name || `${u.first_name} ${u.last_name}`.trim();
     const counts = directoryRows.reduce<Record<string, number>>((acc, u) => {
@@ -161,7 +130,6 @@ export const ManageTargetsGrid = ({ fiscalYear }: { fiscalYear: number }) => {
   const scopeName = (id: string | null) =>
     id ? userMap.get(id) ?? 'Unknown' : 'Company-wide';
 
-  // ─── Filter state ──────────────────────────────────────────────────────────
   const [cadence, setCadence] = useState<CadenceFilter>('all');
   const [salespersonId, setSalespersonId] = useState('');
   const [offeringId, setOfferingId] = useState('');
@@ -237,8 +205,6 @@ export const ManageTargetsGrid = ({ fiscalYear }: { fiscalYear: number }) => {
   );
 };
 
-// ─── Body (filter bar + table) ───────────────────────────────────────────────
-
 const ManageTargetsBody = ({
   rows,
   fiscalYear,
@@ -288,8 +254,6 @@ const ManageTargetsBody = ({
   filterActive: boolean;
   resetFilters: () => void;
 }) => {
-  // Salespeople actually referenced by targets (plus directory names) for the
-  // scope filter dropdown.
   const salespeopleInUse = useMemo(() => {
     const ids = new Set(rows.map((r) => r.salesperson_user_id).filter(Boolean) as string[]);
     return Array.from(ids)
@@ -338,13 +302,11 @@ const ManageTargetsBody = ({
 
   return (
     <div className="p-4">
-      {/* ─── Filter bar ─────────────────────────────────────────────────── */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="hidden items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground lg:flex">
           <FilterIcon className="h-3.5 w-3.5" /> Filters
         </span>
 
-        {/* Cadence segmented control */}
         <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
           {CADENCE_OPTIONS.map((o) => {
             const active = cadence === o.key;
@@ -471,7 +433,6 @@ const ManageTargetsBody = ({
         </div>
       </div>
 
-      {/* ─── Table ──────────────────────────────────────────────────────── */}
       {displayed.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           No targets match the current filters.
@@ -509,8 +470,6 @@ const ManageTargetsBody = ({
   );
 };
 
-// ─── Cadence badge ───────────────────────────────────────────────────────────
-
 const CadenceBadge = ({ quarter }: { quarter: number | null }) =>
   quarter == null ? (
     <span className="rounded-full bg-card dark:bg-primary/15 border border-primary/30 px-2 py-0.5 text-xs font-medium text-primary">
@@ -521,8 +480,6 @@ const CadenceBadge = ({ quarter }: { quarter: number | null }) =>
       Q{quarter}
     </span>
   );
-
-// ─── Row ─────────────────────────────────────────────────────────────────────
 
 const TargetGridRow = ({
   row,

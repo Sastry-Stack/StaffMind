@@ -1,16 +1,3 @@
-/**
- * InlineEditCell — the ONE inline cell editor for listing grids (CLAUDE.md
- * rule 12). Grid rows navigate on click, so the edit affordance is a hover
- * pencil (not double-click — that would race the row's onRowClick). Click the
- * pencil → the cell swaps to an input; Enter or blur saves (only if changed),
- * Escape cancels. Errors surface honestly via the caller's onSave (toast) and
- * the display keeps the server truth.
- *
- * SCOPE (deliberate): safe scalar fields only — name-like text, money
- * amounts, dates, titles/emails/phones. Governed fields (stage, Won/Lost,
- * probability, status flips) must NEVER get an inline editor; they stay
- * behind their governed dialogs (rules 7/13; RD §C).
- */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pencil, Loader2 } from 'lucide-react';
 import { INVALID_FIELD } from '@/lib/forms/useFieldGuard';
@@ -27,21 +14,10 @@ export const InlineEditCell = ({
   align = 'left',
   onSave,
 }: {
-  /** Current raw value (seed for the editor). null/undefined → empty. */
   value: string | number | null | undefined;
-  /** Read-mode content (formatted currency/date/text). */
   display: ReactNode;
   type?: 'text' | 'number' | 'date' | 'email' | 'select';
-  /** Required for type='select'. A closed set only — this is for fields whose
-   *  legal values are a short catalogue (source channel, owner). A field whose
-   *  options need searching or paging belongs in the edit drawer's picker, not
-   *  in a cell-sized dropdown. */
   options?: { value: string; label: string }[];
-  /** Custom control for values a native input/select cannot offer honestly —
-   *  an Account whose list needs server-side search and paging, for instance.
-   *  The cell still owns the pencil affordance, the saving spinner and the
-   *  "unchanged saves nothing" rule; only the control itself is the caller's.
-   *  Takes precedence over `type`. */
   editor?: (args: {
     value: string;
     commit: (next: string) => void;
@@ -49,25 +25,15 @@ export const InlineEditCell = ({
   }) => ReactNode;
   ariaLabel: string;
   placeholder?: string;
-  /** Cell alignment. In a right-aligned column (money), 'right' floats the
-   *  hover pencil to the LEFT of the value so the value stays flush with the
-   *  column's right edge — matching the read-only rows in the same column. */
   align?: 'left' | 'right';
-  /** Persist the new raw value (caller PATCHes + refetches + toasts). Only
-   *  called when the value actually changed. */
   onSave: (newValue: string) => Promise<void>;
 }) => {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
-  //: The server refused this value. The editor STAYS OPEN, keeps what was
-  //: typed, and turns red — closing on failure threw away the user's input and
-  //: left a toast pointing at a cell that had already reverted, so the only way
-  //: to act on the message was to find the row and start over.
   const [invalid, setInvalid] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
-  // Guard against Enter-then-blur double-saving the same draft.
   const settledRef = useRef(false);
 
   useEffect(() => {
@@ -85,9 +51,6 @@ export const InlineEditCell = ({
 
   const cancel = () => { settledRef.current = true; setInvalid(false); setEditing(false); };
 
-  /** Shared outcome handling for both the input and the select.
-   *  Success closes the editor; a refusal keeps it open, red, and editable so
-   *  the fix is one keystroke away instead of a fresh hunt for the row. */
   const settle = async (next: string) => {
     setSaving(true);
     try {
@@ -95,19 +58,13 @@ export const InlineEditCell = ({
       setInvalid(false);
       setEditing(false);
     } catch {
-      // The caller surfaces the reason (toast). Our job is to keep the user
-      // where they can act on it.
       setInvalid(true);
-      settledRef.current = false; // let them retry without re-opening
+      settledRef.current = false;
     } finally {
       setSaving(false);
     }
   };
 
-  // Through INVALID_FIELD, not a copy of it: this input's base carries an
-  // unconditional `focus:ring-ring`, and an inline editor is focused for its
-  // entire life -- so with a literal that had no red focus twin, an invalid
-  // cell showed the ordinary focus ring and never the red one.
   const invalidClass = invalid ? INVALID_FIELD : 'border-primary/50';
 
   const save = async () => {
@@ -119,9 +76,6 @@ export const InlineEditCell = ({
     await settle(next);
   };
 
-  // A select commits on CHANGE, not on blur+Enter like a text input: picking
-  // an option IS the decision, and making the user then click away to confirm
-  // it reads as the pick not having registered.
   const commit = async (next: string) => {
     if (settledRef.current) return;
     settledRef.current = true;
@@ -169,8 +123,6 @@ export const InlineEditCell = ({
       <span onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1">
         <input
           ref={inputRef}
-          // 'select' is handled by the branch above; narrow so this can never
-          // render <input type="select">, which browsers treat as text.
           type={type === 'select' ? 'text' : type}
           value={draft}
           disabled={saving}
@@ -178,9 +130,6 @@ export const InlineEditCell = ({
           aria-label={ariaLabel}
           onChange={(e) => setDraft(e.target.value)}
           aria-invalid={invalid || undefined}
-          // While red, clicking away ABANDONS the edit rather than retrying it.
-          // Re-saving on blur would fail again and trap the user in a cell they
-          // cannot leave; Escape and clicking away should always be a way out.
           onBlur={() => { if (invalid) cancel(); else void save(); }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); void save(); }

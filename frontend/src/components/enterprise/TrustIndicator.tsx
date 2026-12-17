@@ -1,13 +1,3 @@
-/**
- * TrustIndicator — the autonomy / trust posture of an AI action or agent.
- *
- * This shows the GOVERNED autonomy level (L0–L4) and/or an earned trust score
- * — NOT model confidence. Per the constitution, confidence without calibration
- * is never displayed; this component deliberately has no "confidence" input.
- *
- *   L0 suggest · L1 approval required · L2 approval by exception ·
- *   L3 auto-execute w/ undo · L4 autonomous w/ continuous audit
- */
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Tone, toneClasses } from './tone';
@@ -22,8 +12,6 @@ const LEVEL_LABEL: Record<AutonomyLevel, string> = {
   4: 'Autonomous · audited',
 };
 
-// Higher autonomy is not "better" — it's just more independent. Use a calm
-// scale: low levels neutral/info, high levels primary. Never destructive.
 const LEVEL_TONE: Record<AutonomyLevel, Tone> = {
   0: 'neutral',
   1: 'info',
@@ -33,11 +21,8 @@ const LEVEL_TONE: Record<AutonomyLevel, Tone> = {
 };
 
 export interface TrustIndicatorProps {
-  /** Governed autonomy level 0..4. */
   level: AutonomyLevel;
-  /** Optional earned trust score 0..100 (rendered as pips + value). */
   trustScore?: number;
-  /** Compact chip (label hidden, just "L2"). */
   compact?: boolean;
   className?: string;
 }

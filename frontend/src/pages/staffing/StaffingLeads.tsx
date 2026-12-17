@@ -1,11 +1,3 @@
-/**
- * Leads — the Staffing view of the ONE Leads destination (V1 screens 4a list ·
- * 4b detail · 4c convert). A lead is a staffing need spotted at an account,
- * owned by a salesperson or recruiter (or "Not assigned" until someone takes
- * it). New → First meeting / Discovery → Closed Won, or Closed Lost; a meeting
- * moves a New lead to Discovery, and closing WON is the convert
- * action, because the win IS the requirements it creates.
- */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -50,27 +42,17 @@ const StaffingLeads = () => {
   return leadId ? <LeadDetail id={leadId} onBack={() => open(null)} /> : <LeadList onOpen={open} />;
 };
 
-// ─── List (4a) ───────────────────────────────────────────────────────────────
 
 type LeadCard = '' | 'open' | 'unassigned' | 'won' | 'est' | 'profit';
 
-/** The two outcomes a lead ends on — neither is live work. */
 const CLOSED_STATUSES = new Set(['closed_won', 'closed_lost']);
 
-// A filter URL bookmarked before the rename (or the one the Today
-// leaderboard used to emit) still says `status=converted`. The server accepts
-// the old word as an alias, so the LIST would be right while the card above
-// it sat dark and the chip bar showed nothing selected — the page would
-// disagree with itself. Normalise on the way in instead.
 const STATUS_ALIASES: Record<string, string> = {
   converted: 'closed_won',
   disqualified: 'closed_lost',
 };
 const canonicalStatus = (v: string | null) => (v ? STATUS_ALIASES[v] ?? v : '');
 
-/** Net-new vs an existing customer (0113). The SERVER derives it from the
- *  account each time and filters on it (`market=`); the labels here only name
- *  the chips. Not the same thing as Source, which is how the lead came in. */
 const MARKETS: { key: StaffingLeadMarket; label: string }[] = [
   { key: 'net_new', label: 'Net-new' },
   { key: 'existing_msa', label: 'Existing MSA' },
@@ -82,7 +64,6 @@ const MARKET_TONE: Record<StaffingLeadMarket, 'blue' | 'green' | 'neutral'> = {
 const canonicalMarket = (v: string | null): StaffingLeadMarket | '' =>
   MARKETS.some((m) => m.key === v) ? (v as StaffingLeadMarket) : '';
 
-/** A lead's rough rate, in the unit its type uses (printing only). */
 const estBill = (l: StaffingLead) =>
   l.staffing_type === 'full_time' ? (l.est_salary != null ? `${fmtMoney(l.est_salary)} salary` : '—')
     : l.staffing_type === 'sow_package' ? (l.est_project_value != null ? `${fmtMoney(l.est_project_value)} value` : '—')
@@ -101,7 +82,6 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   const [unassigned, setUnassigned] = useState(params.get('unassigned') === '1');
   const [owner, setOwner] = useState(params.get('owner') ?? '');
   const [market, setMarket] = useState<StaffingLeadMarket | ''>(canonicalMarket(params.get('market')));
-  // Drills from an Account or Contact page's "possible profit" card.
   const [account, setAccount] = useState(params.get('account') ?? '');
   const [hm, setHm] = useState(params.get('hm') ?? '');
   const acctRec = useRemoteData(['staffing', 'drill-account', account], () => AccountsApi.get(account), {
@@ -112,12 +92,6 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   });
   const accountName = acctRec.status === 'ok' ? String(acctRec.data.name ?? '') : '…';
   const hmName = hmRec.status === 'ok' ? `${hmRec.data.first_name ?? ''} ${hmRec.data.last_name ?? ''}`.trim() : '…';
-  // Which summary card is drilling the list ('' = none). Each card lists
-  // exactly the leads it counts (StaffingService.leads_summary), so picking
-  // one REPLACES every other filter — a leftover chip would make the list
-  // disagree with the number on the card.
-  // Open leads WITH an estimate (what "Est. monthly profit" adds up) or
-  // WITHOUT one (the leads that still need rates) — never both mixed.
   const [estimate, setEstimate] = useState<'' | 'yes' | 'no'>(() =>
     params.get('estimate') === '1' ? 'yes' : params.get('estimate') === '0' ? 'no' : '');
   const [card, setCard] = useState<LeadCard>(() =>
@@ -135,7 +109,6 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
     setHm('');
     setEstimate('');
     setStatus(off ? '' : c === 'won' ? 'closed_won' : 'open');
-    // "Not assigned" counts OPEN leads with no owner — the same rule here.
     setUnassigned(!off && c === 'unassigned');
   };
   const pickEstimate = (v: 'yes' | 'no') => {
@@ -160,16 +133,6 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
 
   const statusParam = status === 'open' ? 'new,working' : status || undefined;
   const columns: Column<StaffingLead>[] = [
-    // A closed lead carries its outcome NEXT TO ITS NAME, not only in the
-    // Status column. Srikanth, 2026-11-30, reading this list: "the first one
-    // is converted — it doesn't show it is converted anywhere." He was right:
-    // Status is the eleventh of twelve columns, it scrolls off a normal
-    // screen, and the user can hide it — the anchor column is the one column
-    // the grid never lets go. Closed leads STAY in the list (a filter that
-    // removes them hides the outcome instead of showing it), so the chip is
-    // what keeps a finished pursuit from reading as live work. Only the
-    // closed ones are marked: chipping every row would restate the Status
-    // column twelve times over and make the exception invisible again.
     { key: 'subject', header: 'Lead', sortKey: 'subject', maxWidthPx: 300,
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-1.5">
@@ -190,9 +153,6 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
     { key: 'source', header: 'Source', cell: (r) => r.lead_origin_label ?? '—' },
     { key: 'start', header: 'Started from', cell: (r) => r.lead_start_label ?? '—' },
     { key: 'est', header: 'Est. pos.', align: 'right', sortKey: 'positions', cell: (r) => <span className="tabular-nums">{r.estimated_positions ?? '—'}</span> },
-    // Hidden unless picked from Columns (2026-12-11, Srikanth: "let's not have
-    // the bill rate pay rate in leads"). Est. profit stays: it is what the
-    // "Est. monthly profit" card's drill adds up.
     { key: 'est_bill', header: 'Est. bill', align: 'right', defaultHidden: true, cell: (r) => <span className="whitespace-nowrap tabular-nums">{estBill(r)}</span> },
     { key: 'est_pay', header: 'Est. pay', align: 'right', defaultHidden: true, cell: (r) => <span className="whitespace-nowrap tabular-nums">{estPay(r)}</span> },
     { key: 'est_profit', header: 'Est. profit', align: 'right',
@@ -223,15 +183,11 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
           <MetricCard icon={GitBranch} tone="success" label="Closed Won" value={s?.closed_won ?? '…'} sublabel={`into ${s?.converted_into_requirements ?? 0} ${s?.converted_into_requirements === 1 ? 'opportunity' : 'opportunities'}`} />)}
         {cardBtn('est', 'the open leads behind these positions',
           <MetricCard icon={Users} tone="primary" label="Est. positions (open)" value={s?.estimated_positions_open ?? '…'} sublabel={`on the ${s?.open ?? 0} open leads`} />)}
-        {/* Two links, not one card-button: the leads this adds up, and the
-            leads that still need rates (they add nothing to the number). */}
         <div className={cn('rounded-lg', card === 'profit' && 'ring-2 ring-primary', estimate === 'no' && 'ring-2 ring-amber-500')}
           data-testid="est-profit-card">
           <MetricCard icon={TrendingUp} tone="success" label="Est. monthly profit (open)" value={s ? fmtMoney(s.est_monthly_profit) : '…'}
             sublabel={s ? (
               <span className="flex flex-col gap-0.5">
-                {/* One-time money can't join the monthly figure, so each
-                    type gets its own line: the totals over all open leads. */}
                 {s.est_hiring_fees ? <span>+ {fmtMoney(s.est_hiring_fees)} est. hiring fees</span> : null}
                 {s.est_project_profit ? <span>+ {fmtMoney(s.est_project_profit)} est. SOW profit (total)</span> : null}
                 <span className="flex flex-wrap gap-x-3">
@@ -249,7 +205,6 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
               </span>
             ) : ''} />
         </div>
-        {/* Counts ACCOUNTS, not leads — so it opens the Accounts list. */}
         <button type="button" onClick={() => nav('/accounts?drill=leads')} title="Show the accounts that have leads"
           className="rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-primary">
           <MetricCard icon={Building} tone="primary" label="Accounts with leads" value={s?.accounts_with_leads ?? '…'} sublabel={`of ${s?.total_accounts ?? 0} accounts`} />
@@ -274,7 +229,6 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
           chips: LEAD_STATUSES.map((t) => ({ key: t.value, label: t.label, count: s?.by_status[t.value] ?? 0 })),
         },
         {
-          // Counts from the server's stage x market grid (2026-12-10).
           label: 'Net-new / MSA', value: market, onChange: (v) => setMarket(canonicalMarket(v)),
           chips: MARKETS.map((m) => ({
             key: m.key, label: m.label,
@@ -321,9 +275,7 @@ const LeadList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   );
 };
 
-// ─── Detail (4b) ─────────────────────────────────────────────────────────────
 
-// Closed Lost is not a step on this line — it is where a lead leaves it.
 const FLOW = ['new', 'working', 'closed_won'] as const;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -340,13 +292,8 @@ const LeadDetail = ({ id, onBack }: { id: string; onBack: () => void }) => {
   );
 };
 
-/** The lead's estimate (V2) — the cards depend on its type; every figure is
- *  the server's. Labelled "Est." because nothing is agreed until conversion. */
 const LeadEstimateCards = ({ lead }: { lead: StaffingLead }) => {
   const t = lead.staffing_type;
-  // 2026-12-11 (Srikanth): most leads carry no estimate - rates are rarely
-  // known at the lead stage - so a lead WITHOUT one shows nothing here: no
-  // boxes and no "No estimate yet" prompt. The fields stay on the form.
   const none = null;
   let cards: ReactNode;
   if (t === 'full_time') {
@@ -451,9 +398,6 @@ const LeadBody = ({ lead, refreshKey, reload }: { lead: StaffingLead; refreshKey
           <button onClick={() => { setLogType(undefined); setLogOpen(true); }} className={btn}><Phone className="h-3.5 w-3.5" /> Log activity</button>
           {!closed && <button onClick={() => setConfirm('close_lost')} className={btn}><XCircle className="h-3.5 w-3.5" /> Close Lost</button>}
           {lost && <button onClick={() => setConfirm('reopen')} className={btn}><RotateCcw className="h-3.5 w-3.5" /> Reopen</button>}
-          {/* Closing WON is this dialog, not a status change: the win IS the
-              requirements it creates, so the button names the outcome and the
-              dialog does the work. */}
           {!closed && <button onClick={() => setConvert(true)} className={primary}><GitBranch className="h-3.5 w-3.5" /> Close Won</button>}
           {won && <button onClick={() => setAddReq(true)} className={primary}><Plus className="h-3.5 w-3.5" /> Add opportunity</button>}
         </div>
@@ -502,9 +446,6 @@ const LeadBody = ({ lead, refreshKey, reload }: { lead: StaffingLead; refreshKey
         </Panel>
       </div>
 
-      {/* minmax(0, …): a column never grows to fit its content. Without it one
-          long activity line stretched "Who did what" past the screen and
-          squeezed this card until its count wrapped word by word. */}
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <Panel title="Opportunities created from this lead" icon={ClipboardList}
           action={<span className="whitespace-nowrap text-xs text-muted-foreground">{reqs.length} {reqs.length === 1 ? 'opportunity' : 'opportunities'} · {plural(reqs.reduce((a, r) => a + r.positions_total, 0), 'position')}</span>}>
@@ -536,7 +477,6 @@ const LeadBody = ({ lead, refreshKey, reload }: { lead: StaffingLead; refreshKey
           <ActivityFeed kind="lead" id={lead.id} refreshKey={refreshKey} fullNames />
         </Panel>
       </div>
-      {/* News on the lead's company; renders only while research is on. */}
       <NewsCard compact kind="leads" recordId={lead.id} />
 
       <StaffingLeadDialog open={edit} onClose={() => setEdit(false)} lead={lead} onSaved={reload} />
@@ -559,12 +499,6 @@ const LeadBody = ({ lead, refreshKey, reload }: { lead: StaffingLead; refreshKey
   );
 };
 
-/**
- * Discovery, ON the lead (2026-12-10): every meeting logged on it - who held
- * it, with whom, where it came from, and what was learned. A read of the
- * meetings that exist (`GET /staffing/leads/{id}/discovery`); nothing new is
- * stored. "Log discovery meeting" opens Log activity already set to a meeting.
- */
 export const DiscoveryPanel = ({ lead, refreshKey, onLog }: {
   lead: StaffingLead; refreshKey: number; onLog?: () => void;
 }) => {
@@ -617,7 +551,6 @@ export const DiscoveryPanel = ({ lead, refreshKey, onLog }: {
   );
 };
 
-/** Hand a Staffing lead or requirement to a colleague. */
 export const ReassignDialog = ({
   open, onClose, currentOwnerId, onSave,
 }: {
@@ -629,10 +562,6 @@ export const ReassignDialog = ({
   const [ownerId, setOwnerId] = useState(currentOwnerId);
   const [busy, setBusy] = useState(false);
   const guard = useFieldGuard<'owner'>();
-  // Reset on every open. This dialog is mounted while closed, so without it a
-  // reopen after an assign still shows the previous owner (and a stale
-  // refusal highlight) — every sibling dialog in StaffingForms resets the
-  // same way.
   useEffect(() => {
     if (open) { setOwnerId(currentOwnerId); guard.clear(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -650,10 +579,6 @@ export const ReassignDialog = ({
           <button onClick={onClose} disabled={busy} className="rounded-lg border border-border px-4 py-2 text-sm hover:bg-accent">Cancel</button>
           <button disabled={busy}
             onClick={async () => {
-              // rule 12: ONE refusal mechanism. A bare toast says WHAT is
-              // wrong and never WHERE — on a dialog with one field that is
-              // survivable, but it is the habit that produces it on a form
-              // with six.
               if (!ownerId) { guard.block('owner', 'Pick a person.'); return; }
               setBusy(true);
               try { await onSave(ownerId); onClose(); } catch (err) { toast.error(formatApiError(err, 'Could not reassign')); } finally { setBusy(false); }

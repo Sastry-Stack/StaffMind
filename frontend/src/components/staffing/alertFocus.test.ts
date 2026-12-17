@@ -1,7 +1,3 @@
-/**
- * The alert link and the page that reads it are ONE module (alertFocus), so
- * the link an alert writes is exactly what the opportunity page outlines.
- */
 import { describe, expect, it } from 'vitest';
 import type { StaffingAttentionItem } from '@/lib/api/endpoints';
 import { alertHref, daysUntil, endsInLabel, readAlertFocus, waitingLabel } from './alertFocus';

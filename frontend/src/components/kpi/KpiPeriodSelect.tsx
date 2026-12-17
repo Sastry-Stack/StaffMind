@@ -1,12 +1,3 @@
-/**
- * KpiPeriodSelect — the ONE canonical, SLIM timeline control (rule 12).
- *
- * A single pill that always fits on one line: it shows the current selection
- * ("Quarter", or a formatted custom range) and opens a popover to change it.
- * The popover holds the named periods AND the custom from/to date inputs — so
- * the date fields NEVER widen the header (the whole reason this exists). Emits
- * only COMPLETE, valid custom ranges (from < to).
- */
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
@@ -28,13 +19,6 @@ const fmt = (s: string, withYear: boolean) =>
 
 const yearOf = (s: string) => s.slice(0, 4);
 
-/** The pill's text.
- *
- *  The year is shown unless BOTH ends fall in the current year. Omitting it
- *  unconditionally was actively misleading: a 2023-01-28 → 2026-07-28 range
- *  rendered as "Jan 28 – Jul 28", which reads as a six-month window inside one
- *  year rather than the three-and-a-half years it actually covers.
- */
 function triggerLabel(r: KpiRange): string {
   if (r.period === 'custom') {
     const thisYear = String(new Date().getFullYear());
@@ -53,7 +37,6 @@ export function KpiPeriodSelect({
   onChange: (r: KpiRange) => void;
 }) {
   const [open, setOpen] = useState(false);
-  // Local draft for the custom dates — emitted only when valid (from < to).
   const [from, setFrom] = useState(value.start ?? iso(new Date(Date.now() - 30 * 86400e3)));
   const [to, setTo] = useState(value.end ?? iso(new Date()));
 
@@ -68,9 +51,6 @@ export function KpiPeriodSelect({
         <button
           type="button"
           aria-label="KPI period"
-          // Capped and truncating: a full "Jan 28, 2022 – Jul 28, 2026" is wide
-          // enough that, uncapped, it pushed the KPI tiles beside it onto a
-          // second row. The full range stays available via `title`.
           className="inline-flex h-8 max-w-[15rem] items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
           title={triggerLabel(value)}
         >
@@ -101,13 +81,6 @@ export function KpiPeriodSelect({
           }`}>
             Custom range
           </p>
-          {/* STACKED, not side by side. Two flex-1 date inputs shared ~95px each
-              inside this popover, but a native date control needs ~120px to show
-              MM/DD/YYYY plus its calendar button — so the year rendered as
-              "202" and the field was unreadable. Full width each removes the
-              squeeze at any font size, and the visible From/To labels replace
-              the aria-only ones, so the fields are self-describing rather than
-              two identical boxes separated by a dash. */}
           <div className="space-y-1.5">
             <div>
               <label

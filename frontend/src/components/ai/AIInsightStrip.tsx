@@ -7,27 +7,6 @@ import {
 import type { Opportunity } from '@/lib/types';
 import { formatCurrencyShort } from '@/lib/format';
 
-/**
- * AIInsightStrip — Slice H.
- *
- * Surfaces a small set of actionable signals for a single opportunity.
- * Each insight is honestly sourced — either:
- *   • "agent"  — pulled from a real backend agent (currently only the
- *                AT-RISK agent via the dashboard endpoint), OR
- *   • "field"  — derived from a real backend field (daysInStage,
- *                expectedClose, notes), OR
- *   • "rule"   — a transparent client-side rule combining real fields
- *                (e.g. "low probability × high TCV").
- *
- * The source is rendered as a subtle pill on each card so users can
- * tell agent-emitted signals apart from client heuristics. This
- * keeps the AI-native presentation honest until AGT-07 / AGT-13 /
- * AGT-14 expose per-opportunity endpoints.
- *
- * Designed to be drop-in: pass an Opportunity + optional at-risk
- * heat (when known from /reports/sales-leader-dashboard) and the
- * strip computes its own insights. Empty when nothing fires.
- */
 
 export type InsightSource = 'agent' | 'field' | 'rule';
 export type InsightTone = 'destructive' | 'warning' | 'info' | 'success';
@@ -41,9 +20,6 @@ export type Insight = {
   tone: InsightTone;
 };
 
-// Severity for cross-panel sorting — destructive first, warning next, then
-// info, then the (rare) success signals. Consumers that want to preview the
-// top-N risks can sort insights with this before slicing.
 export const insightSeverity: Record<InsightTone, number> = {
   destructive: 3,
   warning: 2,
@@ -51,7 +27,6 @@ export const insightSeverity: Record<InsightTone, number> = {
   success: 0,
 };
 
-// Stable DOM id for anchor navigation (e.g. Health Score card links here).
 export const AI_INSIGHTS_ANCHOR_ID = 'ai-deal-insights';
 
 const sourceLabel: Record<InsightSource, string> = {
@@ -89,8 +64,6 @@ const toneClasses: Record<InsightTone, { border: string; bg: string; iconBg: str
 
 type Props = {
   opp: Opportunity;
-  /** When provided (from /reports/sales-leader-dashboard.at_risk), promotes
-   *  the at-risk signal from a derivation to an agent attribution. */
   atRiskHeat?: 'critical' | 'warning' | string | null;
 };
 
@@ -104,7 +77,6 @@ const daysUntil = (isoDate: string): number | null => {
 export const buildInsights = (opp: Opportunity, atRiskHeat?: Props['atRiskHeat']): Insight[] => {
   const out: Insight[] = [];
 
-  // (1) At-risk signal from the agent — most important when present.
   if (atRiskHeat) {
     const tone: InsightTone = atRiskHeat === 'critical' ? 'destructive' : 'warning';
     out.push({
@@ -117,7 +89,6 @@ export const buildInsights = (opp: Opportunity, atRiskHeat?: Props['atRiskHeat']
     });
   }
 
-  // (2) Stale-deal warning — pure live field (daysInStage).
   if (opp.daysInStage > 21) {
     out.push({
       key: 'comatose',
@@ -138,7 +109,6 @@ export const buildInsights = (opp: Opportunity, atRiskHeat?: Props['atRiskHeat']
     });
   }
 
-  // (3) Close-date proximity — derived from a real ISO date field.
   if (opp.expectedClose) {
     const days = daysUntil(opp.expectedClose);
     if (days !== null) {
@@ -173,7 +143,6 @@ export const buildInsights = (opp: Opportunity, atRiskHeat?: Props['atRiskHeat']
     }
   }
 
-  // (4) Low-probability × high-TCV combo — transparent client rule.
   if (opp.probability > 0 && opp.probability < 40 && opp.value >= 1_500_000) {
     out.push({
       key: 'high-risk-deal',
@@ -185,7 +154,6 @@ export const buildInsights = (opp: Opportunity, atRiskHeat?: Props['atRiskHeat']
     });
   }
 
-  // (5) Notes empty — nudges the rep to capture context.
   if (!opp.notes || opp.notes.trim().length === 0) {
     out.push({
       key: 'notes-empty',
@@ -197,7 +165,6 @@ export const buildInsights = (opp: Opportunity, atRiskHeat?: Props['atRiskHeat']
     });
   }
 
-  // (6) Big deal, no team — client rule combining value + team length.
   if (opp.value >= 2_000_000 && (opp.team?.length ?? 0) === 0) {
     out.push({
       key: 'lonely-big-deal',
@@ -223,7 +190,6 @@ export const AIInsightStrip = ({ opp, atRiskHeat }: Props) => {
       transition={{ delay: 0.1 }}
       className="rounded-xl border border-border bg-card p-5 shadow-card overflow-hidden relative scroll-mt-24"
     >
-      {/* Decorative corner glow — picks up the strongest insight tone */}
       {insights.length > 0 && (
         <div
           aria-hidden

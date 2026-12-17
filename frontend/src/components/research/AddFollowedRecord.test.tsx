@@ -8,7 +8,6 @@ vi.mock('@/lib/api/endpoints', async (orig) => {
 });
 const toastFn = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toastFn }));
-// The shared quick-create forms, reduced to "the record was created".
 vi.mock('@/components/shared/AccountQuickCreateModal', () => ({
   AccountQuickCreateModal: ({ open, initialName, onCreated }: {
     open: boolean; initialName?: string; onCreated: (a: { id: string; name: string }) => void;
@@ -60,7 +59,6 @@ describe('AddFollowedRecord', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save contact Nadia Olsen' }));
     await waitFor(() => expect(join).toHaveBeenCalledWith('s-2', { kind: 'contacts', record_id: 'con-3' }));
-    // Not joining is said once, plainly — not as an error.
     await waitFor(() => expect(toastFn).toHaveBeenCalledWith('That record already has research of its own.'));
     expect(toastFn.error).not.toHaveBeenCalled();
   });

@@ -1,11 +1,3 @@
-/**
- * Spend: what company research cost over the last 30 days, three cuts of the
- * one ledger — by company (a person's cost counts toward their company), by
- * agent, by service. Leadership only: the page offers this tab only to
- * RESEARCH_SPEND_ROLES, and the server refuses anyone else with a reason.
- * Every cut is paged by the server; Export downloads the whole cut through the
- * one ExportMenu (audited server-side).
- */
 import { useCallback, useState } from 'react';
 
 import { EntityGrid } from '@/components/enterprise/EntityGrid';

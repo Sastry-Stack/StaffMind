@@ -5,9 +5,6 @@ import { motion } from 'framer-motion';
 const THEME_KEY = 'staffmind-theme';
 
 export const ThemeToggle = () => {
-  // Default to LIGHT (matching the inline bootstrap in index.html, which now only
-  // applies `dark` when that is the saved choice); a user's explicit choice
-  // persists across reloads via localStorage.
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem(THEME_KEY);

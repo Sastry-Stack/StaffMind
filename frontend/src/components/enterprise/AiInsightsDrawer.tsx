@@ -6,23 +6,6 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
 } from '@/components/ui/sheet';
 
-/**
- * AiInsightsDrawer — the standard "AI layer" pattern.
- *
- * The page leads with the real data (KPIs, tables, records); the AI narrative
- * (executive briefings, recommendations, coach reasoning) lives one click away
- * in a right-side slide-over — the same shape as Salesforce Einstein / MS
- * Copilot / Notion AI. Keeps the data above the fold instead of burying it
- * under a wall of AI prose, while the AI is always one tap away.
- *
- * Self-contained: renders its own trigger button + Sheet. Pass the AI panel(s)
- * as children; they mount only when the drawer opens (lazy — the AI fetch does
- * not run on page load).
- *
- * `hideTrigger` + the forwarded `open()` handle let a host page use its own
- * element (e.g. a preview card) as the trigger instead of the built-in
- * button — same drawer/lazy-mount contract, a different door into it.
- */
 export type AiInsightsDrawerHandle = { open: () => void };
 
 export const AiInsightsDrawer = forwardRef<AiInsightsDrawerHandle, {
@@ -60,7 +43,6 @@ export const AiInsightsDrawer = forwardRef<AiInsightsDrawerHandle, {
             </SheetTitle>
             {description && <SheetDescription>{description}</SheetDescription>}
           </SheetHeader>
-          {/* Lazy: children (and their data fetches) mount only while open. */}
           <div className="mt-4">{open && children}</div>
         </SheetContent>
       </Sheet>

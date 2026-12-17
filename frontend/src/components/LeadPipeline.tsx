@@ -1,34 +1,3 @@
-/**
- * LeadPipeline — honest two-dimension visualisation of the lead pipeline.
- *
- * The system has TWO independent dimensions per lead, and an earlier
- * draft of this component conflated them as a single sequential funnel
- * (Captured → MQL → SQL → Converted) which misled users into thinking
- * MQL and SQL are lifecycle stages. They aren't:
- *
- *   1. LIFECYCLE (linear, status column)
- *        new → attempting_contact → engaged → qualified → converted
- *        (or → disqualified at the SQL gate / close-without-conversion)
- *
- *   2. GATES (orthogonal, mql_status / sql_status columns)
- *        MQL gate: mql_status='approved'  — marketing sign-off
- *        SQL gate: sql_status='approved'  — sales qualification
- *      Both gates can fire at ANY lifecycle stage. SQL approval has
- *      the side effect of also moving status → 'qualified'; MQL
- *      approval is purely a gate flag with no lifecycle change.
- *
- * So this component renders:
- *
- *   Section 1: Lifecycle pipeline — 5 linear boxes (new → converted)
- *              plus a disqualified side-drop. Click → strict filter.
- *
- *   Section 2: Gate indicators — MQL approved count + SQL approved
- *              count (both cumulative, "anywhere in the lifecycle").
- *              Click → filter to all leads that ever passed that gate.
- *
- * Both sections expose `clear filter` semantics: clicking an active
- * filter chip clears it.
- */
 import type { ReactNode } from 'react';
 import { CheckCircle2, Rocket, XCircle, Sparkles, Phone, MessageCircle, Package, ShieldCheck, ShieldX, Clock } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -37,36 +6,25 @@ import type { Lead, LeadStatus } from '../lib/types';
 export type LeadFilter =
   | 'all'
   | LeadStatus
-  | 'mql_pending'    // ANY lead with mql_status='pending' — not yet reviewed
-  | 'mql_approved'   // ANY lead with mql_status='approved' (cross-cutting)
-  | 'mql_rejected'   // ANY lead with mql_status='rejected'
-  | 'sql_approved'   // ANY lead with sql_status='approved' (cross-cutting)
-  | 'sql_rejected';  // ANY lead with sql_status='rejected'
+  | 'mql_pending'
+  | 'mql_approved'
+  | 'mql_rejected'
+  | 'sql_approved'
+  | 'sql_rejected';
 
 type StatusCfg = { label: string; pillClass: string };
 
-/** Full-population counts from the server, keyed by chip.
- *  Optional: without it the component falls back to counting `leads`, which is
- *  only ever ONE PAGE. With 732 leads and a 200-row page cap, every chip read
- *  "200" beside a grid that said 732 — a wrong number that looked right. */
 export type LeadPipelineCounts = Partial<Record<LeadFilter | LeadStatus, number>>;
 
 type Props = {
   leads: Lead[];
-  /** Server-computed counts (EntityKpisService.leads -> `pipeline`). Strongly
-   *  preferred: the array is a page, the counts are the population. */
   counts?: LeadPipelineCounts;
   filter: LeadFilter;
   onFilterChange: (next: LeadFilter) => void;
   statusCfgFor: (status: LeadStatus) => StatusCfg;
-  /** Compact mode — a single-row chip strip for the List view (grid-first);
-   *  the full tile card stays on the Board view. Chips filter the grid below
-   *  (every compact chip — stages + MQL/SQL gates — maps to a server facet). */
   compact?: boolean;
 };
 
-// The 5 lifecycle stages a lead progresses through. Disqualified is the
-// terminal side-drop (rendered separately below the main row).
 const LIFECYCLE: LeadStatus[] = [
   'new',
   'attempting_contact',
@@ -78,9 +36,6 @@ const LIFECYCLE: LeadStatus[] = [
 const pct = (top: number, bottom: number): number =>
   bottom > 0 ? Math.round((top / bottom) * 100) : 0;
 
-// Unified Quick-Actions deck vocab — same shape as Pipeline.tsx DECK_TONES.
-// Every deck on every page draws its colour cue from this table so light +
-// dark stay visually consistent.
 type LeadDeckTone = 'info' | 'warning' | 'success' | 'destructive' | 'primary' | 'chart5' | 'muted';
 const DECK_TONES: Record<LeadDeckTone, {
   gradient: string; value: string; countBg: string; bar: string; ring: string;
@@ -95,13 +50,7 @@ const DECK_TONES: Record<LeadDeckTone, {
 };
 
 export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgFor, compact }: Props) => {
-  // `leads.length` is the PAGE. With the server count present this is the
-  // population, which also makes the per-stage share percentages honest —
-  // they were dividing by 200.
   const totalCount = counts?.all ?? leads.length;
-  // ONE counting path: the server's number when we have it, the page as a
-  // fallback. Mixing the two per-chip would show a population count next to a
-  // page count and nothing would say which was which.
   const n = (key: LeadFilter | LeadStatus, fallback: () => number) =>
     counts?.[key] ?? fallback();
 
@@ -112,7 +61,6 @@ export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgF
   const sqlRejectedCount = n('sql_rejected', () => leads.filter((l) => l.sqlStatus === 'rejected').length);
   const disqualifiedCount = n('disqualified', () => leads.filter((l) => l.status === 'disqualified').length);
 
-  // COMPACT — slim single-row filter strip for the List view (grid-first).
   if (compact) {
     const click = (next: LeadFilter) => onFilterChange(filter === next ? 'all' : next);
     const stageChips: Array<{ key: LeadFilter; label: string; count: number; tone: string }> = [
@@ -159,9 +107,6 @@ export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgF
 
   const isAnyFilterActive = filter !== 'all';
 
-  // Lifecycle box icons — read from statusCfgFor wrapper (which sources
-  // its data from the admin lead_statuses_display table when available).
-  // Falls back to a sensible default for the chip glyph.
   const ICON: Record<LeadStatus, ReactNode> = {
     new: <Sparkles className="h-5 w-5" />,
     attempting_contact: <Phone className="h-5 w-5" />,
@@ -190,14 +135,7 @@ export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgF
         )}
       </div>
 
-      {/* SECTION 1 — Lifecycle pipeline (linear).
-          Leads with the "Total" deck as the entry point (click = show all),
-          then the 5 lifecycle stages in order. Decks share the unified
-          Quick-Actions vocabulary: icon top-left, count pill top-right,
-          bold tone label, muted description, hairline share bar, and a
-          large faded corner glyph. */}
       <div className="flex items-stretch gap-2 overflow-x-auto overflow-y-visible px-0.5 pt-2 pb-1">
-        {/* Total / entry-point deck (muted tone — "baseline, not a state"). */}
         {(() => {
           const tone = DECK_TONES.muted;
           const isActive = filter === 'all';
@@ -237,9 +175,6 @@ export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgF
           const count = n(stage, () => leads.filter((l) => l.status === stage).length);
           const isActive = filter === stage;
           const cfg = statusCfgFor(stage);
-          // Per-lifecycle-stage tone. Lifecycle stages map into the shared
-          // Quick-Actions tone palette so LeadPipeline decks read the same
-          // as decks on other pages.
           const stageToneKey: Record<LeadStatus, LeadDeckTone> = {
             new: 'primary',
             attempting_contact: 'info',
@@ -261,7 +196,6 @@ export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgF
                     : 'border-foreground/15 dark:border-border'
                 }`}
               >
-                {/* Header row: icon on the left, count pill on the right. */}
                 <div className="mb-2 flex items-center justify-between">
                   <span className={`${tone.value} transition-transform group-hover:scale-110`}>
                     {ICON[stage]}
@@ -270,19 +204,16 @@ export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgF
                     {count}
                   </span>
                 </div>
-                {/* Label + description — Quick-Actions style. */}
                 <p className={`text-xs font-semibold leading-tight ${tone.value}`}>{cfg.label}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                   {totalCount > 0 ? `${Math.round(pctShare)}% of pipeline` : 'No leads'}
                 </p>
-                {/* Hairline share bar. */}
                 <div className="mt-2 h-0.5 w-full overflow-hidden rounded-full bg-secondary/50">
                   <div
                     className={`h-full ${tone.bar} transition-[width] duration-500`}
                     style={{ width: `${Math.max(0, Math.min(100, pctShare))}%` }}
                   />
                 </div>
-                {/* Faded corner glyph. */}
                 <span className="pointer-events-none absolute -right-2 -bottom-2 opacity-[0.06] transition-opacity group-hover:opacity-[0.12] select-none [&>svg]:h-16 [&>svg]:w-16">
                   {ICON[stage]}
                 </span>
@@ -295,9 +226,6 @@ export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgF
         })}
       </div>
 
-      {/* Disqualified side-drop — not a lifecycle stage in the linear flow.
-          Rendered as a proper bordered chip in the destructive colour family
-          (was a muted text link that disappeared into the card background). */}
       {disqualifiedCount > 0 && (
         <button
           onClick={() => handleClick('disqualified')}
@@ -314,16 +242,10 @@ export const LeadPipeline = ({ leads, counts, filter, onFilterChange, statusCfgF
         </button>
       )}
 
-      {/* SECTION 2 — Qualification gates (orthogonal to lifecycle).
-          Cumulative counts across all lifecycle stages. Clicking filters
-          to "any lead where this gate is in this state" regardless of
-          where the lead is in the lifecycle. */}
       <div className="mt-4 border-t border-border pt-3">
         <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
           Qualification gates · cross-cutting · {pct(mqlApprovedCount, totalCount)}% MQL'd · {pct(sqlApprovedCount, totalCount)}% SQL'd
         </p>
-        {/* Inline note explaining why rejected counts ≠ disqualified count.
-            Most users won't read it but it's there when they do. */}
         <p className="mb-2 text-xs text-muted-foreground/80 italic">
           Gates are independent of lifecycle: <strong className="font-medium">MQL Rejected</strong> alone keeps a
           lead in its current stage; only <strong className="font-medium">SQL Rejected</strong> moves it to

@@ -1,26 +1,3 @@
-/**
- * RoleEventDialog — log a submittal or a client interview on ONE role (0113).
- *
- * Counts and dates only. Candidates themselves live in the recruiting system;
- * what the StaffMind records is "we sent 3 people on Dec 4" and "the client
- * interviewed 2 in a second round on Dec 9", because those are the figures a
- * Head of Operations asks about a role.
- *
- * Mirrors the server's rules so a refusal lands on the field before the
- * request goes out: candidates 1–100, a submittal or a COMPLETED interview
- * cannot be in the future (a SCHEDULED one usually is), round only on
- * interviews. The server checks all of it again and names the field it
- * refuses (`details.field`), which is routed back onto that field with the
- * same `guard.block` — so a client check and a server check read the same.
- *
- * Logging moves the role's stage forward (to at least Submitted / Interviewing)
- * on the server; this dialog does not touch the stage itself.
- *
- * Mode `position` (0114) is the Positions table's "Update status": the
- * position is filled in and fixed, and ONE Status dropdown names the step
- * ("Second round interview completed"), which maps onto the same kind + round
- * the other two modes send. One dialog for all three (rule 12).
- */
 import { useEffect, useId, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -41,12 +18,6 @@ export type RoleEventMode = 'submittal' | 'interview' | 'position';
 
 type Field = 'status' | 'date' | 'candidates' | 'round' | 'note' | 'step' | 'detail';
 
-/** A position's steps, in order — the Status dropdown of the position mode.
- *  2026-12-10: Sourcing · Submitted · Interview · Offer - one "Interview"
- *  step whose round (first/second/third, scheduled or completed) is the second
- *  dropdown, `INTERVIEW_DETAILS`. The position moves to the step chosen,
- *  and the role's stage follows its positions (on the server).
- *  Labels match the server's `progress_label`, so the table reads the same. */
 export const POSITION_STEPS: { value: string; label: string; kind: StaffingEventKind; round: string | null }[] = [
   { value: 'sourcing', label: 'Sourcing', kind: 'sourcing', round: null },
   { value: 'submitted', label: 'Submitted', kind: 'submittal', round: null },
@@ -54,10 +25,6 @@ export const POSITION_STEPS: { value: string; label: string; kind: StaffingEvent
   { value: 'offer', label: 'Offer', kind: 'offer', round: null },
 ];
 
-/** 2026-12-10: Interview asks WHICH interview - scheduled or completed, first
- *  / second / third round (0117) - as a second dropdown shown only for that
- *  step. Each maps onto the server's kind + round; the history then reads the
- *  server's `progress_label` ("Second round interview scheduled"). */
 export const INTERVIEW_DETAILS: {
   value: string; label: string; group: 'Scheduled' | 'Completed'; kind: StaffingEventKind; round: string;
 }[] = (['scheduled', 'completed'] as const).flatMap((state) =>
@@ -76,7 +43,6 @@ const ROUNDS = [
   { value: 'other', label: 'Other' },
 ] as const;
 
-/** Server field name → this form's field. */
 const SERVER_FIELD: Record<string, Field> = {
   kind: 'status', occurred_on: 'date', candidates: 'candidates', interview_round: 'round', note: 'note',
 };
@@ -86,10 +52,8 @@ export const RoleEventDialog = ({ open, mode, requirementId, role, position = nu
   mode: RoleEventMode;
   requirementId: string;
   role: StaffingRole | null;
-  /** Position mode: the seat being updated (filled in, not editable). */
   position?: StaffingPosition | null;
   onClose: () => void;
-  /** The refreshed requirement the server returns. */
   onSaved: (req: StaffingRequirement) => void;
 }) => {
   const uid = useId();
@@ -105,8 +69,6 @@ export const RoleEventDialog = ({ open, mode, requirementId, role, position = nu
   const guard = useFieldGuard<Field>();
   const interview = mode === 'interview';
   const forPosition = mode === 'position';
-  // A position's interview steps are one seat, one candidate — only a
-  // submittal asks how many profiles went out for it (owner decision 2026-12-08).
   const asksCount = !forPosition || step === 'submitted';
 
   useEffect(() => {
@@ -115,7 +77,6 @@ export const RoleEventDialog = ({ open, mode, requirementId, role, position = nu
     setStep('');
     setDetail('');
     setDate(localTodayISO());
-    // A position's submittal defaults to one profile; the count stays editable.
     setCandidates(forPosition ? '1' : '');
     setRound('');
     setNote('');
@@ -145,7 +106,6 @@ export const RoleEventDialog = ({ open, mode, requirementId, role, position = nu
       : !interview
         ? 'submittal'
         : status === 'scheduled' ? 'interview_scheduled' : 'interview_completed';
-    // ISO dates compare as strings. Only a scheduled interview may be ahead.
     if (kind !== 'interview_scheduled' && date > localTodayISO()) {
       return guard.block('date', kind === 'submittal'
         ? 'A submittal cannot be dated in the future — log it once the candidates are sent.'
@@ -179,8 +139,6 @@ export const RoleEventDialog = ({ open, mode, requirementId, role, position = nu
       onSaved(fresh);
       onClose();
     } catch (err) {
-      // A refusal that names a field goes to THAT field (rule 12); anything
-      // field-less (permission, network) stays a toast.
       const raw = apiErrorField(err) ?? '';
       const field = forPosition && raw === 'interview_round' && step === 'interview'
         ? 'detail'
@@ -322,8 +280,6 @@ export const RoleEventDialog = ({ open, mode, requirementId, role, position = nu
             </>
           )}
         </div>
-        {/* Never disabled for an empty field — the click lands and guard.block
-            answers it. `busy` is double-submit protection only. */}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} disabled={busy}
             className="rounded-lg border border-border bg-card px-3.5 py-1.5 text-sm hover:bg-accent disabled:opacity-50">

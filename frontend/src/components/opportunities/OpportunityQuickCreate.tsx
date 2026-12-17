@@ -21,22 +21,9 @@ import { useFieldGuard } from '@/lib/forms/useFieldGuard';
 import { cn } from '@/lib/utils';
 import type { Opportunity } from '@/lib/types';
 
-/**
- * OpportunityQuickCreate — the one-screen "easy" create (D365/SFDC Quick Create).
- * Name + account + offering + value/close; region smart-defaulted from the
- * account, stage=Qualifying, probability=20%. Inline "+New" reuses the SHARED
- * account/offering quick-create modals (CLAUDE.md rule 12 — no parallels); the
- * "guided setup" link opens the full wizard.
- */
 const inp = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary';
 const lbl = 'text-xs font-medium text-muted-foreground mb-1 block';
 
-// No pre-filled default (UAT 2026-08-26). This field used to open at +90 days,
-// which made it mandatory in name only: the rep never chose the date, so a
-// machine guess went straight into a real forecast period — the exact thing the
-// field exists to prevent. An empty field that refuses is more honest than a
-// filled one that is wrong, and it matches the guided wizard, which never
-// pre-filled.
 
 export const OpportunityQuickCreate = ({
   open, onClose, onCreated, onGuided,
@@ -44,7 +31,6 @@ export const OpportunityQuickCreate = ({
   open: boolean;
   onClose: () => void;
   onCreated: (opp: Opportunity) => void;
-  /** Opens the full guided wizard (every field). */
   onGuided: () => void;
 }) => {
   const [name, setName] = useState('');
@@ -73,7 +59,6 @@ export const OpportunityQuickCreate = ({
     }
   }, [open]);
 
-  // Smart default: the opportunity's region is the account's region.
   const applyAccountRegion = (regId: string, regNm: string) => {
     setRegionId(regId); setRegionName(regNm);
   };
@@ -86,19 +71,14 @@ export const OpportunityQuickCreate = ({
       const acct = toAccount(await AccountsApi.get(id) as Record<string, unknown>);
       applyAccountRegion(acct.regionId ?? '', acct.region ?? '');
     } catch {
-      // Non-fatal — guided setup lets them set a region explicitly.
     }
   };
 
   const handleCreate = async () => {
-    // One field at a time, named where it lives — "name, account, offering and
-    // close date are required" left the user to work out which one was empty.
     if (name.trim().length < 2) return guard.block('name', 'Give the opportunity a name (min 2 characters).');
     if (!accountId) return guard.block('account', 'Pick the account this opportunity belongs to.');
     if (!offeringId) return guard.block('offering', 'Pick what we are selling.');
     if (!expectedClose) return guard.block('expectedClose', 'Set the expected close date.');
-    // Region rides in from the account; if it never arrived, say so where the
-    // account is chosen rather than pointing at a field that isn't rendered.
     if (!regionId) return guard.block('account', "This account has no region — set one on the account first.");
     guard.clear();
     setSaving(true);
@@ -112,9 +92,6 @@ export const OpportunityQuickCreate = ({
         probability_pct: 20,
         expected_close_date: expectedClose,
       };
-      // Capture-audit 2026-07-10: a blank value means "no estimate yet" —
-      // OMIT tcv_amount (nullable server-side) instead of manufacturing $0,
-      // which polluted pipeline math with fake zero-value deals.
       if (value.trim()) body.tcv_amount = Number(value);
       if (primaryContactId) body.primary_contact_id = primaryContactId;
       const saved = await OpportunitiesApi.create(body);
@@ -131,11 +108,6 @@ export const OpportunityQuickCreate = ({
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-        {/* Capped height + a scrolling BODY (not a scrolling dialog) so the
-            title and the action row stay pinned. That matters more than usual
-            here: the Create button now answers an incomplete form with a
-            refusal, so it must never be the thing that scrolled off screen.
-            max-w-lg was too narrow for seven fields plus the 3-column row. */}
         <DialogContent className="flex max-h-[88vh] w-full flex-col gap-0 p-0 sm:max-w-2xl">
           <DialogHeader className="shrink-0 border-b border-border px-6 py-4">
             <DialogTitle>New opportunity</DialogTitle>
@@ -207,9 +179,6 @@ export const OpportunityQuickCreate = ({
 
             <div>
               <label className={lbl}>Expected close *</label>
-              {/* Shared DateField, not <input type="date">: the native popup is
-                  drawn by the browser, so it could match neither the theme nor
-                  the viewport and opened off the bottom of the screen. */}
               <DateField
                 value={expectedClose}
                 onChange={setExpectedClose}
@@ -218,9 +187,6 @@ export const OpportunityQuickCreate = ({
                 field="expectedClose"
                 data-testid="quick-create-close-date"
               />
-              {/* Required because the forecast filters on this date being
-                  inside the fiscal year — a dateless deal counts for nothing
-                  (target_forecast_service). Say so, so the * isn't arbitrary. */}
               <p className="mt-1 text-xs text-muted-foreground">
                 This date is what places the deal in a forecast period; without
                 it the deal is excluded from the forecast.
@@ -240,11 +206,6 @@ export const OpportunityQuickCreate = ({
               className="flex-1 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50">
               Cancel
             </button>
-            {/* `disabled` is for work IN FLIGHT only (double-submit), never for
-                an empty required field: a grey button refuses silently and never
-                says WHICH of five fields is the problem — and it made every
-                guard.block above unreachable. Let the click land; handleCreate
-                answers it by name. */}
             <button onClick={handleCreate} disabled={saving}
               data-testid="quick-create-opportunity"
               className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg gradient-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-glow disabled:opacity-50 disabled:cursor-not-allowed">
@@ -254,7 +215,6 @@ export const OpportunityQuickCreate = ({
         </DialogContent>
       </Dialog>
 
-      {/* Inline creates — the SHARED components, not bespoke re-implementations. */}
       <AccountQuickCreateModal
         open={showNewAcct}
         defaultRegionId={regionId}

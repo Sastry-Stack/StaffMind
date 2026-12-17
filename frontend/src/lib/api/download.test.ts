@@ -1,16 +1,3 @@
-/**
- * The shared blob-saver. Small surface, but it is the last step of every
- * export — a bug here means the user gets a file with the wrong name, or no
- * file at all, after the server did all the work.
- *
- * What is pinned:
- *   * the SERVER's filename wins over the caller's fallback (it carries the
- *     UTC generation timestamp, so two exports of the same list don't
- *     overwrite each other on disk);
- *   * RFC 5987 `filename*` beats the plain form when both are present;
- *   * a blob-typed error is unpacked back into JSON, so the user reads the
- *     server's actual refusal instead of "[object Blob]".
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { AxiosResponse } from 'axios';
 import { filenameFromResponse, saveBlobResponse, unpackBlobError } from './download';
@@ -57,19 +44,12 @@ describe('saveBlobResponse', () => {
 
   beforeEach(() => {
     clicked = [];
-    // saveBlobResponse defers revokeObjectURL to the next tick (deliberately —
-    // Safari cancels the download otherwise). Under real timers that callback
-    // fires AFTER afterEach has restored the real URL object, and jsdom has no
-    // revokeObjectURL — so it threw an UNCAUGHT exception outside the test.
-    // Every assertion still passed, but the run exited non-zero. Fake timers let
-    // afterEach flush the callback while the stub is still installed.
     vi.useFakeTimers();
     vi.stubGlobal('URL', {
       ...URL,
       createObjectURL: () => 'blob:stub',
       revokeObjectURL: () => {},
     });
-    // Capture the download name without actually navigating.
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
       this: HTMLAnchorElement,
     ) {
@@ -78,7 +58,6 @@ describe('saveBlobResponse', () => {
   });
 
   afterEach(() => {
-    // Flush the deferred revoke BEFORE unstubbing — order matters here.
     vi.runAllTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();

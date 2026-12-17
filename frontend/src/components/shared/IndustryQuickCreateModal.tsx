@@ -8,17 +8,6 @@ import { FieldError } from '@/components/shared/FieldError';
 import { useFieldGuard } from '@/lib/forms/useFieldGuard';
 import { cn } from '@/lib/utils';
 
-/**
- * IndustryQuickCreateModal — the ONE inline "+ New industry" (name only).
- * Reused by every "+ New industry" affordance (New Account, Edit Account, …);
- * no per-call-site re-implementation (CLAUDE.md rule 12). Saves to the shared
- * Industry Type catalog.
- *
- * UAT fix 2026-08-25: the requirement is explicitly "if the required industry
- * is not available, the user should have an option to add a new Industry
- * Type" — so this modal is the thing that keeps a missing industry from being
- * a dead end.
- */
 const inp = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary';
 const lbl = 'text-xs font-medium text-muted-foreground mb-1 block';
 
@@ -27,7 +16,6 @@ export const IndustryQuickCreateModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** Fires with the new industry so the caller can select it immediately. */
   onCreated: (industry: { id: string; name: string }) => void;
 }) => {
   const [name, setName] = useState('');
@@ -46,8 +34,6 @@ export const IndustryQuickCreateModal = ({
     try {
       const saved = await IndustryTypesApi.create({ name: nm, is_active: true });
       const id = String((saved as { id?: unknown }).id ?? '');
-      // The server dedupes case-insensitively and returns the EXISTING row's
-      // name on a match, so echo what actually landed rather than what was typed.
       const savedName = String((saved as { name?: unknown }).name ?? nm);
       toast.success(`Industry "${savedName}" created`);
       onCreated({ id, name: savedName });

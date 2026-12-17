@@ -26,7 +26,6 @@ interface LoginModalProps {
 
 type ModalView = 'login' | 'register' | 'forgot';
 
-// localStorage key for Remember-Me (email only — never the password).
 const REMEMBER_KEY = 'staffmind_remember_email';
 
 const SELECTABLE_ROLES: {
@@ -56,12 +55,9 @@ const LoginModal = ({ open, onClose, onSuccess }: LoginModalProps) => {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
       <DialogContent className="grid w-[calc(100%-2rem)] max-w-5xl max-h-[92vh] gap-0 overflow-hidden rounded-2xl sm:rounded-2xl border-border bg-card p-0 shadow-2xl lg:grid-cols-2">
-        {/* Left — AI showcase (hidden < lg) */}
         <AuthShowcasePanel />
 
-        {/* Right — auth card */}
         <div className="relative flex max-h-[92vh] flex-col overflow-y-auto p-6 sm:p-8">
-          {/* Top bar: back (when nested) + theme toggle; close is the Dialog's built-in X */}
           <div className="mb-5 flex items-center justify-between">
             <div className="flex items-center gap-2 lg:hidden">
               <span className="text-sm font-bold tracking-tight">{BRAND_NAME}</span>
@@ -80,17 +76,6 @@ const LoginModal = ({ open, onClose, onSuccess }: LoginModalProps) => {
             </div>
           </div>
 
-          {/* `my-auto`, not `flex-1`.
-              `flex-1` grew this wrapper to fill the column but left its
-              contents pinned to the TOP of it, so the column's spare height
-              showed up as dead space under the form. That went unnoticed while
-              the sign-in view was tall; making SSO the only thing on it shrank
-              the content and the gap became the whole bottom half.
-              Auto margins absorb only FREE space: the block sits centred when
-              the column is taller than it (the showcase panel sets the grid
-              row height at lg), and the margins collapse to zero when it is
-              not — so nothing is ever pushed above the scroll origin, which is
-              what `justify-center` would do to the tall Register view. */}
           <div className="my-auto">
             <ViewHeader view={view} />
             <AnimatePresence mode="wait">
@@ -121,10 +106,6 @@ const LoginModal = ({ open, onClose, onSuccess }: LoginModalProps) => {
 
 export default LoginModal;
 
-// ============================================================================
-// Header
-// ============================================================================
-
 const VIEW_TITLES: Record<ModalView, { title: string; subtitle: string }> = {
   login:    { title: 'Welcome back',          subtitle: 'Sign in to your AI-native sales workspace' },
   register: { title: 'Create your account',   subtitle: 'Reviewed by your administrator before activation' },
@@ -141,12 +122,6 @@ const ViewHeader = ({ view }: { view: ModalView }) => {
   );
 };
 
-// ============================================================================
-// Sign In
-// ============================================================================
-
-// Microsoft's own four-square mark — no lucide equivalent, and swapping in a
-// generic icon would make the button unrecognizable as the real SSO option.
 const MicrosoftLogo = () => (
   <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true">
     <rect x="1" y="1" width="9" height="9" fill="#f25022" />
@@ -164,33 +139,16 @@ const SignInView = ({
   onGoForgot: () => void;
 }) => {
   const { login, error: authError, lastAuthError } = useAuth();
-  // Dev convenience: pre-fill the Org Admin dev account so the demo stack
-  // is one click to sign in. OPT-IN (CTO-REVIEW-V1 H-9): the flag must be
-  // explicitly 'true' — a build that never sets it ships a BLANK form.
-  // The old !== 'false' polarity failed OPEN: any prod build that forgot
-  // the flag pre-filled admin credentials. Dev compose sets it true.
   const devPrefill = showDemoCredentials();
   const [email, setEmail] = useState(devPrefill ? 'org.admin.dev@pinacca.com' : '');
   const [password, setPassword] = useState(devPrefill ? 'dev' : '');
   const [remember, setRemember] = useState(false);
-  // Is the local email/password section open? ALWAYS closed on open — no demo
-  // exception, no returning-user exception. The modal has one job on arrival:
-  // show one obvious way in. A section that is sometimes already expanded is
-  // the same ambiguity this UAT was raised about, just less often. Demo builds
-  // still prefill the fields (visible the moment it is expanded) and the
-  // one-click demo panel sits outside this section, so nothing is buried.
   const [localOpen, setLocalOpen] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [ssoLoading, setSsoLoading] = useState(false);
-  // Has the Microsoft button revealed its email field yet? The domain of
-  // that email selects the organization, and therefore which Entra app
-  // registration to redirect to (Phase 8). Starts closed so the modal still
-  // opens on a single, obvious action.
   const [ssoPrompt, setSsoPrompt] = useState(false);
 
-  // Hydrate Remember-Me on mount. It restores the EMAIL, not the open state:
-  // the section stays shut so every visitor meets the same modal.
   useEffect(() => {
     const saved = localStorage.getItem(REMEMBER_KEY);
     if (saved) { setEmail(saved); setRemember(true); }
@@ -209,8 +167,6 @@ const SignInView = ({
       else localStorage.removeItem(REMEMBER_KEY);
       const ok = await login(email, password);
       if (ok) onSuccess();
-      // The REASON the server gave — "Invalid email or password." — not a
-      // guess about the API being down.
       else setError(lastAuthError() ?? authError ?? 'Login failed. Check that the API is running.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
@@ -219,29 +175,11 @@ const SignInView = ({
     }
   };
 
-  // Organization SSO: get the Microsoft authorize URL, then navigate the
-  // whole page there — this is a full OIDC redirect, not an API call the
-  // app stays mounted through. The callback lands back on /sso/complete.
   const startSso = async () => {
     setError('');
 
-    // THE EMAIL IS NOW REQUIRED, AND IT IS NOT A CREDENTIAL.
-    //
-    // Entra app registrations are per organization (Phase 8), so the
-    // authority and client id differ per tenant and there is no single
-    // directory left to redirect to. The DOMAIN picks the organization;
-    // nothing else about the address is trusted, and the directory still
-    // decides who the person is.
-    //
-    // It reuses the `email` state the password form already owns rather than
-    // adding a second field — one email input on this screen, not two that
-    // can disagree (rule 12). The state lives in this component, so the value
-    // survives the collapsible unmounting its contents.
     const addr = email.trim();
     if (!addr) {
-      // Reveal the field rather than refuse. Nothing has gone wrong yet —
-      // this is the first half of a two-step action, not a validation
-      // failure, so it must not render as an error.
       setSsoPrompt(true);
       return;
     }
@@ -256,8 +194,6 @@ const SignInView = ({
     }
   };
 
-  // One-click demo sign-in: same auth path as the form, no typing. Returns
-  // true on success so DemoCredentials knows the parent is navigating away.
   const instantLogin = async (em: string, pw: string): Promise<boolean> => {
     setError('');
     try {
@@ -273,26 +209,8 @@ const SignInView = ({
 
   return (
     <div className="space-y-4">
-      {/* Errors live OUTSIDE the collapsible, deliberately. `startSso` writes
-          into this same `error` state, and with the email section collapsed an
-          SSO failure — an unreachable API, a 503 from Entra — would otherwise
-          render inside a hidden region: the user clicks the only button on the
-          modal and watches nothing happen. */}
       <ErrorBanner error={error} />
 
-      {/* SSO is THE way in, so it carries the primary treatment the local
-          submit button used to have. It sits outside the <form> below because
-          choosing it is not a submission of that form.
-
-          IT OWNS ITS OWN EMAIL STEP. Entra app registrations are per
-          organization (Phase 8), so the email's DOMAIN is what selects which
-          directory to redirect to — the button cannot build a URL without it.
-
-          An earlier cut asked for that email by EXPANDING the password
-          section below, which was wrong twice over: it answered "sign in with
-          Microsoft" by opening a password form, and it surfaced a red error
-          for something the user had not got wrong. The field belongs here,
-          with the button that needs it, and appearing is not a failure. */}
       {ssoPrompt && (
         <div className="space-y-1.5">
           <label htmlFor="sso-email" className="text-sm font-medium">
@@ -330,15 +248,6 @@ const SignInView = ({
         <div className="flex-1 border-t border-border" />
       </div>
 
-      {/* Local sign-in — still here, one deliberate click away rather than
-          competing with Microsoft for the same glance (UAT 2026-09-17).
-          Radix unmounts the content while closed, which is what lets the email
-          field keep its `autoFocus`: nothing is focused when the modal opens on
-          SSO, and the field takes focus the moment someone expands this. */}
-      {/* A bordered card, not a line of text with a chevron. Centred quiet text
-          reads as a caption — people did not know it could be clicked. A framed
-          row with an icon, a right-aligned chevron and a hover state is the
-          shape everything else expandable in this product already uses. */}
       <Collapsible
         open={localOpen}
         onOpenChange={setLocalOpen}
@@ -386,8 +295,6 @@ const SignInView = ({
               </button>
             </div>
 
-            {/* The outline treatment Microsoft vacated: this is the secondary
-                path now, and the two buttons must not both read as primary. */}
             <button
               type="submit"
               disabled={loading || !emailOk || !password}
@@ -397,11 +304,6 @@ const SignInView = ({
             </button>
           </form>
 
-          {/* Registration lives in here too: it creates a LOCAL account, so it
-              belongs with the local path. In production a self-registrant lands
-              in the approval queue and still cannot get in, which is the same
-              confusion this UAT is about — someone who deliberately opens this
-              section finds both, and the default view offers only Microsoft. */}
           <p className="text-center text-xs text-muted-foreground">
             New to {BRAND_NAME}?{' '}
             <button type="button" onClick={onGoRegister} className="font-medium text-primary hover:underline">
@@ -411,17 +313,10 @@ const SignInView = ({
         </CollapsibleContent>
       </Collapsible>
 
-      {/* Outside the collapsible: it self-gates to null unless the demo flag is
-          on, so production sees nothing and a demo build keeps its one-click
-          buttons exactly where they have always been. */}
       <DemoCredentials onInstantLogin={instantLogin} />
     </div>
   );
 };
-
-// ============================================================================
-// Register
-// ============================================================================
 
 const RegisterView = ({ onSuccess }: { onSuccess: () => void }) => {
   const [form, setForm] = useState<RegisterBody>({
@@ -441,10 +336,6 @@ const RegisterView = ({ onSuccess }: { onSuccess: () => void }) => {
   const clientValidate = (): string | null => {
     if (!form.full_name?.trim()) return 'Full name is required.';
     if (emailErr) return emailErr;
-    // NO domain rule here. Which domains are permitted depends on which
-    // organization owns them — a fact only the server has (org_email_domains).
-    // The hard-coded check this replaces made it impossible for any other
-    // tenant's staff to even SUBMIT this form.
     if (!form.username || form.username.length < 3)
       return 'Username must be at least 3 characters.';
     if (!/^[a-zA-Z0-9._-]+$/.test(form.username))
@@ -561,10 +452,6 @@ const RegisterView = ({ onSuccess }: { onSuccess: () => void }) => {
   );
 };
 
-// ============================================================================
-// Forgot Password
-// ============================================================================
-
 const ForgotView = ({ onBack }: { onBack: () => void }) => {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState<string | null>(null);
@@ -632,10 +519,6 @@ const ForgotView = ({ onBack }: { onBack: () => void }) => {
   );
 };
 
-// ============================================================================
-// Shared widgets
-// ============================================================================
-
 const TextField = ({
   label, type = 'text', icon: Icon, value, onChange, placeholder, autoFocus, autoComplete,
   invalid = false,
@@ -648,13 +531,8 @@ const TextField = ({
   placeholder?: string;
   autoFocus?: boolean;
   autoComplete?: string;
-  /** Mark the field itself when it caused the refusal — a message floating
-   *  above the button says WHAT went wrong but never WHERE. */
   invalid?: boolean;
 }) => {
-  // Password fields get a show/hide toggle. Reveal flips the input to
-  // type=text; the eye icon sits on the right and never overlaps the value
-  // (input has pr-9 to reserve space).
   const isPassword = type === 'password';
   const [reveal, setReveal] = useState(false);
   const effectiveType = isPassword && reveal ? 'text' : type;
@@ -673,10 +551,6 @@ const TextField = ({
           aria-invalid={invalid}
           className={cn(
             'h-10 w-full rounded-lg border bg-background pl-9 text-sm outline-none',
-            // Correct before this change only by accident -- the invalid branch
-            // dropped `focus:ring-*` altogether, so nothing competed with the
-            // red ring. Routed through the shared constant so that stays true
-            // if someone moves the focus styling into the base.
             invalid ? INVALID_FIELD : 'border-input focus:ring-2 focus:ring-ring',
             isPassword ? 'pr-9' : 'pr-3',
           )}
@@ -697,12 +571,6 @@ const TextField = ({
   );
 };
 
-/**
- * Email field with real-time SHAPE validation. Shows a green
- * check when valid, a red ring + inline message when the entered value
- * is non-empty but not a plausible address. Domain acceptance is the
- * server's call, not this field's.
- */
 const ValidatedEmailField = ({
   label = 'Email', value, onChange, autoFocus, autoComplete, error, valid, placeholder = 'you@company.com',
 }: {
@@ -716,13 +584,6 @@ const ValidatedEmailField = ({
   placeholder?: string;
 }) => {
   const showError = !!error;
-  // The label was not ASSOCIATED with the input — no htmlFor, not wrapping it
-  // — so a screen reader announced an unnamed edit box, and nothing could
-  // find the field by its name. That second consequence is why the test for
-  // this form located it by PLACEHOLDER, matching `@pinacca.com`: a vendor's
-  // domain hard-coded into the test of a product that is not vendor-specific.
-  // When the placeholder was de-branded to `you@company.com` the test broke,
-  // and the field had no other handle to grab.
   const inputId = useId();
   return (
     <div>

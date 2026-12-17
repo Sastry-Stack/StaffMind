@@ -7,19 +7,6 @@ import { motion } from 'framer-motion';
 import { Users, Plus, X, Loader2, Cpu, Layers } from 'lucide-react';
 import { Opportunities as OpportunitiesApi, type RemoteRecord } from '@/lib/api/endpoints';
 
-/**
- * DealPartnersCard — Slice F.
- *
- * Lists the OpportunityPartner rows attached to a deal and lets the
- * user add/remove. Two partner types backed by the PartnerType enum:
- *
- *   solution    — implementation / delivery partners
- *   technology  — software / platform partners
- *
- * Add is an inline form (name + type select) that POSTs to
- * /opportunities/:id/partners. Remove DELETEs by partner_id. Both
- * paths are optimistic with rollback on failure.
- */
 
 type PartnerType = 'solution' | 'technology';
 
@@ -55,7 +42,6 @@ export const DealPartnersCard = ({ opportunityId }: Props) => {
       const rows = await OpportunitiesApi.listPartners(opportunityId);
       setPartners((rows ?? []).map(toPartner));
     } catch {
-      /* non-fatal: partners list is optional; the empty state covers a failed load */
     } finally {
       setLoading(false);
     }
@@ -74,9 +60,6 @@ export const DealPartnersCard = ({ opportunityId }: Props) => {
     guard.clear();
     setAdding(true);
     try {
-      // The POST returns the full enriched OpportunityResponse, so we
-      // re-fetch the partner list afterwards rather than parse the
-      // response payload. One extra round-trip but keeps types simple.
       await OpportunitiesApi.addPartner(opportunityId, {
         partner_name: name,
         partner_type: draftType,

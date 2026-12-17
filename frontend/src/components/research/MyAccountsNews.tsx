@@ -1,13 +1,3 @@
-/**
- * News on your accounts — the Talent Solutions Today block for company
- * research. The Following feed's `mine` filter: MATERIAL news on the companies
- * of the accounts this person works (they own the account, or an open lead or
- * open requirement on it), newest first. Each row is the feed's own row
- * (`FeedItem`), so the board and Following can never describe a story two ways.
- *
- * The board only mounts it while research is available to the viewer
- * (`useResearchEnabled`), so it never fetches a route that would refuse them.
- */
 import { Link } from 'react-router-dom';
 import { Newspaper } from 'lucide-react';
 
@@ -16,7 +6,6 @@ import { useRemoteData } from '@/lib/api/useRemoteData';
 
 import { FeedItem } from './NewItemsFeed';
 
-/** A board block, not the archive: the rest is one click away on Following. */
 export const MY_NEWS_LIMIT = 5;
 
 export const MyAccountsNews = () => {

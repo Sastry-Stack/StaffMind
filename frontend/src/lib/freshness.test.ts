@@ -13,8 +13,6 @@ describe('describeFreshness — the age of the data behind an AI narrative', () 
   });
 
   it('reads as current within the nightly cadence', () => {
-    // The Revenue Controller snapshots nightly, so anything inside a day is
-    // expected, not a problem worth shouting about.
     expect(describeFreshness(3 * HOUR).stale).toBe(false);
     expect(describeFreshness(3 * HOUR).label).toBe('3 hours ago');
     expect(describeFreshness(HOUR).label).toBe('1 hour ago');
@@ -38,8 +36,6 @@ describe('describeFreshness — the age of the data behind an AI narrative', () 
   });
 
   it('is honest when the age is unknown rather than claiming freshness', () => {
-    // A missing age must never render as "just now" — that would assert
-    // currency we cannot back.
     for (const v of [null, undefined, Number.NaN]) {
       const f = describeFreshness(v as number | null | undefined);
       expect(f.label).toBe('unknown');

@@ -1,15 +1,3 @@
-/**
- * Prod report #3 (2026-12-09): every line of the Forecast roll-up read
- * "Unknown user" for a sales rep.
- *
- * The page resolved `salesperson_user_id` -> name with a second request to
- * `GET /api/v1/users`, which is `sales_manager`+ gated. The rep got a 403, an
- * empty `catch {}` swallowed it, and the whole table rendered anonymously --
- * while the report payload it had already loaded carried every name.
- *
- * The regression tombstone is the last test here: this page must never again
- * source row labels from the user directory.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,8 +16,6 @@ describe('Forecast roll-up row labels', () => {
   });
 
   it('labels the owner-less row "Company plan", not a missing name', () => {
-    // A company plan has no owner, so a null name is CORRECT here. This must
-    // not read as a failure to resolve someone.
     expect(rowLabel({ name: null, salesperson_user_id: null })).toBe('Company plan');
   });
 
@@ -38,16 +24,10 @@ describe('Forecast roll-up row labels', () => {
   });
 
   it('prefers the server name even on an owner-less row', () => {
-    // Defensive: if the server ever labels the company row, that label wins.
     expect(rowLabel({ name: 'Company', salesperson_user_id: null })).toBe('Company');
   });
 
   it('never sources row names from the role-gated user directory', () => {
-    // THE TOMBSTONE. A unit test on `rowLabel` alone cannot catch the actual
-    // prod bug, because the bug was WHERE the name came from, not how it was
-    // formatted. Mounting the page to prove a request is absent would mean
-    // mocking 13 endpoints; reading the source proves the same thing and
-    // fails the moment someone reintroduces the fetch.
     const src = readFileSync(join(here, 'Forecasting.tsx'), 'utf8');
     expect(src).not.toMatch(/Users\.directory/);
     expect(src).not.toMatch(/\bnameById\b/);
@@ -62,12 +42,6 @@ const rep = (name: string, over: Partial<{
   target: 0, achieved: 0, provisional: 0, pipeline: 0, gap: 0, ...over,
 });
 
-/**
- * Reported 2026-12-09: with a hundred salespeople the roll-up was one vertical
- * bar chart sized `rows.length * 40` -- a 4,000px chart with no search and no
- * sort. The cap below is only defensible because the table shows every row, so
- * these pin BOTH halves: the chart narrows, the table never does.
- */
 describe('Forecast roll-up at scale', () => {
   const hundred = Array.from({ length: 100 }, (_, i) =>
     rep(`Rep ${String(i).padStart(3, '0')}`, { gap: i * 1000, target: (100 - i) * 1000 }));
@@ -75,8 +49,7 @@ describe('Forecast roll-up at scale', () => {
   it('caps the chart and ranks it by the chosen lens', () => {
     const top = topRollupRows(hundred, 'gap');
     expect(top).toHaveLength(ROLLUP_CHART_LIMIT);
-    expect(top[0].name).toBe('Rep 099'); // the biggest gap, not the first row
-    // A different lens is a different question, and must give a different answer.
+    expect(top[0].name).toBe('Rep 099');
     expect(topRollupRows(hundred, 'target')[0].name).toBe('Rep 000');
   });
 
@@ -105,8 +78,6 @@ describe('Forecast roll-up at scale', () => {
   });
 
   it('does not mutate the rows it is given', () => {
-    // Both helpers run inside useMemo over the same array; one sorting in place
-    // would silently reorder the other's input.
     const rows = [rep('Bo', { gap: 10 }), rep('Al', { gap: 30 })];
     topRollupRows(rows, 'gap');
     filterRollupRows(rows, '', 'gap', true);
@@ -114,13 +85,6 @@ describe('Forecast roll-up at scale', () => {
   });
 });
 
-/**
- * Reported 2026-12-09: "Company plan" was charted and sorted as if it were a
- * salesperson. It is a different plan LEVEL (RD §F.2 — levels reconcile, never
- * sum), so it was both dwarfing every real bar and taking first place under
- * "Gap to target" while the reps below it read gap 0 — not because they were
- * on plan, but because the target is not held at their level.
- */
 describe('the company plan is not a salesperson', () => {
   const company = rep('Company plan', { salespersonUserId: null, target: 9_000_000, gap: 9_000_000 });
   const people = [rep('Priya', { gap: 10 }), rep('Marc', { gap: 20 })];
@@ -132,8 +96,6 @@ describe('the company plan is not a salesperson', () => {
   });
 
   it('is never the top bar of a per-salesperson chart', () => {
-    // Before the split it won every lens by construction — it carries the
-    // whole org's numbers.
     const { people: only } = splitRollup([company, ...people]);
     expect(topRollupRows(only, 'gap')[0].name).toBe('Marc');
     expect(topRollupRows(only, 'target').some((r) => r.name === 'Company plan')).toBe(false);
@@ -150,19 +112,10 @@ describe('the company plan is not a salesperson', () => {
   });
 
   it('keeps every person when there is no company row at all', () => {
-    // The guard against "fixing" this by filtering on the LABEL: a real person
-    // could be named anything.
     expect(splitRollup(people).people).toHaveLength(2);
   });
 });
 
-/**
- * Reported 2026-12-09, looking at a real org: every bar was pipeline-only, and
- * the chart still offered "Target" and "Gap to target" with a four-colour
- * legend. The plan sits at COMPANY level there, so no individual holds a
- * target — both lenses ranked by a column of zeroes, and three of the four
- * legend entries described series that were not drawn.
- */
 describe('the roll-up only offers lenses that have data', () => {
   const pipelineOnly = [
     rep('Anita', { pipeline: 1_500_000 }),
@@ -179,8 +132,6 @@ describe('the roll-up only offers lenses that have data', () => {
   });
 
   it('falls back off a lens that has gone empty instead of charting zeroes', () => {
-    // Switching period or region can empty the selected measure underneath a
-    // sticky selection.
     expect(resolveLens(pipelineOnly, 'gap')).toBe('pipeline');
     expect(resolveLens(pipelineOnly, 'pipeline')).toBe('pipeline');
   });
@@ -191,27 +142,11 @@ describe('the roll-up only offers lenses that have data', () => {
   });
 
   it('keeps gap and target when they ARE held per person', () => {
-    // The lenses are not wrong, they were empty. An org that plans at rep
-    // level must still get them.
     const planned = [rep('Mia', { target: 1_000_000, gap: 400_000 })];
     expect(availableLenses(planned).map((l) => l.key)).toEqual(['gap', 'target']);
   });
 });
 
-/**
- * Prod report #1 (2026-12-09): "when I select a region that does not have any
- * numbers, I can't get back to removing the filter."
- *
- * The region <select> rendered inside `ForecastingInner`, which only mounts in
- * the SUCCESS branch of `RemoteBoundary`. Picking an empty region made
- * `isEmpty` true, the boundary swapped in the empty state, and the one control
- * that could undo the choice unmounted with it. The filter trapped the page.
- *
- * These are source assertions for the same reason the directory tombstone
- * above is: the bug was WHERE the control rendered, and mounting this page to
- * prove placement would mean mocking 13 endpoints. They fail the moment the
- * control moves back inside the result it produces.
- */
 describe('the region filter survives its own empty result', () => {
   const src = readFileSync(join(here, 'Forecasting.tsx'), 'utf8');
 
@@ -220,8 +155,6 @@ describe('the region filter survives its own empty result', () => {
     const boundary = src.indexOf('<RemoteBoundary');
     expect(controls).toBeGreaterThan(-1);
     expect(boundary).toBeGreaterThan(-1);
-    // Strictly earlier in the tree = outside it, so no payload state can
-    // unmount the way out.
     expect(controls).toBeLessThan(boundary);
   });
 
@@ -237,8 +170,6 @@ describe('the region filter survives its own empty result', () => {
   });
 
   it('reads the header period from page state, not from the payload', () => {
-    // `status: 'empty'` carries no data, so a header that reads
-    // `data.fiscal_year` cannot render in the state we need it most.
     const header = src.slice(src.indexOf('<PageHeader'), src.indexOf('<RemoteBoundary'));
     expect(header).toMatch(/FY \{selFy\}/);
     expect(header).not.toMatch(/data\.fiscal_year/);
@@ -247,8 +178,6 @@ describe('the region filter survives its own empty result', () => {
   it('carries the region in the URL so a reload is recovery, not luck', () => {
     expect(src).toMatch(/useSearchParams/);
     expect(src).toMatch(/region_id/);
-    // The old shape: filter held only in component state, invisible to the
-    // address bar and unrecoverable except by accident.
     expect(src).not.toMatch(/useState<string>\(''\)/);
   });
 

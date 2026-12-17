@@ -1,21 +1,3 @@
-/**
- * Ask StaffMind — the conversational surface (MISSION-003, 005 §8 / AI §10).
- *
- * Sessions are strictly personal (backend self-scoped, /api/v1/ask-staffmind).
- * Honesty rules rendered here:
- *   - answers arrive citation-validated from the backend; citations render
- *     as chips, the "How I got this" trace shows tools + row counts + mode
- *     + any stripped-citation count — trust through transparency;
- *   - proposed actions never auto-execute: the user confirms explicitly,
- *     and the engine outcome (executed / queued_for_approval / error) is
- *     shown verbatim on the card;
- *   - no fake AI: every byte of assistant content comes from the backend;
- *     failures render as failure states with retry, never fabrications.
- *
- * Assistant turns render through the shared `lib/markdown.tsx` renderer
- * (rule 12 — one canonical component); the user's own typed turns stay plain
- * text with whitespace-pre-wrap. Neither path uses raw HTML injection.
- */
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -51,7 +33,6 @@ import {
   type StaffMindSessionRecord,
 } from '@/lib/api/endpoints';
 
-// First-run example asks (005 §8 — contract examples).
 const EXAMPLE_ASKS = [
   'What changed since yesterday?',
   'What should I focus on?',
@@ -59,10 +40,6 @@ const EXAMPLE_ASKS = [
   'Draft my follow-up',
 ];
 
-// Map a citation id (`<type>:<id>[:<sub>]`) to the in-app route for the record
-// it cites, or null when it isn't navigable (formula:, *:leadership_only, the
-// deal-coach assessment which carries no opp id, etc.). Lets a user click a
-// cited source to open the underlying record.
 const formatWhen = (iso: string | null): string => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -88,25 +65,18 @@ const summarizeResult = (r: unknown): string => {
   return JSON.stringify(r);
 };
 
-/** The cited records' own names, carried on the turn's trace. Absent on older
- *  messages and on turns whose sources had no name, so the chip falls back. */
 const evidenceNames = (trace: unknown): Record<string, string> => {
   if (!trace || typeof trace !== 'object') return {};
   const labels = (trace as Record<string, unknown>).evidence_labels;
   return labels && typeof labels === 'object' ? (labels as Record<string, string>) : {};
 };
 
-// ─── "How I got this" — collapsed honesty trace ──────────────────────────────
 
 const ToolTraceRow = ({
   trace,
   citations,
 }: {
   trace: Record<string, unknown>;
-  /** The answer's sources. They live INSIDE this panel rather than under the
-   *  reply: a row of pills below every answer competed with the answer itself,
-   *  and sources are working-out, not content. The trigger keeps the count so
-   *  the reader can still see at a glance that an answer IS sourced. */
   citations: string[];
 }) => {
   const [open, setOpen] = useState(false);
@@ -179,7 +149,6 @@ const ToolTraceRow = ({
   );
 };
 
-// ─── Proposed-action card ────────────────────────────────────────────────────
 
 type ActionCardProps = {
   msg: StaffMindMessageRecord;
@@ -228,7 +197,6 @@ const ProposedActionCard = ({
       </div>
       <p className="whitespace-pre-wrap text-sm">{pa.preview}</p>
 
-      {/* Outcome, rendered honestly from the engine response */}
       {result && result.outcome === 'executed' && (
         <div className="mt-2 flex items-start gap-1.5 rounded-md border border-success/30 bg-success/10 p-2 text-xs text-success">
           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -254,7 +222,6 @@ const ProposedActionCard = ({
         </div>
       )}
 
-      {/* Buttons vs confirmed state */}
       {result || msg.action_intent_id ? (
         !result && (
           <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -282,7 +249,6 @@ const ProposedActionCard = ({
   );
 };
 
-// ─── First-run / empty-thread state ──────────────────────────────────────────
 
 const EmptyThread = ({ onPick }: { onPick: (text: string) => void }) => (
   <div className="flex h-full flex-col items-center justify-center py-10">
@@ -291,7 +257,7 @@ const EmptyThread = ({ onPick }: { onPick: (text: string) => void }) => (
     </div>
     <h2 className="mb-2 text-lg font-bold">Ask StaffMind about your book</h2>
     <p className="mb-6 max-w-md text-center text-sm text-muted-foreground">
-      Answers come from your StaffMind data with citations. Actions only run after you confirm them.
+      Answers come from your CRM data with citations. Actions only run after you confirm them.
     </p>
     <div className="grid max-w-lg gap-2 sm:grid-cols-2">
       {EXAMPLE_ASKS.map((q) => (
@@ -307,7 +273,6 @@ const EmptyThread = ({ onPick }: { onPick: (text: string) => void }) => (
   </div>
 );
 
-// ─── Page ────────────────────────────────────────────────────────────────────
 
 const SESSIONS_KEY = ['staffmind', 'sessions'] as const;
 const messagesKey = (sessionId: string) => ['staffmind', 'messages', sessionId] as const;
@@ -319,9 +284,6 @@ const AIAssistant = () => {
   const [pendingText, setPendingText] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
-  // Which session the in-flight / failed send belongs to — so its optimistic
-  // bubble, spinner, and error never render under a DIFFERENT session the user
-  // switched to mid-send.
   const [pendingSessionId, setPendingSessionId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -335,7 +297,7 @@ const AIAssistant = () => {
   const sessionsState = useRemoteData<StaffMindSessionRecord[]>(
     [...SESSIONS_KEY],
     StaffMind.listSessions,
-    { isEmpty: () => false }, // an empty session list is a valid first-run state
+    { isEmpty: () => false },
   );
 
   const messagesState = useRemoteData<StaffMindMessageRecord[]>(
@@ -344,7 +306,6 @@ const AIAssistant = () => {
     { enabled: !!selectedId, isEmpty: () => false },
   );
 
-  // Auto-select the most recent session once the list arrives.
   useEffect(() => {
     if (!selectedId && sessionsState.status === 'ok' && sessionsState.data.length > 0) {
       setSelectedId(sessionsState.data[0].id);
@@ -352,7 +313,6 @@ const AIAssistant = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionsState.status]);
 
-  // Reset per-thread transient state on session switch.
   useEffect(() => {
     setPendingText(null);
     setSendError(null);
@@ -389,8 +349,6 @@ const AIAssistant = () => {
         (old ?? []).filter((s) => s.id !== id),
       );
       queryClient.removeQueries({ queryKey: [...messagesKey(id)] });
-      // If the open conversation was deleted, clear it — the auto-select
-      // effect picks the next most-recent one (or shows the empty state).
       if (selectedId === id) setSelectedId(null);
       toast.success('Conversation deleted');
     } catch (err) {
@@ -431,7 +389,6 @@ const AIAssistant = () => {
         userMsg,
         assistant,
       ]);
-      // Mirror the backend's title/updated_at bump in the rail.
       queryClient.setQueryData<StaffMindSessionRecord[]>([...SESSIONS_KEY], (old) =>
         (old ?? []).map((s) =>
           s.id === sid
@@ -498,10 +455,6 @@ const AIAssistant = () => {
     inputRef.current?.focus();
   };
 
-  // MISSION-007 — Mission Control's "Ask StaffMind" prompts arrive via router
-  // state and reuse the example-ask path above: the question lands in the
-  // draft with focus, and the USER sends it — nothing auto-sends. The state
-  // is cleared immediately so back/refresh never re-prefills over an edit.
   const location = useLocation();
   useEffect(() => {
     const st = location.state as { staffmindPrefill?: string } | null;
@@ -513,17 +466,12 @@ const AIAssistant = () => {
   }, [location.state]);
 
   const onInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter or Cmd/Ctrl+Enter submits; Shift+Enter inserts a newline.
-    // Ignore Enter while an IME composition is active (CJK/accent input) —
-    // that Enter commits the candidate, it does not send the message.
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send(draft);
     }
   };
 
-  // The in-flight/failed send's transient UI belongs to ONE session — show it
-  // only when that session is the one on screen (never leak it across a switch).
   const sendOwnsThisSession = pendingSessionId === selectedId;
   const pendingHere = !!pendingText && sendOwnsThisSession;
   const waitingHere = waiting && sendOwnsThisSession;
@@ -547,7 +495,6 @@ const AIAssistant = () => {
       />
 
       <div className="flex min-h-0 flex-1 gap-4">
-        {/* Left rail — sessions */}
         <aside className="flex w-56 shrink-0 flex-col rounded-xl border border-border bg-card shadow-card sm:w-64">
           <div className="border-b border-border p-3">
             <Button
@@ -612,7 +559,6 @@ const AIAssistant = () => {
           </div>
         </aside>
 
-        {/* Main — thread */}
         <main className="flex min-w-0 flex-1 flex-col">
           {anchorEntries.length > 0 && (
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
@@ -656,12 +602,8 @@ const AIAssistant = () => {
                             }`}
                           >
                             {msg.role === 'assistant' ? (
-                              // Assistant answers are markdown (headings, lists,
-                              // tables, blockquotes) — render them richly.
                               <Markdown text={msg.content} className="text-sm leading-relaxed" />
                             ) : (
-                              // User text is shown verbatim (never markdown-parse
-                              // what the user typed).
                               <div className="text-sm leading-relaxed">
                                 <Markdown text={msg.content} />
                               </div>
@@ -696,7 +638,6 @@ const AIAssistant = () => {
                         </div>
                       ))}
 
-                      {/* Optimistic user message (in flight or failed) */}
                       {pendingHere && (
                         <div className="flex justify-end gap-3">
                           <div className="max-w-[80%]">
@@ -723,7 +664,6 @@ const AIAssistant = () => {
                         </div>
                       )}
 
-                      {/* Honest loading state */}
                       {waitingHere && (
                         <div className="flex gap-3">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full gradient-primary">
@@ -742,7 +682,6 @@ const AIAssistant = () => {
             )}
           </div>
 
-          {/* Input */}
           <div className="mt-4 flex items-end gap-2">
             <textarea
               ref={inputRef}

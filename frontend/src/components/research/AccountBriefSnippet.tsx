@@ -1,9 +1,3 @@
-/**
- * The account page's slice of its brief: what the company does and its key
- * figures, each with its source, and a link to the whole brief. It reads the
- * read-only glance (`GET /research/brief/accounts/{id}/glance`), so viewing an
- * account never starts research; only opening the brief does.
- */
 import { Link } from 'react-router-dom';
 import { ArrowRight, Loader2, Search } from 'lucide-react';
 

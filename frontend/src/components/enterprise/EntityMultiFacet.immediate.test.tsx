@@ -1,20 +1,3 @@
-/**
- * EntityMultiFacet in `immediate` mode — the inline-in-a-dialog variant.
- *
- * The buffered default is right for a funnel popover: ticks accumulate, Apply
- * commits once, and the table refetches once instead of three times. Dropped
- * into a DIALOG it is wrong in a way that looks like nothing at all. The list
- * is permanently on screen, so Apply changes no pixel — it reads as a dead
- * button — while being the only thing that moves a tick from the buffer into
- * the value the dialog will submit. Tick a person, press Share, and the
- * dialog answers "choose at least one person" with that person ticked in
- * front of you.
- *
- * So the mode is pinned from both ends: immediate commits on the tick and
- * offers no Apply, and the default STAYS buffered — four grid popovers rely
- * on it, and a well-meant "just make it live" would cost them a refetch per
- * click (rule 12: one component, two honest modes, not two components).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
@@ -36,8 +19,6 @@ describe('EntityMultiFacet — immediate mode', () => {
 
     fireEvent.click(await screen.findByText('Dev SalesRep'));
 
-    // The tick IS the commit. This is the bug the mode exists to kill: the
-    // parent now holds the id without anybody pressing anything.
     expect(onChange).toHaveBeenCalledWith('u1');
     expect(screen.queryByRole('button', { name: /^Apply/i })).toBeNull();
   }, 30_000);
@@ -50,7 +31,6 @@ describe('EntityMultiFacet — immediate mode', () => {
     fireEvent.click(await screen.findByText('Dev SalesRep'));
     expect(onChange).toHaveBeenLastCalledWith('u1');
 
-    // The parent echoes the committed value back down, as a real one does.
     rerender(<EntityMultiFacet value="u1" onChange={onChange} search={search} immediate />);
     fireEvent.click(screen.getByText('Dev PreSales'));
     expect(onChange).toHaveBeenLastCalledWith('u1,u2');

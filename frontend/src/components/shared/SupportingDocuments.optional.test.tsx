@@ -1,13 +1,3 @@
-/**
- * The ONE rule every attach-proof surface must keep: the upload is OPTIONAL.
- *
- * Six dialogs now embed SupportingDocuments (promote, close won/lost, log
- * activity, disqualify, revert-win / re-open, draft proposal, approve/reject).
- * Each has its own primary action, and none of them may become un-submittable
- * because a user has no file to hand. This guards the shared component's half
- * of that contract — it never renders a required control, never blocks, and
- * never fetches until asked.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -50,8 +40,6 @@ describe('SupportingDocuments is always optional', () => {
   });
 
   it('a governed correction still confirms with no file attached', async () => {
-    // PromptDialog hosts revert-win / re-open / stage-back. Embedding the
-    // section must not add a second gate on top of the required rationale.
     const onConfirm = vi.fn();
     render(
       <PromptDialog

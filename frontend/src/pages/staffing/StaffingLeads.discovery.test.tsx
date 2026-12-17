@@ -1,13 +1,3 @@
-/**
- * Staffing Leads, point 6 (2026-12-10, Srikanth & Narahari).
- *
- * - The list leads with a stacked chart of leads per stage, split Net-new /
- *   Existing MSA / Existing, no MSA - the server's counts - and a segment asks
- *   the SERVER for that stage and market.
- * - The market chips carry counts now that the server gives them.
- * - A lead's detail shows its Discovery (meetings, who held them, what was
- *   learned) and its Activity as "Who did what" with full names.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -104,7 +94,6 @@ describe('Staffing Leads — point 6', () => {
     expect(within(chart).getByTestId('lead-stage-total-new')).toHaveTextContent('3');
     expect(within(chart).getByTestId('lead-stage-total-working')).toHaveTextContent('2');
     expect(within(chart).getByText('First meeting / Discovery')).toBeInTheDocument();
-    // A zero segment is not drawn; the named one carries its count in its name.
     expect(within(chart).queryByTestId('lead-stage-new-existing_no_msa')).toBeNull();
     const seg = within(chart).getByTestId('lead-stage-new-net_new');
     expect(seg).toHaveAccessibleName('New: 2 Net-new');
@@ -120,13 +109,10 @@ describe('Staffing Leads — point 6', () => {
     const chart = await screen.findByTestId('lead-stage-chart');
     expect(within(chart).getByTestId('lead-stage-new')).toBeInTheDocument();
     expect(within(chart).getByTestId('lead-stage-working')).toBeInTheDocument();
-    // The test data holds a Closed Won lead, so its bar would have a total.
     expect(within(chart).queryByTestId('lead-stage-closed_won')).toBeNull();
     expect(within(chart).queryByTestId('lead-stage-closed_lost')).toBeNull();
     expect(within(chart).queryByText('Closed Won')).toBeNull();
-    // Closed leads are still one click away, outside the chart.
     expect(screen.getAllByText(/Closed Won/).length).toBeGreaterThan(0);
-    // ...and the card says what they became in today's word (2026-12-11).
     expect(screen.getByText('into 1 opportunity')).toBeInTheDocument();
     expect(screen.queryByText(/requirements?\b/)).toBeNull();
   });
@@ -173,7 +159,6 @@ describe('Staffing Leads — point 6', () => {
     expect(screen.getByText(/Started from: contact \(Kevin Shaw\)/)).toBeInTheDocument();
     expect(await screen.findByText('Who did what')).toBeInTheDocument();
     expect(await screen.findByText(/First meeting logged · Arjun Kumar/)).toBeInTheDocument();
-    // "Log discovery meeting" opens Log activity already set to a meeting.
     fireEvent.click(screen.getByTestId('log-discovery-meeting'));
     expect(screen.getByTestId('log-modal')).toHaveTextContent('meeting');
   });

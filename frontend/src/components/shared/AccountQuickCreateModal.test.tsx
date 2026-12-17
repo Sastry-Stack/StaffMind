@@ -1,21 +1,3 @@
-/**
- * The shared "+ New account" modal can create a region without abandoning the
- * account.
- *
- * Reported 2026-08-25 from the lead create flow. This modal was the ONE region
- * picker in the product that offered no way to add a region — every other one
- * does (AccountEditDrawer, EditDealDrawer, OpportunityCreateWizard, the Accounts
- * page, and Leads twice). Because rule 12 makes this the single modal behind
- * every inline "+ New account", a rep who needed a region that did not exist yet
- * had to abandon the account they were half-way through, go to Settings, create
- * the region, and start again.
- *
- * The role gate is the part worth testing rather than the button. `canAddRegion`
- * mirrors REGION_CREATE_ROLES — CATALOG_CREATE_ROLES minus the region-scoped
- * roles — on the principle that whoever can USE a new region can create one. A
- * region-scoped role seeing this control would be offered something the server
- * refuses.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -35,8 +17,6 @@ vi.mock('@/lib/api/endpoints', () => ({
   Users: { directory: vi.fn() },
   LeadSources: { list: vi.fn() },
 }));
-// The dedup hook fires a debounced request while typing; it is not what this
-// file is about.
 vi.mock('@/components/shared/AccountDedupWarning', () => ({
   AccountDedupWarning: () => null,
   useAccountDedup: () => [],
@@ -51,9 +31,6 @@ const open = () =>
 
 beforeEach(() => {
   currentUser.role = 'sales_ops';
-  // jsdom ships neither of these and the picker's popover (cmdk) needs both.
-  // Same local polyfill ApprovalDecisionDialog.test and MultiSelectField.test
-  // already use.
   Element.prototype.scrollIntoView = () => {};
   if (!('PointerEvent' in window)) {
     (window as unknown as { PointerEvent: unknown }).PointerEvent = MouseEvent;
@@ -70,7 +47,6 @@ beforeEach(() => {
 describe('AccountQuickCreateModal — inline region create', () => {
   it('offers "+ New region" to a role that may create one', async () => {
     open();
-    // The picker renders its add row inside the dropdown, so open it first.
     fireEvent.click(screen.getByText(/Pick a region|United States/));
     await waitFor(() =>
       expect(screen.getByText(/New region/i)).toBeInTheDocument(),
@@ -78,8 +54,6 @@ describe('AccountQuickCreateModal — inline region create', () => {
   });
 
   it('withholds it from a region-scoped role', async () => {
-    // pre_sales is region-scoped, so it may not create regions — offering the
-    // control would promise something the server refuses.
     currentUser.role = 'pre_sales';
     open();
     fireEvent.click(screen.getByText(/Pick a region|United States/));
@@ -90,7 +64,6 @@ describe('AccountQuickCreateModal — inline region create', () => {
   });
 
   it('still requires a region before the account can be created', async () => {
-    // The add affordance must not have loosened the existing requirement.
     open();
     const create = screen.getByRole('button', { name: /Create account/i });
     expect(create).toBeDisabled();
@@ -98,9 +71,6 @@ describe('AccountQuickCreateModal — inline region create', () => {
 });
 
 describe('AccountQuickCreateModal — the wiring, from source', () => {
-  // Rendering proves the button appears; these prove it is plumbed to the ONE
-  // shared region modal and refreshes the list, which a render cannot show
-  // without driving the nested dialog end to end.
   const SOURCE = require('node:fs').readFileSync(
     require('node:path').join(__dirname, 'AccountQuickCreateModal.tsx'), 'utf-8',
   ) as string;
@@ -111,8 +81,6 @@ describe('AccountQuickCreateModal — the wiring, from source', () => {
   });
 
   it('selects the new region and refreshes the list', () => {
-    // Without the reloadKey bump the region exists but is not in the open
-    // dropdown, so the user creates it and still cannot pick it.
     expect(SOURCE).toMatch(/setRegionReloadKey\(\(k\) => k \+ 1\); setRegionId\(r\.id\)/);
     expect(SOURCE).toContain('reloadKey={regionReloadKey}');
   });
@@ -122,8 +90,6 @@ describe('AccountQuickCreateModal — the wiring, from source', () => {
   });
 
   it('closes the nested modal when this one reopens', () => {
-    // Otherwise reopening "+ New account" can surface the region dialog from
-    // the previous session on top of a fresh form.
     expect(SOURCE).toContain('setShowNewRegion(false); }');
   });
 });

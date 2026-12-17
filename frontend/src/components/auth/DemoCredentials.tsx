@@ -5,18 +5,6 @@ import {
   ShieldCheck, Workflow,
 } from 'lucide-react';
 
-/**
- * DemoCredentials — one-click sign-in for the seeded dev accounts.
- *
- * In dev mock (ENTRA_DEV_MOCK=true) these seeded users have a NULL
- * password_hash, so any password authenticates — we pass 'dev'. Clicking a
- * role signs in IMMEDIATELY via onInstantLogin (the same AuthContext.login
- * path the form uses), so a demo is a single click with no typing.
- *
- * Sales Manager is featured as the recommended walkthrough persona.
- * super_admin / restricted_partner aren't seeded as dev-mock logins, so
- * they're omitted.
- */
 
 export type DemoAccount = {
   role: string;
@@ -44,7 +32,6 @@ const OTHERS: DemoAccount[] = [
   { role: 'Org Admin',      email: 'org.admin.dev@pinacca.com',         password: 'dev', icon: ShieldCheck,  blurb: 'Users + settings' },
 ];
 
-// Staffing division (2026-11-25) — seeded by scripts/seed_staffing.py.
 const STAFFING: DemoAccount[] = [
   { role: 'Head of Operations', email: 'staffing.head.dev@pinacca.com',   password: 'dev', icon: Trophy,    blurb: 'Leaderboard + whole team' },
   { role: 'Account Executive', email: 'account.manager.dev@pinacca.com', password: 'dev', icon: Briefcase, blurb: 'Accounts, leads, opportunities' },
@@ -52,26 +39,19 @@ const STAFFING: DemoAccount[] = [
 ];
 
 type Props = {
-  /** Sign in immediately. Returns true on success (parent then navigates away). */
   onInstantLogin: (email: string, password: string) => Promise<boolean>;
 };
 
 export const DemoCredentials = ({ onInstantLogin }: Props) => {
   const [busy, setBusy] = useState<string | null>(null);
 
-  // Production safety (H-9): these seeded logins only authenticate while the
-  // backend runs in dev-mock (ENTRA_DEV_MOCK=true). Exposing them in a real
-  // deployment is information disclosure, so the panel is OPT-IN — it renders
-  // ONLY when enabled — via the runtime env var SHOW_DEMO_CREDENTIALS=true on
-  // the frontend container, OR the build arg VITE_SHOW_DEMO_CREDENTIALS=true.
-  // Forgetting both ships NO panel (fails closed).
   if (!showDemoCredentials()) return null;
 
   const go = async (a: DemoAccount) => {
     if (busy) return;
     setBusy(a.email);
     const ok = await onInstantLogin(a.email, a.password);
-    if (!ok) setBusy(null); // on success the parent unmounts this via onSuccess
+    if (!ok) setBusy(null);
   };
 
   return (
@@ -84,7 +64,6 @@ export const DemoCredentials = ({ onInstantLogin }: Props) => {
         <span className="h-px flex-1 bg-border" />
       </div>
 
-      {/* Featured — the recommended walkthrough persona */}
       <button
         type="button"
         onClick={() => go(FEATURED)}
@@ -106,7 +85,6 @@ export const DemoCredentials = ({ onInstantLogin }: Props) => {
         <ArrowRight className="h-4 w-4 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" />
       </button>
 
-      {/* The rest — one click each */}
       <div className="grid grid-cols-2 gap-1.5">
         {OTHERS.map((a) => {
           const Icon = a.icon;
@@ -128,7 +106,6 @@ export const DemoCredentials = ({ onInstantLogin }: Props) => {
         })}
       </div>
 
-      {/* Staffing division */}
       <div className="flex items-center gap-3 pt-1">
         <span className="h-px flex-1 bg-border" />
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Talent Solutions</span>

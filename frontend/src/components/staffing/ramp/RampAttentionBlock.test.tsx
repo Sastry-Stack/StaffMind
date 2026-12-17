@@ -1,12 +1,3 @@
-/**
- * Needs your attention. Money at stake is printed in the unit the server
- * named (never recomputed), each item links to its opportunity, and an
- * answered request with no items says so — distinct from a failed one.
- *
- * Shaped by who is looking (2026-12-08 demo): an Account Executive gets their
- * own list; a Head of Operations gets a snapshot (count tiles + alerts per
- * person) and clicks into the list, filtered — never a long list first.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -56,10 +47,8 @@ describe('RampAttentionBlock', () => {
     expect(aging.getByText('Req aging')).toBeInTheDocument();
     expect(aging.getByTestId('attention-stake')).toHaveTextContent('$600 / wk');
     expect(aging.getByText('Ask the recruiters for two profiles this week.')).toBeInTheDocument();
-    // "What" is the link to the requirement, with its reference under it.
     const link = aging.getByTestId('attention-link');
     expect(link).toHaveTextContent('AT&T · Java Developer · T&M · no submittal in 9 days');
-    // 2026-12-11: the link opens the opportunity AT the role it is about.
     expect(link).toHaveAttribute('href', '/requirements?requirement_id=req-1&focus=role_aging&role=r1&days=9');
     expect(aging.getByText('REQ-0001')).toBeInTheDocument();
     expect(within(screen.getByTestId('attention-feedback_stall')).getByTestId('attention-stake')).toHaveTextContent('$900 fee');
@@ -73,8 +62,6 @@ describe('RampAttentionBlock', () => {
     await screen.findByTestId('attention-role_aging');
     const heads = [...document.querySelectorAll('[data-testid="ramp-attention"] thead th')].map((th) => th.textContent);
     expect(heads).toEqual(['Alert', 'What', 'Owner · cohort', 'Days', 'Money at stake', 'Suggested next step']);
-    // A screen-reader-only label with no positioned parent once stretched the
-    // whole page and made it scroll up; none may come back here.
     expect(document.querySelector('[data-testid="ramp-attention"] .sr-only')).toBeNull();
   });
 
@@ -95,20 +82,16 @@ describe('RampAttentionBlock', () => {
       ],
     } as StaffingAttention);
     mount();
-    // The tiles count by kind and say how many people.
     const aging = await screen.findByTestId('attention-tile-role_aging');
     expect(aging).toHaveTextContent('Req aging2');
     expect(aging).toHaveTextContent('1 person');
     expect(screen.getByTestId('attention-tile-rolloff')).toHaveTextContent('Upcoming ends1');
-    // Needs attention: most alerts first, each named with its kinds.
     const people = within(screen.getByTestId('attention-people')).getAllByRole('button');
     expect(people[0]).toHaveAccessibleName(/Dana Brooks: Req aging 2/);
-    // No list until asked.
     expect(screen.queryByTestId('ramp-attention')).toBeNull();
     fireEvent.click(aging);
     expect(screen.getByTestId('attention-showing')).toHaveTextContent('Showing 2 of 4 · Req aging');
     expect(screen.getAllByTestId('attention-role_aging')).toHaveLength(2);
-    // A person narrows it too; clicking the tile again clears the kind.
     fireEvent.click(aging);
     fireEvent.click(screen.getByTestId('attention-person-u2'));
     expect(screen.getByTestId('attention-showing')).toHaveTextContent('Showing 2 of 4 · Omar Haddad');
@@ -159,7 +142,7 @@ describe("the alert words and order (2026-12-14, Manny's review)", () => {
   it('Upcoming ends leads, in red; then Req aging and Interview feedback - no AE gone quiet (2026-12-14)', () => {
     expect(KINDS.map((k) => k.label)).toEqual(['Upcoming ends', 'Req aging', 'Interview feedback']);
     expect(KINDS[0].kind).toBe('rolloff');
-    expect(KINDS[0].swatch).toContain('#d03b3b'); // the status palette's critical red
+    expect(KINDS[0].swatch).toContain('#d03b3b');
   });
 });
 

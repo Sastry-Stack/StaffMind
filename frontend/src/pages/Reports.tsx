@@ -41,14 +41,10 @@ const asNum = (v: unknown): number => {
   return 0;
 };
 
-// ─── Subsection: Pipeline trend (sourced from sales-leader-dashboard) ──────
 
 type PipelineByMonthRow = { month?: string; expected?: string; weighted?: string };
 
 const PipelineTrendPanel = ({ period }: { period: string }) => {
-  // BUG-009 — include period in the queryKey so the MTD/QTD/YTD toggle
-  // actually refetches. The backend doesn't honor a period param yet, but
-  // when it does this is the call site that flips it on.
   const state = useRemoteData(
     ['reports', 'sales-leader-dashboard', 'trend', period],
     () => ReportsApi.salesLeaderDashboard(),
@@ -93,12 +89,11 @@ const PipelineTrendPanel = ({ period }: { period: string }) => {
   );
 };
 
-// ─── Subsection: Win/Loss reasons ──────────────────────────────────────────
 
 type WinLossPayload = {
   by_win_reason?: Record<string, number>;
   by_loss_reason?: Record<string, number>;
-  by_reason?: Record<string, number>; // legacy loss-only alias
+  by_reason?: Record<string, number>;
 };
 
 const WinLossPanel = ({ period }: { period: string }) => {
@@ -106,8 +101,6 @@ const WinLossPanel = ({ period }: { period: string }) => {
     ['reports', 'win-loss', period],
     () => ReportsApi.winLoss(),
     {
-      // Empty only when NEITHER side has reasons — the old check looked at
-      // loss reasons alone and claimed "no data" beside real wins.
       isEmpty: (d) => {
         const r = d as WinLossPayload;
         const losses = Object.keys(r?.by_loss_reason ?? r?.by_reason ?? {});
@@ -153,7 +146,6 @@ const WinLossPanel = ({ period }: { period: string }) => {
   );
 };
 
-// ─── Subsection: Goal rollup (per-goal target vs achieved) ─────────────────
 
 type GoalRow = {
   id?: string;
@@ -166,13 +158,6 @@ type GoalRow = {
   attainment_pct?: number | null;
 };
 
-// Pure view-model for one goal bar — exported for tests.
-// H-8 / RD §I: `attainment_pct` comes from the SERVER (Formula Library,
-// FIRM wins only) and is never recomputed here; provisional is labeled
-// apart. `projectedPct` drives the lighter secondary bar — "if provisional
-// + open pipeline all land" — a visual affordance, NOT the canonical §I #8
-// coverage metric (weighted pipeline ÷ gap), so it must never be labeled
-// "coverage".
 export const goalBarModel = (row: GoalRow) => {
   const target = asNum(row.target_tcv);
   const won = asNum(row.won_to_date);
@@ -208,8 +193,6 @@ const GoalRollupPanel = ({ period }: { period: string }) => {
           return (
             <div className="space-y-4">
               {rows.map((row, i) => {
-                // Server-computed attainment (Formula Library, firm-only);
-                // provisional labeled apart (H-8) — see goalBarModel.
                 const m = goalBarModel(row);
                 return (
                   <div key={row.id ?? i}>
@@ -247,7 +230,6 @@ const GoalRollupPanel = ({ period }: { period: string }) => {
   );
 };
 
-// ─── Subsection: Team leaderboard (sourced from /reports/leaderboard) ──────
 
 type LeaderboardRow = {
   id: string;
@@ -310,15 +292,11 @@ const TeamLeaderboardPanel = ({ period }: { period: string }) => {
   );
 };
 
-// ─── Main page ──────────────────────────────────────────────────────────────
 
 const Reports = () => {
   const [period, setPeriod] = useState('QTD');
   const periods = ['MTD', 'QTD', 'YTD', 'Custom'];
 
-  // The pipeline report, in whichever format the user picks. Goes through the
-  // shared blob saver so the file keeps the server's timestamped name instead
-  // of a hardcoded "pipeline.csv" that overwrites the previous download.
   const handleExport = async (fmt: ExportFormat) => {
     try {
       saveBlobResponse(await Exports.report('pipeline', fmt), `pipeline.${fmt}`);
@@ -366,11 +344,6 @@ const Reports = () => {
         <TeamLeaderboardPanel period={period} />
       </div>
 
-      {/* AI-generated reports — Win/Loss themes + Closed-Lost QBR brief.
-          Both are on-demand: user clicks the run button, agent calls
-          Claude, structured result renders below. Useful for QBR prep
-          and quarterly leadership reviews where the raw bar charts above
-          don't tell the "why" behind the numbers. */}
       <div className="grid gap-6 lg:grid-cols-2">
         <WinLossThemesPanel />
         <ClosedLostBriefPanel />
@@ -379,10 +352,6 @@ const Reports = () => {
   );
 };
 
-// ─── AGT-08 Win/Loss Mining panel ─────────────────────────────────────────
-// Aggregates closed-won + closed-lost deals across the org and asks the
-// LLM to synthesise themes, recommended actions, and an exec narrative.
-// Window is selectable: 30 / 90 / 180 / 365 days.
 
 type WinLossOutput = {
   themes_won?: Array<{ theme?: string; n_opps?: number; why?: string; opportunity_short_ids?: string[] }>;
@@ -399,10 +368,6 @@ const WinLossThemesPanel = () => {
   const [ranAt, setRanAt] = useState<string | null>(null);
   const [loadingCached, setLoadingCached] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  // Auto-load the org's last AGT-08 result on mount so users see what
-  // the previous run produced (the typical case: leadership ran it on
-  // Monday morning, the rest of the team views the result throughout
-  // the week without re-paying the LLM cost).
   useEffect(() => {
     if (!user?.org_id) return;
     let cancelled = false;
@@ -416,13 +381,10 @@ const WinLossThemesPanel = () => {
         if (dec && dec.output) {
           setOut(dec.output);
           setRanAt(dec.created_at ?? null);
-          // Pre-set the window selector to whatever the cached run used so
-          // the user can see the input context AND click Run with the same
-          // window to refresh in one click.
           const w = dec.output._meta?.window_days;
           if (typeof w === 'number') setWindowDays(w);
         }
-      } catch { /* leave empty state */ }
+      } catch { }
       finally { if (!cancelled) setLoadingCached(false); }
     })();
     return () => { cancelled = true; };
@@ -484,8 +446,6 @@ const WinLossThemesPanel = () => {
       )}
       {out && (
         <div className="space-y-2">
-          {/* Collapsible result body — clamp to ~5rem (4 lines of text-xs)
-              by default; user clicks Show more for the full themes list. */}
           <div className="relative rounded-lg border border-border bg-card overflow-hidden">
             <div
               className={`p-3 space-y-3 text-xs text-foreground/90 transition-[max-height] duration-200 ${
@@ -554,10 +514,6 @@ const WinLossThemesPanel = () => {
   );
 };
 
-// ─── AGT-15 Closed-Lost Brief panel ───────────────────────────────────────
-// Groups closed-lost deals by reason + competitor and produces talking
-// points for the next QBR. Different framing from AGT-08 (which covers
-// both win and loss together).
 
 type ClosedLostOutput = {
   reasons_breakdown?: Array<{ reason?: string; count?: number; sample_short_ids?: string[] }>;
@@ -590,7 +546,7 @@ const ClosedLostBriefPanel = () => {
           const w = dec.output._meta?.window_days;
           if (typeof w === 'number') setWindowDays(w);
         }
-      } catch { /* leave empty */ }
+      } catch { }
       finally { if (!cancelled) setLoadingCached(false); }
     })();
     return () => { cancelled = true; };

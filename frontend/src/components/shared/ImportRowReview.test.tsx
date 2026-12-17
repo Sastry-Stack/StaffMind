@@ -1,20 +1,3 @@
-/**
- * Which import rows offer which action.
- *
- * The rule that matters: a LEAD duplicate offers no Accept. Lead subjects are
- * unique org-wide (`LeadService._assert_subject_unique`), which is a harder rule
- * than "this looks like a duplicate" — accepting such a row never imported it,
- * it flipped straight to `failed` with "a lead named X already exists". So the
- * button is gone, not greyed out (org decision 2026-08-20: "accept is not
- * required for duplicate, remove that button, only reject is fine for now").
- *
- * Reject stays: "yes, we already have this — drop it" is a real decision.
- *
- * And the exception the rule needs: accounts / contacts / opportunities dedup by
- * SIMILARITY, so a near-match may genuinely be a different company and forcing
- * it in is a legitimate call. Removing Accept for them would take away the only
- * way to import a company whose name merely resembles one on file.
- */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -46,7 +29,6 @@ describe('canAcceptRow', () => {
   });
 
   it('still allows a lead row that is merely pending review', () => {
-    // The refusal is about DUPLICATES, not about leads.
     expect(canAcceptRow(row({ status: 'pending_review' }), 'lead')).toBe(true);
   });
 

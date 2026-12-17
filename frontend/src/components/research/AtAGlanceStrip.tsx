@@ -1,11 +1,3 @@
-/**
- * At a glance: the fixed things for the brief's kind (four on an account's,
- * whose size and results sit under the name; five elsewhere), each with its
- * source.
- * An empty slot says what was looked for ("Looked for, not found: …"); before
- * anything has been looked for, the server sends no `looked_for` and the slot
- * says only that it has not been checked — never "not found".
- */
 import type { BriefSlot } from '@/lib/api/endpoints';
 
 import { BriefCard, Tag } from './BriefCard';

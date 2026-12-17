@@ -1,12 +1,3 @@
-/**
- * Regression tests for the 4-state classifier — closes DA finding #6.
- *
- * Two layers:
- *   1) Pure-function tests for defaultIsEmpty / defaultIsPartial — these are
- *      the heart of the classifier and need no react-query wiring.
- *   2) Integration tests via renderHook + QueryClientProvider, exercising the
- *      down / empty / ok / partial branches with synthetic fetchers.
- */
 import { describe, it, expect } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -18,7 +9,6 @@ import {
 } from "@/lib/api/useRemoteData";
 import { BackendDownError } from "@/lib/api/client";
 
-// ─── Pure classifier tests ────────────────────────────────────────────────────
 
 describe("defaultIsEmpty", () => {
   it("returns true for null / undefined / empty array / empty object", () => {
@@ -60,7 +50,6 @@ describe("defaultIsPartial", () => {
   });
 });
 
-// ─── Integration tests via renderHook ────────────────────────────────────────
 
 const wrap =
   () =>
@@ -77,9 +66,6 @@ describe("useRemoteData state machine", () => {
   it("classifies BackendDownError as 'down'", async () => {
     const fetcher = () =>
       Promise.reject(new BackendDownError("Network unreachable"));
-    // retries: 0 — the hook's own retry (1 + exponential backoff) would
-    // outlast waitFor's 1s window; the down-classification is what's under
-    // test, not the backoff.
     const { result } = renderHook(
       () => useRemoteData(["test-down"], fetcher, { retries: 0 }),
       { wrapper: wrap() },

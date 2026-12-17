@@ -1,18 +1,3 @@
-/**
- * TargetPlanGrid — bulk "Plan Grid" matrix editor for /book-of-business.
- *
- * A spreadsheet-style matrix where a sales leader fills target amounts for many
- * rows at once and saves them all in a single transactional POST /targets/bulk
- * (Targets.bulkUpsert). Rows are either salespeople or regions; columns are
- * either a single Annual amount (quarter=null) or four quarterly amounts
- * (Q1..Q4). Cells pre-fill from the existing GtmTarget rows for the offering.
- *
- * Styling matches the standardized deck vocabulary used by ManageTargetsGrid:
- * cards use `rounded-xl border-2 border-foreground/15 dark:border-border
- * bg-card shadow-md`; the section header is a colored lucide icon + a tiny
- * uppercase label with a bottom divider; segmented toggles + selects reuse the
- * same classes. Tinted backgrounds are dark-mode-only.
- */
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Grid3x3, Save, Users2, Globe2, CalendarRange } from 'lucide-react';
@@ -32,7 +17,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { toast as sonnerToast } from 'sonner';
 
-// ─── Raw /targets row shape (pre-fill source) ────────────────────────────────
 
 type TargetRow = {
   id: string;
@@ -65,26 +49,19 @@ const errMessage = (err: unknown, fallback: string): string =>
 type Dimension = 'salesperson' | 'region';
 type Cadence = 'annual' | 'quarterly';
 
-// The four quarterly slots + the annual slot. `null` = annual (quarter=null).
 const QUARTERS = [1, 2, 3, 4] as const;
 
-// Company-wide pseudo row (salesperson_user_id=null, region_id=null).
 const COMPANY_ROW_ID = '__company__';
 
-// A grid row: an id (salesperson/region id, or COMPANY_ROW_ID) + a label.
 type GridRow = { id: string; label: string };
 
-// Edited-cell state is keyed `${rowId}::${quarter}` where quarter is 'A' for
-// annual or '1'..'4' for quarterly.
 const cellKey = (rowId: string, q: number | null): string =>
   `${rowId}::${q == null ? 'A' : q}`;
 
-// ─── Component ────────────────────────────────────────────────────────────────
 
 export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
   const qc = useQueryClient();
 
-  // Reference lookups.
   const offerings = useRemoteData<ServiceOfferingRow[]>(
     ['service-offerings'],
     async () => (await ServiceOfferings.list()) as ServiceOfferingRow[],
@@ -108,19 +85,15 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
   const directoryRows =
     directory.status === 'ok' || directory.status === 'partial' ? directory.data : [];
 
-  // ─── Toolbar state ─────────────────────────────────────────────────────────
   const [offeringId, setOfferingId] = useState('');
   const [currency, setCurrency] = useState<Currency>('USD');
   const [dimension, setDimension] = useState<Dimension>('salesperson');
   const [cadence, setCadence] = useState<Cadence>('annual');
 
-  // Default to the first offering once loaded.
   useEffect(() => {
     if (!offeringId && offeringRows.length > 0) setOfferingId(offeringRows[0].id);
   }, [offeringId, offeringRows]);
 
-  // Pre-fill query — existing targets for the chosen offering + FY. Own key so
-  // Save-All can invalidate exactly this query.
   const prefillKey = useMemo(
     () => ['targets', 'plan-grid', fiscalYear, offeringId] as const,
     [fiscalYear, offeringId],
@@ -137,7 +110,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
   const prefillRows =
     prefill.status === 'ok' || prefill.status === 'partial' ? prefill.data : [];
 
-  // ─── Salesperson label map (email-disambiguated) ─────────────────────────────
   const salespeople = useMemo(() => {
     const eligible = directoryRows.filter(
       (u) => u.is_active && (u.role === 'sales_rep' || u.role === 'sales_manager'),
@@ -157,7 +129,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [directoryRows]);
 
-  // ─── Grid rows for the current dimension ─────────────────────────────────────
   const gridRows: GridRow[] = useMemo(() => {
     if (dimension === 'salesperson') {
       return [{ id: COMPANY_ROW_ID, label: 'Company-wide' }, ...salespeople];
@@ -165,9 +136,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
     return regionRows.map((r) => ({ id: r.id, label: r.name }));
   }, [dimension, salespeople, regionRows]);
 
-  // ─── Pre-fill lookup: (rowId, quarter) → existing amount string ──────────────
-  // Match on service_offering_id (query already scoped) + the row's identity +
-  // quarter. Annual cell ← quarter=null row; quarterly cells ← matching quarter.
   const prefillMap = useMemo(() => {
     const m = new Map<string, string>();
     for (const r of prefillRows) {
@@ -178,7 +146,7 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
             ? COMPANY_ROW_ID
             : r.salesperson_user_id ?? ''
           : r.region_id ?? '';
-      if (dimension === 'salesperson' && r.region_id != null) continue; // region-only rows aren't salesperson rows
+      if (dimension === 'salesperson' && r.region_id != null) continue;
       if (dimension === 'region' && r.region_id == null) continue;
       if (!rowId) continue;
       m.set(cellKey(rowId, r.quarter), String(num(r.target_amount)));
@@ -186,9 +154,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
     return m;
   }, [prefillRows, dimension]);
 
-  // ─── Edited cells (uncontrolled deltas over the pre-fill baseline) ───────────
-  // Cleared whenever the effective baseline changes (offering / dimension /
-  // cadence / currency / FY), so switching context starts from the server data.
   const [edits, setEdits] = useState<Record<string, string>>({});
   useEffect(() => {
     setEdits({});
@@ -196,7 +161,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
 
   const activeQuarters: (number | null)[] = cadence === 'annual' ? [null] : [...QUARTERS];
 
-  // The displayed value for a cell = edit if present, else pre-fill baseline.
   const cellValue = (rowId: string, q: number | null): string => {
     const k = cellKey(rowId, q);
     if (k in edits) return edits[k];
@@ -210,17 +174,15 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
   const setCell = (rowId: string, q: number | null, raw: string) =>
     setEdits((prev) => ({ ...prev, [cellKey(rowId, q)]: raw }));
 
-  // Row total (quarterly only) — sum of the four displayed values.
   const rowTotal = (rowId: string): number =>
     QUARTERS.reduce((sum, q) => sum + num(cellValue(rowId, q)), 0);
 
-  // ─── Build the bulk payload (every non-empty cell) ───────────────────────────
   const buildBodies = (): TargetUpsertBody[] => {
     const bodies: TargetUpsertBody[] = [];
     for (const row of gridRows) {
       for (const q of activeQuarters) {
         const raw = cellValue(row.id, q).trim();
-        if (raw === '') continue; // empty = no target for that slot
+        if (raw === '') continue;
         const amount = num(raw);
         if (!Number.isFinite(amount) || amount < 0) continue;
         const isCompany = dimension === 'salesperson' && row.id === COMPANY_ROW_ID;
@@ -241,8 +203,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
     return bodies;
   };
 
-  // How many cells the user actually changed (drives the Save-All button label
-  // + disabled state — no changed cells means nothing to save).
   const changedCount = useMemo(() => {
     let n = 0;
     for (const row of gridRows) {
@@ -275,7 +235,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
 
   const canSave = changedCount > 0 && !saveMutation.isPending && offeringId.length > 0;
 
-  // ─── Shared control classes (match ManageTargetsGrid) ────────────────────────
   const selectCls =
     'h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring';
   const inputCls = 'rounded-md border border-border bg-background px-2 py-1.5 text-sm';
@@ -291,7 +250,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
 
   return (
     <div className="rounded-xl border-2 border-foreground/15 dark:border-border bg-card shadow-md p-5">
-      {/* ─── Section header ──────────────────────────────────────────────── */}
       <div className="mb-4 border-b border-border pb-3">
         <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
           <Grid3x3 className="h-3.5 w-3.5 text-primary" />
@@ -303,7 +261,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
         </p>
       </div>
 
-      {/* ─── Toolbar ─────────────────────────────────────────────────────── */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <select
           aria-label="Service offering"
@@ -332,7 +289,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
           ))}
         </select>
 
-        {/* Dimension segmented control */}
         <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
           {dimOptions.map((o) => {
             const active = dimension === o.key;
@@ -355,7 +311,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
           })}
         </div>
 
-        {/* Cadence segmented control */}
         <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
           {cadenceOptions.map((o) => {
             const active = cadence === o.key;
@@ -400,7 +355,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
         </div>
       </div>
 
-      {/* ─── Body ────────────────────────────────────────────────────────── */}
       {refLoading ? (
         <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
       ) : offeringRows.length === 0 ? (
@@ -487,7 +441,6 @@ export const TargetPlanGrid = ({ fiscalYear }: { fiscalYear: number }) => {
         </div>
       )}
 
-      {/* Footer hint — quarterly grand total across all rows. */}
       {cadence === 'quarterly' &&
         gridRows.length > 0 &&
         !refLoading &&

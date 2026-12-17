@@ -1,13 +1,3 @@
-/**
- * roles.ts mirrors the server-side RBAC gates, and the file says so — but until
- * now nothing held it to that. These are the pairs that matter, because a drift
- * here shows a user a control the API will refuse (or hides one they are
- * entitled to).
- *
- * The lists are asserted by VALUE against the backend constants they mirror
- * (src/services/base.py). If the backend widens or narrows, this fails and
- * names the difference instead of leaving the two to diverge silently.
- */
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -30,8 +20,6 @@ import {
   isRegionLocked,
 } from './roles';
 
-// Transcribed from src/services/base.py. Kept as literals on purpose: a test
-// that imported the same source it checks would prove nothing.
 const BACKEND = {
   PIPELINE_WRITE_ROLES: [
     'sales_rep', 'sales_ops', 'sales_manager', 'exec',
@@ -56,11 +44,7 @@ const BACKEND = {
     'sales_rep', 'sales_ops', 'sales_manager', 'marketing_lead',
     'exec', 'org_admin', 'super_admin',
   ],
-  // Narrowed 2026-08-12: sales_rep and sales_manager are cross-region now.
   REGION_SCOPED_ROLES: ['pre_sales', 'restricted_partner'],
-  // Derived on the backend as CATALOG_CREATE_ROLES minus REGION_SCOPED_ROLES.
-  // Neither remaining region-scoped role is in CATALOG_CREATE_ROLES, so the
-  // subtraction currently removes nothing and the two lists coincide.
   REGION_CREATE_ROLES: [
     'sales_rep', 'sales_ops', 'sales_manager', 'marketing_lead',
     'exec', 'org_admin', 'super_admin',
@@ -86,9 +70,6 @@ describe('roles.ts mirrors the backend gates', () => {
   });
 
   it('the lead write set differs from the backend ONLY by the system actor', () => {
-    // The frontend deliberately omits `delivery_pmo_system`: it is a webhook
-    // actor that never signs in, so it must never gate a UI control. Asserted
-    // as an exact difference rather than ignored, so a real drift still fails.
     const missing = BACKEND.LEAD_WRITE_ROLES.filter(
       (r) => !(LEAD_WRITE_ROLES as readonly string[]).includes(r),
     );
@@ -103,7 +84,6 @@ describe('catalogue add — the 2026-08-12 widening', () => {
   });
 
   it('an external partner may NOT extend the org catalogue', () => {
-    // It CAN write pipeline — which is exactly why this needs its own assertion.
     expect(canWritePipeline('restricted_partner')).toBe(true);
     expect(canAddCatalogEntry('restricted_partner')).toBe(false);
   });
@@ -114,8 +94,6 @@ describe('catalogue add — the 2026-08-12 widening', () => {
     });
 
   it('adding is NOT the same permission as renaming or removing', () => {
-    // The asymmetry that makes the widening safe: a rep adds, only an admin
-    // edits, because editing rewrites how historical records report.
     expect(canAddCatalogEntry('sales_rep')).toBe(true);
     expect(isAdmin('sales_rep')).toBe(false);
     expect(isManagerPlus('sales_rep')).toBe(false);
@@ -143,10 +121,6 @@ describe('region add — narrower than the catalogue, because of Iron Rule 4', (
 
   it.each(['sales_rep', 'sales_manager'])(
     '%s is cross-region and may add one', (role) => {
-      // Both moved out of the region-scoped set on 2026-08-12. This is the
-      // case that regressed: while they were still listed here, the region
-      // picker showed a rep exactly ONE region — their own — even though the
-      // API would have accepted any of them.
       expect(canAddCatalogEntry(role)).toBe(true);
       expect(isRegionLocked(role)).toBe(false);
       expect(canAddRegion(role)).toBe(true);
@@ -166,7 +140,6 @@ describe('region add — narrower than the catalogue, because of Iron Rule 4', (
   });
 
   it('no role can add a region without being able to add a catalogue entry', () => {
-    // canAddRegion must stay a SUBSET — never a separate, wider grant.
     for (const role of [...BACKEND.CATALOG_CREATE_ROLES, ...BACKEND.REGION_SCOPED_ROLES,
       'delivery_pmo_user', 'pre_sales']) {
       if (canAddRegion(role)) expect(canAddCatalogEntry(role)).toBe(true);
@@ -176,8 +149,6 @@ describe('region add — narrower than the catalogue, because of Iron Rule 4', (
 
 describe('lead qualification at create — role decides which gate is offered', () => {
   it('Marketing gets MQL, never SQL', () => {
-    // The separation the two gates exist for: lead-gen must not be able to
-    // sales-qualify its own leads.
     expect(canApproveMqlAtCreate('marketing_lead')).toBe(true);
     expect(canApproveSqlAtCreate('marketing_lead')).toBe(false);
   });
@@ -200,8 +171,6 @@ describe('lead qualification at create — role decides which gate is offered', 
     });
 
   it('mirrors the backend role sets exactly', () => {
-    // Transcribed from MQL_APPROVE_ROLES / SQL_APPROVE_AT_CREATE_ROLES in
-    // src/services/base.py. A drift here shows a control the API will 403.
     const BACKEND_MQL = ['marketing_lead', 'sales_manager', 'exec', 'org_admin', 'super_admin'];
     const BACKEND_SQL = ['sales_rep', 'sales_ops', 'sales_manager', 'exec', 'org_admin', 'super_admin'];
     const ALL = [...new Set([...BACKEND_MQL, ...BACKEND_SQL, 'pre_sales',

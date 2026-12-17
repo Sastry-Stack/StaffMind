@@ -1,21 +1,3 @@
-/**
- * AccountEditDrawer — THE Edit Account surface, extracted from the Account
- * record page's inline modal (pages/Accounts.tsx) so the record page AND
- * the Accounts grid's row-actions share ONE edit implementation (CLAUDE.md
- * rule 12 — no parallel implementations). Also closes one instance of the
- * rule-10 hand-rolled-overlay debt (the old modal was a `motion.div` at
- * z-[60], not the shadcn Sheet primitive).
- *
- * Unlike EditDealDrawer (which receives an already-loaded Opportunity),
- * this drawer takes only an `accountId` and fetches the full record itself
- * on open — the grid's row only carries a handful of summary columns, not
- * every editable field (address, ownership, parent account, etc.).
- *
- * Behavior preserved exactly from the page-embedded modal:
- *  - Builds a minimal PATCH /accounts/{id} body — only fields the user
- *    actually changed — so a no-op save never re-runs the dedup check.
- *  - Renames re-run the server-side dedup exact-match and 409 on collision.
- */
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { FieldError } from '@/components/shared/FieldError';
@@ -42,7 +24,6 @@ type Draft = {
   name: string;
   domain: string;
   country: string;
-  // UAT fix 2026-08-25: was a free-text `industry`; now the catalog FK.
   industryTypeId: string;
   regionId: string;
   website: string;
@@ -86,9 +67,6 @@ const draftFrom = (a: AccountLike): Draft => ({
 const inp = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary';
 const lbl = 'text-xs font-medium text-muted-foreground mb-1 block';
 
-// Backend RevenueBand enum (src/models/account.py). Displayed as the "tier"
-// pill on the Accounts grid, but until now there was no capture UI anywhere —
-// organic accounts were permanently stuck on "unknown".
 const REVENUE_BAND_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'unknown', label: 'Unknown' },
   { value: 'under_50m', label: '< $50M' },
@@ -110,7 +88,6 @@ export const AccountEditDrawer = ({
   open: boolean;
   accountId: string | null;
   onClose: () => void;
-  /** Receives the fresh backend record after a successful save. */
   onSaved: (updated: AccountLike) => void;
 }) => {
   const [account, setAccount] = useState<AccountLike | null>(null);
@@ -118,18 +95,14 @@ export const AccountEditDrawer = ({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const guard = useFieldGuard<'name'>();
-  // Inline "+ New" — the SHARED quick-creates (CLAUDE.md rule 12).
   const [showNewParent, setShowNewParent] = useState(false);
   const [showNewContact, setShowNewContact] = useState(false);
   const [parentReloadKey, setParentReloadKey] = useState(0);
   const [contactReloadKey, setContactReloadKey] = useState(0);
-  // Region is an ADMIN-managed catalog entity — inline create gated to admins.
   const { user } = useAuth();
   const isAdmin = user?.role === 'org_admin' || user?.role === 'super_admin';
   const [showNewRegion, setShowNewRegion] = useState(false);
   const [regionReloadKey, setRegionReloadKey] = useState(0);
-  // Industry is a shared catalog with self-serve add (UAT fix 2026-08-25) —
-  // open to anyone who can edit the account, not admin-gated like Region.
   const [showNewIndustry, setShowNewIndustry] = useState(false);
   const [industryReloadKey, setIndustryReloadKey] = useState(0);
 
@@ -171,8 +144,6 @@ export const AccountEditDrawer = ({
     guard.clear();
     setSaving(true);
     try {
-      // Send only fields that actually changed — avoids a no-op rename
-      // re-running the dedup check and keeps the audit log tight.
       const body: Record<string, unknown> = {};
       if (trimmedName !== account.name) body.name = trimmedName;
       const newDomain = draft.domain.trim() || null;
@@ -205,8 +176,6 @@ export const AccountEditDrawer = ({
       if (newEmp !== account.employeeCount) body.employee_count = newEmp;
       const newRev = draft.annualRevenue.trim() ? Number(draft.annualRevenue) : null;
       if (newRev !== account.annualRevenue) body.public_revenue_usd = newRev;
-      // AccountLike.revenueBand defaults to '' when the backend has NULL —
-      // normalize both sides to null so a no-op save stays a no-op.
       const newBand = draft.revenueBand || null;
       if (newBand !== (account.revenueBand || null)) body.revenue_band = newBand;
       const newParent = draft.parentAccountId || null;
@@ -269,8 +238,6 @@ export const AccountEditDrawer = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={lbl}>Industry</label>
-                  {/* Searchable catalog picker + "+ Add new industry" footer
-                      (UAT fix 2026-08-25) — same component as the create form. */}
                   <IndustryTypePicker
                     value={draft.industryTypeId}
                     reloadKey={industryReloadKey}
@@ -336,8 +303,6 @@ export const AccountEditDrawer = ({
                   <div className="flex items-center justify-between">
                     <label className={lbl}>Country</label>
                     {draft.country && (
-                      // Optional field — the picker has no "none" row, so this
-                      // lets a wrongly-set country be UNSET (→ null on save).
                       <button
                         type="button"
                         onClick={() => set('country', '')}
@@ -369,8 +334,6 @@ export const AccountEditDrawer = ({
                 <div className="flex items-center justify-between">
                   <label className={lbl}>Primary contact</label>
                   {draft.primaryContactId && (
-                    // The picker itself has no "none" option; this lets an admin
-                    // UNSET a wrongly-chosen primary (→ null clears it on save).
                     <button
                       type="button"
                       onClick={() => set('primaryContactId', '')}

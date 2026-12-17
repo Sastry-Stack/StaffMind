@@ -1,14 +1,3 @@
-/**
- * "View deal →" must only render when it actually goes somewhere.
- *
- * Found live: on the Deal Workspace the panel is scoped to ONE deal
- * (opportunityId prop), so every task's deal IS the page the user is on.
- * The link navigated to the same URL — a React Router same-location no-op —
- * and "did nothing", which users reasonably reported as a broken link.
- *
- * Also pins the explicit [✓ Done] action (the previous control was a bare
- * hollow circle whose meaning lived in a tooltip).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -26,7 +15,6 @@ vi.mock('@/lib/api/endpoints', () => ({
     createActionItem: vi.fn(),
   },
 }));
-// The pickers pull their own endpoints; not under test here.
 vi.mock('@/components/pickers', () => ({
   LeadPicker: () => null,
   OpportunityPicker: () => null,
@@ -59,7 +47,6 @@ describe('MyTasksPanel — View deal link', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByText(/Need to follow up/)).toBeInTheDocument());
-    // Same-page link = a control that visibly does nothing. Don't offer it.
     expect(screen.queryByRole('link', { name: /view deal/i })).toBeNull();
   });
 

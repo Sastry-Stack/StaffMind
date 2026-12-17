@@ -1,11 +1,3 @@
-/**
- * Log Activity — optional document proof.
- *
- * An Activity is not a document parent (documents hang off StaffMind records), so
- * proof must attach to the most specific RECORD the activity is anchored to —
- * which is also the record whose Documents tab the user is looking at. These
- * tests pin that anchor precedence and that logging never depends on a file.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -50,8 +42,6 @@ describe('LogActivityModal — supporting documents', () => {
   });
 
   it('prefers the most specific anchor when several are supplied', async () => {
-    // A deal-anchored activity also carries its account; the deal is the
-    // record the user is on, so its Documents tab is where proof belongs.
     open({ opportunityId: 'opp-1', accountId: 'acc-1', leadId: 'lead-1' });
     fireEvent.click(screen.getByRole('button', { name: /Supporting documents/ }));
     await waitFor(() => expect(docs.list).toHaveBeenCalledWith('opportunity', 'opp-1'));
@@ -69,8 +59,6 @@ describe('LogActivityModal — supporting documents', () => {
   });
 
   it('stays inside the viewport once documents are attached', () => {
-    // The form + an uploaded file is taller than a laptop screen; unscrolled,
-    // it spilled off the top and the Log button was unreachable.
     open({ opportunityId: 'opp-1' });
     const cls = screen.getByRole('dialog').className;
     expect(cls).toContain('max-h-[85vh]');

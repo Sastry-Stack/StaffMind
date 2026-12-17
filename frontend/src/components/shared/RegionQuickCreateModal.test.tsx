@@ -1,10 +1,3 @@
-/**
- * RegionQuickCreateModal — a migrated form's refusal, end to end.
- *
- * The shared useFieldGuard has its own unit tests; this one proves the wiring
- * is real in a form users actually hit: a bad region code must mark THAT input,
- * name the reason under it, and take focus — not just float a toast.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -42,17 +35,11 @@ describe('RegionQuickCreateModal', () => {
     expect(errorToast).toHaveBeenCalledOnce();
     expect(api.create).not.toHaveBeenCalled();
 
-    // Editing the field clears the mark without eating the form's own onChange.
     fill(/^Code/, 'EU');
     expect(code).toHaveAttribute('aria-invalid', 'false');
     expect(screen.queryByRole('alert')).toBeNull();
   }, 15_000);
 
-  // Currency used to be a free-text box, and this test typed "EU" to trigger
-  // the guard. It is now a <select> over the server's allow-list, so a wrong
-  // code is UNREACHABLE rather than refused — the failure mode was designed
-  // out. What still needs pinning is that the list can only produce codes the
-  // API accepts, and that nothing can be submitted without one.
   it('cannot be submitted until a currency is chosen', async () => {
     api.create.mockResolvedValue({ id: 'r1' });
     open();
@@ -60,7 +47,7 @@ describe('RegionQuickCreateModal', () => {
     fill(/^Code/, 'EU');
 
     const create = screen.getByRole('button', { name: /Create region/ });
-    expect(create).toBeDisabled();          // no currency picked yet
+    expect(create).toBeDisabled();
     fireEvent.click(create);
     expect(api.create).not.toHaveBeenCalled();
 
@@ -80,8 +67,6 @@ describe('RegionQuickCreateModal', () => {
 
     expect(codes.length).toBe(REGION_CURRENCY_CODES.length);
     expect(new Set(codes)).toEqual(new Set(REGION_CURRENCY_CODES));
-    // The full ISO catalogue is ~156 codes; 126 of them 422 on this endpoint,
-    // so their presence here would be a dead end for the admin.
     expect(codes).not.toContain('AFN');
     expect(codes).toContain('USD');
   }, 15_000);

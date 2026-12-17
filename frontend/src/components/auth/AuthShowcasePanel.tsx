@@ -7,37 +7,18 @@ import {
 } from 'lucide-react';
 import { BRAND_NAME } from '@/lib/brand';
 
-/**
- * AuthShowcasePanel — the left half of the split-screen auth experience.
- *
- * An AI-native "meet the team" visual: a ring of the platform's REAL agents
- * orbiting a core, with an animated spotlight that cycles through each one —
- * showing its name, what it actually does, and which pipeline stage it works.
- * A beam sweeps from the core to whichever agent is active, and the
- * Lead→MQL→SQL→Opportunity→Close flow highlights that agent's stage in sync,
- * so a first-time viewer understands "what agent does what".
- *
- * Every agent + every stat is real (drawn from the agent roster in
- * src/agents/registry.py and seed data) — nothing about customer data is
- * fabricated, in keeping with the honest-metrics rule used across the app.
- *
- * Hidden below lg: the auth card stands alone on small screens.
- */
-
 const STAGES = ['Lead', 'MQL', 'SQL', 'Opportunity', 'Revenue'] as const;
 type Stage = typeof STAGES[number];
 
 type Agent = {
   id: string;
-  chip: string;          // short orbit label
-  title: string;         // real agent name
-  does: string;          // plain-English "what it does"
+  chip: string;
+  title: string;
+  does: string;
   icon: LucideIcon;
-  stage: Stage;          // where in the pipeline it works
+  stage: Stage;
 };
 
-// Real agents from the platform roster (src/agents/registry.py). Descriptions
-// are the capability in plain English — never a fabricated live result.
 const AGENTS: Agent[] = [
   { id: 'AGT-01',    chip: 'Enrich',    title: 'Account & Contact Enrichment', does: 'Fills in missing company & contact details on new records automatically.', icon: Building2, stage: 'Lead' },
   { id: 'AGT-03',    chip: 'Score',     title: 'Agentic MQL Scoring',          does: 'Scores every inbound lead so the hottest ones surface first.',            icon: Gauge,     stage: 'MQL' },
@@ -49,8 +30,6 @@ const AGENTS: Agent[] = [
   { id: 'AGT-08',    chip: 'Win/Loss',  title: 'Win/Loss Pattern Mining',      does: 'Learns why you win and lose to sharpen the playbook.',                    icon: Trophy,    stage: 'Revenue' },
 ];
 
-// Ring geometry (px) — kept compact so the whole panel (incl. the stat row +
-// footer) fits without clipping on shorter viewports.
 const SIZE = 208;
 const CENTER = SIZE / 2;
 const RADIUS = 80;
@@ -60,7 +39,6 @@ const nodePos = (i: number) => {
 };
 
 export const AuthShowcasePanel = () => {
-  // Spotlight cursor — cycles through the agents so the viewer reads each one.
   const [active, setActive] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setActive((a) => (a + 1) % AGENTS.length), 3000);
@@ -72,7 +50,6 @@ export const AuthShowcasePanel = () => {
 
   return (
     <div className="relative hidden lg:flex flex-col justify-between overflow-hidden p-6 xl:p-8">
-      {/* Layered gradient backdrop */}
       <div
         aria-hidden
         className="absolute inset-0"
@@ -89,12 +66,8 @@ export const AuthShowcasePanel = () => {
         }}
       />
 
-      {/* Brand */}
       <div className="relative z-10 flex items-center gap-2.5">
         <div>
-          {/* On this deep-gradient panel the wordmark sits on white, so it is
-              boxed rather than floated -- the green/blue marks would otherwise
-              fight the background. */}
           <span className="inline-flex rounded-md bg-white/95 px-2 py-1">
             <span className="text-sm font-bold tracking-tight text-slate-900">{BRAND_NAME}</span>
           </span>
@@ -102,11 +75,8 @@ export const AuthShowcasePanel = () => {
         </div>
       </div>
 
-      {/* The agent constellation — a ring of real agents around the core, with a
-          beam sweeping to whichever agent is currently in the spotlight. */}
       <div className="relative z-10 my-3 flex items-center justify-center">
         <div className="relative" style={{ height: SIZE, width: SIZE }}>
-          {/* Ambient rotating rings */}
           {[0, 1, 2].map((i) => (
             <motion.div
               key={i}
@@ -118,7 +88,6 @@ export const AuthShowcasePanel = () => {
             />
           ))}
 
-          {/* Beam from core → active agent */}
           <svg aria-hidden className="absolute inset-0" width={SIZE} height={SIZE}>
             <motion.line
               x1={CENTER}
@@ -131,7 +100,6 @@ export const AuthShowcasePanel = () => {
             />
           </svg>
 
-          {/* Pulsing core — shows the active agent's icon (crossfades on change) */}
           <div className="absolute inset-0 flex items-center justify-center">
             <motion.div
               className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-xl"
@@ -156,7 +124,6 @@ export const AuthShowcasePanel = () => {
             </motion.div>
           </div>
 
-          {/* Agent nodes — fixed positions; the active one lights up. */}
           {AGENTS.map((a, i) => {
             const p = nodePos(i);
             const on = i === active;
@@ -191,15 +158,11 @@ export const AuthShowcasePanel = () => {
         </div>
       </div>
 
-      {/* Spotlight + workflow + facts */}
       <div className="relative z-10 space-y-3">
         <h2 className="text-xl font-bold leading-tight text-white">
           Meet the agents running your pipeline.
         </h2>
 
-        {/* Active-agent spotlight card — the "what does what", cycling. The card
-            is a FIXED-height static container; only the inner text crossfades
-            (opacity, no movement) so the panel never shifts as agents change. */}
         <div className="h-[86px] overflow-hidden rounded-xl border border-white/15 bg-white/10 p-2.5 backdrop-blur">
           <AnimatePresence mode="wait">
             <motion.div
@@ -223,7 +186,6 @@ export const AuthShowcasePanel = () => {
           </AnimatePresence>
         </div>
 
-        {/* Lead → MQL → SQL → Opportunity → Close — the active agent's stage lights up. */}
         <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
           {STAGES.map((step, i, arr) => (
             <div key={step} className="flex items-center gap-1.5">

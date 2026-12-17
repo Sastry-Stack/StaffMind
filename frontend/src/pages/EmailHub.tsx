@@ -37,15 +37,10 @@ const toTemplate = (r: RemoteRecord): Template => ({
 
 const AUTHOR_ROLES = ['sales_manager', 'sales_ops', 'marketing_lead', 'exec', 'org_admin', 'super_admin'];
 
-// Renders inside the Settings → Email Hub tab (System Settings owns the
-// page-level header; this is the panel content only — no title of its own).
 export const EmailHubPanel = () => {
   const state = useRemoteData<Template[]>(
     ['email-templates', 'list'],
     () => EmailApi.list().then((rows) => (Array.isArray(rows) ? rows : []).map(toTemplate)),
-    // An empty list is a valid "ok" here — the inner page renders its own
-    // empty placeholder *with* the New Template button, so authors can
-    // create the first template instead of dead-ending on a Refresh card.
     { isEmpty: () => false },
   );
   return (
@@ -96,8 +91,6 @@ const EmailInner = ({ remote }: { remote: Template[] }) => {
     }
   };
   const openInMail = (t: Template) => {
-    // Hand the rendered template to the user's mail client. No backend
-    // send — honest given SMTP/Graph aren't wired in this environment.
     window.location.href = `mailto:?subject=${encodeURIComponent(t.subject)}&body=${encodeURIComponent(t.body)}`;
   };
 
@@ -215,7 +208,6 @@ const EmailInner = ({ remote }: { remote: Template[] }) => {
         </div>
       )}
 
-      {/* Reader / use modal */}
       <Dialog open={!!open} onOpenChange={(o) => { if (!o) setSelected(null); }}>
         {open && (
           <DialogContent className="flex max-h-[88vh] w-full max-w-2xl flex-col gap-0 p-0">
@@ -256,7 +248,6 @@ const EmailInner = ({ remote }: { remote: Template[] }) => {
         )}
       </Dialog>
 
-      {/* Create / edit modal */}
       <Dialog open={!!draft} onOpenChange={(o) => { if (!o && !saving) setDraft(null); }}>
         {draft && (
           <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">

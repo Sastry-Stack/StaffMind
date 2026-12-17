@@ -50,7 +50,6 @@ describe('readGridPref', () => {
 
   it('does not leak one user scoped value to another user', () => {
     const store = fakeStore({ 'grid-columns:u1:opportunities': '["region"]' });
-    // u2 has no scoped value and there is no legacy value → null (they get defaults)
     expect(readGridPref(store, 'columns', 'opportunities', 'u2')).toBeNull();
   });
 });
@@ -98,18 +97,13 @@ describe('defaultHiddenColumns', () => {
 });
 
 describe('orderedColumnKeys', () => {
-  // The grid declares its columns name-first; `keys[0]` is the identity anchor.
   const KEYS = ['name', 'account', 'stage', 'value'];
 
   it('reproduces declaration order when nothing is stored', () => {
-    // Rule 4 of the UAT: with no saved order the identity column is still the
-    // first column the user sees.
     expect(orderedColumnKeys(KEYS, [])).toEqual(['name', 'account', 'stage', 'value']);
   });
 
   it('honours a stored order that moves the anchor, including to last', () => {
-    // Rule 1: every column is movable, the identity column included. This is
-    // the whole point of the enhancement — it must not be quietly re-pinned.
     expect(orderedColumnKeys(KEYS, ['account', 'name', 'stage', 'value']))
       .toEqual(['account', 'name', 'stage', 'value']);
     expect(orderedColumnKeys(KEYS, ['account', 'stage', 'value', 'name']))
@@ -117,10 +111,6 @@ describe('orderedColumnKeys', () => {
   });
 
   it('restores the anchor to the front of an order saved before it was movable', () => {
-    // THE MIGRATION. Every order stored while the anchor was pinned lists only
-    // the other columns. Without this, the append-unknown-at-the-end rule would
-    // put the name column LAST for every existing user on their first load —
-    // a silent layout change nobody asked for.
     expect(orderedColumnKeys(KEYS, ['stage', 'account', 'value']))
       .toEqual(['name', 'stage', 'account', 'value']);
   });
@@ -131,8 +121,6 @@ describe('orderedColumnKeys', () => {
   });
 
   it('drops stored keys the grid no longer has', () => {
-    // A view saved before a column was renamed must degrade to a working
-    // layout, not leave a hole.
     expect(orderedColumnKeys(KEYS, ['name', 'gone', 'stage'])).toEqual(['name', 'stage', 'account', 'value']);
   });
 

@@ -1,13 +1,3 @@
-/**
- * ISO 3166-1 alpha-2 country list.
- *
- * The account model stores `country` as the FULL NAME since 0074 (String(100));
- * this list is the vocabulary the picker offers and the twin of
- * `src/services/countries.py`, which normalises every write server-side —
- * `tests/test_country_parity.py` fails if the two drift. Kept as a
- * plain data module (no component logic) so any picker/label can consume it.
- * `code` is upper-case alpha-2; `name` is the common English short name.
- */
 export type Country = { code: string; name: string };
 
 export const COUNTRIES: readonly Country[] = [
@@ -262,14 +252,6 @@ export const COUNTRIES: readonly Country[] = [
   { code: 'ZW', name: 'Zimbabwe' },
 ];
 
-/** The country as it should READ.
- *
- *  `accounts.country` stores the full name since 0074, so this is usually a
- *  pass-through — kept because a 2-letter value can still arrive: a record
- *  loaded before the migration ran, or a client cache from the previous
- *  deploy. Expanding those is strictly better than rendering "US", and a name
- *  it does not recognise is returned unchanged rather than blanked, so an
- *  unusual country still shows. */
 export const countryName = (code: string | null | undefined): string => {
   if (!code) return '';
   const hit = COUNTRIES.find((c) => c.code === code.toUpperCase());

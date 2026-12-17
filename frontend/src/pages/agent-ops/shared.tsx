@@ -1,12 +1,3 @@
-/**
- * Agent Ops — shared building blocks for the AI control-tower section.
- *
- * The whole section is honest-data-only: it renders our real agent
- * registry and live AgentDecision telemetry. It NEVER displays confidence
- * (H-3 / F-15 — the score is 3 uncalibrated constants). Every page carries
- * the same header: title + a rolling TimeRangePicker + an "as of" stamp
- * (the date/time selection the section was missing).
- */
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -19,15 +10,9 @@ import { PageHeader } from '@/components/enterprise';
 import { TimeRangePicker, asOfLabel } from '@/components/shared/TimeRangePicker';
 import { getUserTimeZone } from '@/lib/format';
 
-// ── Rolling window, sticky across the whole section ──────────────────────────
-// Must accept every value the picker can produce, or a stored/shared window
-// silently falls back to the default.
 const VALID = [1, 7, 15, 30, 90, 365];
 const STORAGE_KEY = 'agent-ops:window';
 
-/** Section-wide rolling window (window_days). Persists in the URL (shareable)
- *  and localStorage (sticky when you move between Agent Ops pages via the
- *  sidebar, which carries no query string). */
 export function useAgentOpsWindow(): [number, (d: number) => void] {
   const [params, setParams] = useSearchParams();
   const fromUrl = Number(params.get('window'));
@@ -35,11 +20,11 @@ export function useAgentOpsWindow(): [number, (d: number) => void] {
   try {
     const s = Number(localStorage.getItem(STORAGE_KEY));
     if (VALID.includes(s)) stored = s;
-  } catch { /* SSR / private mode — fall back to default */ }
+  } catch { }
   const windowDays = VALID.includes(fromUrl) ? fromUrl : stored;
 
   const set = useCallback((d: number) => {
-    try { localStorage.setItem(STORAGE_KEY, String(d)); } catch { /* ignore */ }
+    try { localStorage.setItem(STORAGE_KEY, String(d)); } catch { }
     const next = new URLSearchParams(params);
     next.set('window', String(d));
     setParams(next, { replace: true });
@@ -48,14 +33,6 @@ export function useAgentOpsWindow(): [number, (d: number) => void] {
   return [windowDays, set];
 }
 
-/** A per-CARD rolling window, independent of the section-wide one.
- *
- *  The Overview's two usage cards each own their period, so they need their own
- *  state — sharing `useAgentOpsWindow` would make one card's filter move the
- *  other. Kept in the URL under a distinct key so a link reproduces what the
- *  sender was looking at; NOT in localStorage, because a per-card glance is not
- *  a preference worth remembering across visits (the section window still is).
- */
 export function useCardWindow(
   key: string,
   fallback = 30,
@@ -73,19 +50,12 @@ export function useCardWindow(
   return [windowDays, set];
 }
 
-/** The window as a human phrase, e.g. "last 7 days". ONE copy: this existed
- *  twice, inline, and both said "last 1 days" the moment the picker started
- *  offering a one-day window — the classic cost of a duplicated helper. */
 export function windowLabelFor(windowDays: number): string {
   if (windowDays >= 365) return 'last 12 months';
   if (windowDays === 1) return 'last 24 hours';
   return `last ${windowDays} days`;
 }
 
-// ── Per-agent visual identity (iconography only — not data) ──────────────────
-// A stable icon + accent per agent so the same agent reads the same way on
-// every surface (Overview cards, Network nodes, Activity rows). Colors cycle
-// a fixed palette keyed off the agent id so it's deterministic.
 const AGENT_ICONS: Record<string, LucideIcon> = {
   'AGT-01': ScanSearch,
   'AGT-02': MessageSquare,
@@ -107,7 +77,6 @@ const AGENT_ICONS: Record<string, LucideIcon> = {
   'AGT-QUOTE': FileSignature,
 };
 
-// Six-tone accent palette (Tailwind tokens that exist in the app theme).
 const ACCENTS = [
   { text: 'text-primary', bg: 'bg-primary/10', dot: 'bg-primary', ring: 'ring-primary/30' },
   { text: 'text-success', bg: 'bg-success/10', dot: 'bg-success', ring: 'ring-success/30' },
@@ -127,17 +96,11 @@ export type AgentVisual = {
 
 export function agentVisual(agentId: string): AgentVisual {
   const icon = AGENT_ICONS[agentId] ?? Sparkles;
-  // Deterministic palette pick from the numeric/hash of the id.
   const n = agentId.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
   const accent = ACCENTS[n % ACCENTS.length];
   return { icon, ...accent };
 }
 
-// ── Flagship personas — the named "AI employees" leadership knows by name ────
-// These are the marquee agents from the transformation missions (the Scribe,
-// the Deal Coach, the Controller, Ask StaffMind). The persona name + tagline are
-// display copy for the human identity; every NUMBER shown against them is real
-// telemetry from their AGT id. `home` deep-links to where the agent works.
 export type Flagship = {
   agent_id: string;
   persona: string;
@@ -175,12 +138,6 @@ export const FLAGSHIP: Flagship[] = [
 export const FLAGSHIP_BY_ID: Record<string, Flagship> =
   Object.fromEntries(FLAGSHIP.map((f) => [f.agent_id, f]));
 
-// ── Phase metadata (the stage of work each agent belongs to) ─────────────────
-// Reworded 2026-08-26: these are group labels a user reads, so they say what the
-// group DOES in ordinary words. "Turn raw signal into structured records",
-// "Continuous portfolio & deal reasoning — insight, never mutation" and
-// "Autonomous Specialists" described the architecture to someone who already
-// knew it.
 export const PHASE_META: Record<string, { label: string; blurb: string }> = {
   '2a': { label: 'Capture', blurb: 'Turns incoming information into StaffMind records.' },
   '2b': { label: 'Meetings', blurb: 'Turns conversations into summaries, commitments and notes.' },
@@ -193,7 +150,6 @@ export function phaseLabel(phase: string): string {
   return PHASE_META[phase]?.label ?? phase;
 }
 
-// ── Shared page header (title + time picker + as-of stamp) ────────────────────
 export function AgentOpsHeader({
   title,
   description,
@@ -207,9 +163,6 @@ export function AgentOpsHeader({
   windowDays?: number;
   onWindowChange?: (d: number) => void;
   actions?: React.ReactNode;
-  /** Hide the rolling-window control on pages whose data is time-independent
-   *  (Network = static registry, Autonomous Ops = the single latest review).
-   *  The "as of" stamp still shows — date/time is present on every page. */
   showPicker?: boolean;
 }) {
   return (
@@ -229,7 +182,6 @@ export function AgentOpsHeader({
   );
 }
 
-/** "as of <that moment>" from a backend ISO timestamp (honest when absent). */
 export function asOfStamp(iso: string | null | undefined): string {
   if (!iso) return 'timestamp unavailable';
   const d = new Date(iso);
@@ -240,7 +192,6 @@ export function asOfStamp(iso: string | null | undefined): string {
   })}`;
 }
 
-// ── Small formatters ─────────────────────────────────────────────────────────
 export const fmtInt = (n: number | null | undefined): string =>
   n == null ? '—' : n.toLocaleString();
 
@@ -262,9 +213,6 @@ export const fmtUsd = (s: string | null | undefined): string => {
   return `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
-// HITL status → display chip tone. `not_required` = the run needed no human
-// gate (read-only / L0 output) — labelled "No approval", not "Autonomous",
-// so it doesn't imply the agent executed a governed action on its own.
 export const HITL_META: Record<string, { label: string; cls: string }> = {
   not_required: { label: 'No approval', cls: 'bg-success/10 text-success' },
   pending: { label: 'Needs review', cls: 'bg-warning/10 text-warning' },

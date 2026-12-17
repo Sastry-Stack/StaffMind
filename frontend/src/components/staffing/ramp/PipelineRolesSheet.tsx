@@ -1,13 +1,3 @@
-/**
- * The roles behind one OPPORTUNITY bar of the Pipeline-by-stage funnel
- * (2026-12-09). The bar counts open positions IN ROLES at that stage, so this
- * lists those roles - one row each, with that role's open positions - and the
- * rows add up to the bar. Opening whole opportunities instead showed another
- * role's stage and seats, and the list never matched the bar.
- *
- * Rows, totals and money are the server's (`GET /staffing/ramp/pipeline/roles`,
- * the same gather as the funnel); this prints them. Paged on the server.
- */
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -20,7 +10,6 @@ import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 25;
 
-/** A role's projected money in the one unit its type earns in. */
 export const projectedFor = (r: StaffingPipelineRoleRow): string => {
   if (r.staffing_type === 'full_time') return r.projected_hiring_fees != null ? `${fmtMoney(r.projected_hiring_fees)} fees` : '—';
   if (r.staffing_type === 'sow_package') return r.projected_sow_profit != null ? `${fmtMoney(r.projected_sow_profit)} SOW` : '—';

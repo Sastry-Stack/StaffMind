@@ -1,10 +1,3 @@
-/**
- * Follow: one box for a company (name or website) or a person (their LinkedIn
- * page). The server decides what was typed and whether it matches a
- * record; a match joins the two, otherwise the subject is followed on its own
- * until someone adds it. An empty Follow is answered on the field (rule 12),
- * never by a grey button.
- */
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -18,7 +11,6 @@ import { cn } from '@/lib/utils';
 
 import { RECORD_NOUN } from './format';
 
-/** A plain name is always read as a company; a person is followed by their LinkedIn page (R23). */
 export const FOLLOW_PROMPT = "A company name or website, or a person's LinkedIn page";
 
 const followedMessage = (s: FollowedSubject) =>

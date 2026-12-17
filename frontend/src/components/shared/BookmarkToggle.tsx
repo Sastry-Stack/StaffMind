@@ -1,9 +1,3 @@
-/**
- * BookmarkToggle — the ONE star button for pinning a record to the top-nav
- * bookmarks menu (CLAUDE.md rule 12). Reused on every grand-record hero
- * (account / contact / lead / opportunity). Optimistic via the shared
- * useBookmarks cache, so the nav menu updates the instant you click.
- */
 import { useState } from 'react';
 import { Star } from 'lucide-react';
 import { toast } from 'sonner';
@@ -16,8 +10,6 @@ export const BookmarkToggle = ({
   entityType: BookmarkEntityType;
   entityId: string;
   label: string;
-  /** Optional extra classes (twMerge-composed) — lets a caller override the
-   *  default (e.g. give it a solid bg-card so it reads on a gradient hero). */
   className?: string;
 }) => {
   const { isBookmarked, toggle } = useBookmarks();

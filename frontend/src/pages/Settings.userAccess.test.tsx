@@ -1,21 +1,3 @@
-/**
- * Tombstone for the per-user DATA ACCESS controls in the Edit/Create User dialog.
- *
- * Three things here are one character away from meaning the opposite of what
- * they should, and each has its own test:
- *
- *   1. NO regions selected means EVERY region. A control that renders that as
- *      "0 regions", or a payload that omits the empty array, both say the
- *      reverse — and the payload one is worse, because `undefined` means
- *      "leave alone" server-side, which would make a restriction unremovable.
- *   2. An administrator cannot be narrowed. The server refuses it (403)
- *      because the restriction removes the screens needed to undo it, so the
- *      form must not offer it and must not send it.
- *   3. A home region outside the access regions produces records the user
- *      cannot see. The refusal must land ON the field, and the Save button
- *      must stay clickable (CLAUDE.md rule 12 as amended — a grey button
- *      refuses silently and never says which field is wrong).
- */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { UserEditDialog } from './Settings';
@@ -131,8 +113,6 @@ describe('UserEditDialog — per-user data access', () => {
 
   it('says in WORDS that no selection means every region', async () => {
     renderDialog('u-9');
-    // The number 0 must never appear as a count here: "0 regions" reads as a
-    // lockout, and this state is the opposite of one.
     expect(
       await screen.findByText(/can access every region/i),
     ).toBeInTheDocument();
@@ -151,9 +131,6 @@ describe('UserEditDialog — per-user data access', () => {
   });
 
   it('SENDS the empty array, so a restriction can actually be removed', async () => {
-    // The failure this pins: sending `undefined` when nothing is selected.
-    // Server-side that means "leave alone", so clearing the last region in the
-    // UI would appear to work and change nothing.
     getUser.mockResolvedValue(
       aUser({ data_scope: 'own', access_region_ids: [REGION_B.id] }),
     );
@@ -170,8 +147,6 @@ describe('UserEditDialog — per-user data access', () => {
   });
 
   it('refuses a home region outside the access regions, ON the field', async () => {
-    // REGION_B is home; the grant names only REGION_A. Every record this
-    // person created would be filed where they cannot see it.
     getUser.mockResolvedValue(
       aUser({ data_scope: 'own', access_region_ids: [REGION_A.id] }),
     );
@@ -181,9 +156,6 @@ describe('UserEditDialog — per-user data access', () => {
     );
     fireEvent.click(screen.getByTestId('btn-save-user'));
 
-    // The highlight is asserted through the CONSTANT, never by spelling the
-    // class out — rule 12's tripwire exists because three hand-rolled copies
-    // of that string could not inherit the fix when it was wrong.
     await waitFor(() => {
       const wrapper = screen.getByTestId('input-user-access-regions');
       for (const cls of INVALID_GROUP.split(' ')) {
@@ -191,16 +163,11 @@ describe('UserEditDialog — per-user data access', () => {
       }
     });
 
-    // <FieldError> renders sr-only, so the sentence is not visible — but it
-    // IS announced, and for a screen-reader user it is the only thing that
-    // says what is wrong (neither the colour nor the scroll reaches them).
     expect(await screen.findByRole('alert')).toHaveTextContent(/home region/i);
     expect(updateUser).not.toHaveBeenCalled();
   });
 
   it('never disables Save over a data-access value the admin can fix', async () => {
-    // Rule 12 as amended: a grey button refuses silently and cannot say which
-    // of six fields is wrong. `disabled` is for work in flight only.
     getUser.mockResolvedValue(
       aUser({ data_scope: 'own', access_region_ids: [REGION_A.id] }),
     );

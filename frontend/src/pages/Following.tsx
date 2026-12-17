@@ -1,17 +1,3 @@
-/**
- * Following: every company and person research covers — accounts, leads,
- * contacts, competitors and anything followed by hand from the box (owner
- * decision 2026-11-05). The scheduled news check still covers only the
- * watchlist (open pipeline + followed by hand).
- *
- * Tabs: New items (the feed), Companies, People — and Spend for the roles that
- * may see what research cost (RESEARCH_SPEND_ROLES, the mirror of the server's
- * MONEY_ROLES; the ledger refuses anyone else). The route is open to every
- * role; while research is switched off (or the settings are still loading)
- * the page renders no Follow box and no tabs — just says research is off — the
- * nav shows no link, and every call behind it 404s anyway. Nothing here says
- * how often anything is checked.
- */
 import { useState } from 'react';
 import { Eye } from 'lucide-react';
 
@@ -31,7 +17,6 @@ const Following = () => {
   const { user } = useAuth();
   const canSeeSpend = RESEARCH_SPEND_ROLES.includes(user?.role ?? '');
   const [tab, setTab] = useState('items');
-  // A new follow reads the feed and the tables again.
   const [version, setVersion] = useState(0);
   const settings = useOrgSettings();
   const loaded = settings.status === 'ok' || settings.status === 'partial';

@@ -1,8 +1,3 @@
-/**
- * Competitors: each with what it is, the page that named it and its latest
- * news; how the list was made; and Edit the list (a shadcn Dialog). What the
- * person leaves in the dialog IS the list — research then follows it.
- */
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -44,7 +39,6 @@ export const CompetitorsCard = ({ kind, recordId, companyName, competitors, onCh
   recordId: string;
   companyName: string;
   competitors: BriefOut['competitors'];
-  /** The list was saved; reload the brief. */
   onChanged: () => void;
 }) => {
   const [open, setOpen] = useState(false);

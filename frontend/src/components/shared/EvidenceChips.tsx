@@ -1,17 +1,6 @@
-/**
- * EvidenceChips — the ONE renderer for a card's `evidence_refs` (rule 12;
- * previously forked identically between Today.tsx and MissionControl.tsx).
- *
- * A ref is `<entity_type>:<uuid>` — an audit-trail pointer for tracing where
- * a card's claim came from, not something a business user should read as
- * prose. The chip shows only the humanized TYPE ("Notification", never
- * "notification:2409afd8e-..."); the full ref stays available in the
- * tooltip on hover for anyone actually tracing evidence.
- */
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { citationUrl } from '@/lib/citations';
 
-/** Types whose words alone would mislead ("Research item" reads as a task). */
 const REF_TYPE_LABELS: Record<string, string> = {
   research_item: 'News item',
 };
@@ -28,8 +17,6 @@ export const EvidenceChips = ({ refs }: { refs: string[] | undefined | null }) =
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {refs.map((ref) => {
-        // A news card cites the page it came from by its address, not a
-        // `type:id` pointer: it opens the source (the shared citation rule).
         const source = citationUrl(ref);
         if (source) {
           return (

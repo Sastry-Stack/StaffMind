@@ -1,19 +1,3 @@
-/**
- * DeckCard — gradient-tinted stat/action tile: dashboard quick-actions and
- * the AI Agents cockpit's stats deck. Colour-tinted gradient background, a
- * coloured icon top-left, value + label + subtitle stacked, and a large
- * faded icon decorating the bottom-right.
- *
- * For a plain revenue/record metric tile, use the enterprise-standard
- * `MetricCard` (components/enterprise/MetricCard.tsx) instead — that's the
- * canonical stat-tile surface everywhere else in the app (Book of Business,
- * Forecasting, Quota Attainment, Regional Performance, Accounts, Deal
- * Workspace). DeckCard remains for surfaces that want its heavier,
- * decorative quick-action look.
- *
- * Pass `href` to make it a `<Link>`, `onClick` to make it a `<button>`,
- * or neither to render a static info card.
- */
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -28,8 +12,6 @@ export type DeckTone =
   | 'chart-5'
   | 'muted';
 
-// Tone -> gradient + border + icon-colour classes. Kept in one place so
-// every deck card on every page shares the exact same colour palette.
 const TONE_CLASS: Record<DeckTone, { wrap: string; icon: string; label: string }> = {
   primary: {
     wrap: 'from-primary/20 to-primary/5 border-primary/20',
@@ -69,25 +51,15 @@ const TONE_CLASS: Record<DeckTone, { wrap: string; icon: string; label: string }
 };
 
 export type DeckCardProps = {
-  /** Lucide icon component for the deck. */
   icon: LucideIcon;
-  /** Short title — colour-tinted to match the tone. */
   label: string;
-  /** Optional big value (e.g. count or currency). Omit for action-style cards. */
   value?: ReactNode;
-  /** Optional one-line subtitle in muted text. */
   sub?: ReactNode;
-  /** Colour theme of the card. */
   tone?: DeckTone;
-  /** When set, the card becomes a `<Link>` to this route. */
   href?: string;
-  /** When set (and no href), the card becomes a `<button>`. */
   onClick?: () => void;
-  /** Stagger index for entry animation (0..n). */
   delay?: number;
-  /** Active-state styling — adds ring/glow for filter decks. */
   active?: boolean;
-  /** Disable hover scale even when clickable. */
   disableHover?: boolean;
   className?: string;
 };

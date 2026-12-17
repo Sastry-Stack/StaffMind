@@ -8,22 +8,6 @@ import { FieldError } from '@/components/shared/FieldError';
 import { useFieldGuard } from '@/lib/forms/useFieldGuard';
 import { cn } from '@/lib/utils';
 
-/**
- * GoalQuickCreateModal — the ONE "+ New goal" create/edit surface.
- *
- * A Goal (`GoalAspiration`) is an ACCOUNT-level aspiration ("grow Acme to
- * $2M ARR in FY2026"), not a per-opportunity target — opportunities are
- * TAGGED onto it (many deals can roll up into the same goal), they never
- * create one. So the only place a goal is created OR edited is here, from
- * the account it belongs to (or a goal row anywhere that links back to one)
- * — DealGoalsCard only tags/untags existing goals (rule 12 — one
- * create/edit surface, reused, not re-implemented per call site).
- *
- * Pass `goal` to open in EDIT mode: pre-fills every field and PATCHes
- * instead of POSTing. Tagging/rollup are untouched by an edit — the account
- * a goal belongs to isn't editable here (that would silently re-scope every
- * opportunity already tagged to it).
- */
 const inp = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary';
 const lbl = 'text-xs font-medium text-muted-foreground mb-1 block';
 
@@ -50,14 +34,10 @@ export const GoalQuickCreateModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** Fires with the fresh goal (already adapted) so the caller can list it. */
   onCreated?: (goal: GoalLike) => void;
-  /** Fires with the updated goal when editing. Falls back to onCreated if
-   *  omitted — most callers just want to know "something changed, refetch". */
   onUpdated?: (goal: GoalLike) => void;
   accountId: string;
   accountName?: string;
-  /** Present ⇒ edit mode. */
   goal?: GoalLike | null;
 }) => {
   const isEdit = !!goal;

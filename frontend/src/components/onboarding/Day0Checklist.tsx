@@ -1,18 +1,3 @@
-/**
- * Day0Checklist — the org_admin's "finish setting up" card.
- *
- * Reads GET /onboarding/checklist (which also provisions the org's catalogs on
- * view). Renders ONLY for org_admin/super_admin and ONLY while incomplete.
- *
- * Dismissal is the HOST's business, not this card's. It used to write its own
- * `staffmind.day0.dismissed` localStorage flag, which hid it forever and — worse —
- * left Today's "Setup checklist" toggle looking like the way to bring it back
- * when it had no such power: two controls for one thing, one of them a lie.
- * The X now reports up (`onDismiss`), and the Today rail persists that as the
- * widget being hidden in the saved layout, so the toggle really is the switch. Auto-seeded items show a "Review" link; the human-judgment
- * items (targets, team) show their action verb. Each row deep-links to where
- * it's fixed. No emoji — lucide glyphs + the app's tone tokens.
- */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Circle, Rocket, X } from 'lucide-react';
@@ -26,7 +11,6 @@ const ADMIN_ROLES = new Set(['org_admin', 'super_admin']);
 export const Day0Checklist = ({ onDismiss }: { onDismiss?: () => void } = {}) => {
   const { user } = useAuth();
   const isAdmin = !!user && ADMIN_ROLES.has(user.role);
-  // Session-local only: with a host present, persistence is the host's layout.
   const [dismissed, setDismissed] = useState(false);
 
   const state = useRemoteData<OnboardingChecklist>(
@@ -37,8 +21,6 @@ export const Day0Checklist = ({ onDismiss }: { onDismiss?: () => void } = {}) =>
   const data =
     state.status === 'ok' || state.status === 'partial' ? state.data : null;
 
-  // Self-gating: nothing for non-admins, dismissed, still-loading, or a fully
-  // set-up org (the card's whole job is done).
   if (!isAdmin || dismissed || !data || data.complete) return null;
 
   const pending = data.items.filter((i) => !i.done);

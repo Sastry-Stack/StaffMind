@@ -1,21 +1,3 @@
-/**
- * ExplainedHealthCard — the ONE card that renders a backend health score.
- *
- * Rule 12 (no parallel implementations): the customer-health card was embedded
- * in Accounts.tsx and a second score (contact relationship health) needed the
- * identical anatomy, so the page-embedded version was extracted here and both
- * call sites reuse it. A third score renders through this component too.
- *
- * The contract it enforces, in every call site:
- *   • the score is NEVER shown without its factors — the number is the exact
- *     sum of the reasons listed beneath it (005 §: never a bare score),
- *   • colour is keyed off the BACKEND band, never a threshold re-derived here,
- *   • `score === null` is an honest absence: no evidence ⇒ no number, and the
- *     card says what would produce one instead of showing a fabricated 0,
- *   • the source pill is the caller's honest label (`heuristic` for
- *     deterministic arithmetic, `intelligence` for an agent-composed read) —
- *     never an AI claim the payload can't back (CLAUDE.md rule 3).
- */
 
 import type { ReactNode } from 'react';
 import { ArrowRight, HeartPulse, HelpCircle } from 'lucide-react';
@@ -49,15 +31,11 @@ export const healthBandLabel: Record<HealthBand, string> = {
   unestablished: 'Not established',
 };
 
-/** 'single_threaded' → 'Single threaded' (mirrors DealDetail.humanizeCode). */
 export const humanizeHealthCode = (code: string): string => {
   const words = code.replace(/_/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** "How is this scored?" — the MODEL, so the number is understandable even
- *  when there is no score yet. Values come from the backend rubric (the same
- *  constants the score sums), never re-typed here, so they cannot drift. */
 const RubricPopover = ({ title, rubric, maxScore }: {
   title: string;
   rubric: HealthRubricRow[];
@@ -105,29 +83,18 @@ const RubricPopover = ({ title, rubric, maxScore }: {
 );
 
 export type ExplainedHealthCardProps = {
-  /** Card heading, e.g. "Customer health" / "Relationship health". */
   title: string;
-  /** `null` ⇒ honest absence: there is no evidence to score yet. */
   score: number | null;
   band: HealthBand;
   factors: HealthFactor[];
-  /** Honest source label — `heuristic` | `intelligence` | `live field`. */
   sourceLabel: string;
-  /** Tooltip on the source pill: where the number actually comes from. */
   sourceTitle: string;
-  /** Shown in place of the number when `score` is null. */
   why?: string;
-  /** One-sentence headline answer — the reason, in words, above the factors.
-   *  A factor list is complete but not readable; this is what a user reads
-   *  first. It must be a restatement of `factors`, never a second opinion. */
   verdict?: string;
-  /** The imperative next step implied by the biggest gap in `factors`. */
   nextAction?: string;
   rubric?: HealthRubricRow[];
   maxScore?: number;
-  /** Stated limits of the model — rendered as absence, never implied away. */
   honestGaps?: string[];
-  /** Optional footer (e.g. "as of", a link to the evidence). */
   footer?: ReactNode;
 };
 
@@ -177,16 +144,12 @@ export const ExplainedHealthCard = ({
           </div>
         </>
       ) : (
-        /* Honest absence. No number, no gauge, no "pending" that never
-           resolves — just what is missing and what fixes it. */
         <div className="rounded-lg border border-dashed border-border bg-background/40 p-3">
           <p className="text-sm font-medium">{healthBandLabel[band]}</p>
           {why && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{why}</p>}
         </div>
       )}
 
-      {/* The headline. A user should learn the answer and the next step here,
-          without adding up the factor rows themselves. */}
       {verdict && scored && (
         <p className="mt-3 text-sm font-medium leading-snug text-foreground">{verdict}</p>
       )}

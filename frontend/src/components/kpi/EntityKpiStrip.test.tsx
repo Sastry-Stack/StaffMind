@@ -1,7 +1,3 @@
-/**
- * EntityKpiStrip — proves the `rates` variant drops the funnel-shown counts
- * (open/qualified) while `full` keeps them, and tiles render via KpiTileGrid.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -51,8 +47,8 @@ describe('EntityKpiStrip', () => {
     renderStrip('rates');
     expect(await screen.findByText('Won this quarter')).toBeInTheDocument();
     expect(screen.getByText('Win rate this quarter')).toBeInTheDocument();
-    expect(screen.getByText('+3')).toBeInTheDocument(); // delta chip
-    expect(screen.queryByText('Open opportunities')).toBeNull(); // dropped
+    expect(screen.getByText('+3')).toBeInTheDocument();
+    expect(screen.queryByText('Open opportunities')).toBeNull();
   });
 
   it('full variant keeps the open count', async () => {
@@ -70,17 +66,6 @@ describe('EntityKpiStrip', () => {
   });
 });
 
-/**
- * Dense (single-line) tiles for list pages.
- *
- * Reported 2026-07-28: on Leads the two tall MetricCards occupied most of the
- * first screen, pushing the grid — the reason the page exists — below the fold.
- * `dense` renders the same tiles as one line each.
- *
- * The rule these pin: compact must not mean LOSSY. The value, the delta and the
- * drill-through all survive, and the so-what is truncated (reachable via title)
- * rather than dropped — it is the number's evidence.
- */
 describe('EntityKpiStrip — dense variant', () => {
   const TILES = [
     {
@@ -103,13 +88,6 @@ describe('EntityKpiStrip — dense variant', () => {
     );
 
   it('shows every value, and every label minus the period the selector states', () => {
-    // CHANGED DELIBERATELY: the dense row used to render the API label verbatim
-    // ("New this quarter"), so a 3-4 tile row repeated the period once per tile
-    // while the period select beside them said "Quarter" once. That redundancy
-    // was what pushed the evidence line off the clipped edge. The period is
-    // dropped from the VISIBLE label only — the assertions below prove it
-    // survives in the tooltip and the accessible name, so no information is
-    // lost, it is just not said four times.
     renderDense();
     expect(screen.getByText('New')).toBeInTheDocument();
     expect(screen.getByTitle('New this quarter')).toBeInTheDocument();
@@ -139,65 +117,32 @@ describe('EntityKpiStrip — dense variant', () => {
 
   it('renders no tall MetricCard value class in dense mode', () => {
     const { container } = renderDense();
-    // The stacked card renders its value at text-xl; the dense tile uses its own
-    // scale (text-2xl) rather than inheriting the card's.
     expect(container.querySelector('.text-xl')).toBeNull();
   });
 
-  // ── The value must LOOK like the point of the tile ──────────────────────
-  //
-  // Reported twice: first the tall cards buried the grid, then the compact
-  // replacement was so flat that "there is no user attention to see interest to
-  // this values". These assertions pin the emphasis so a future tidy-up cannot
-  // quietly flatten it again.
 
   it('renders the value as the largest text on the tile', () => {
     const { container } = renderDense();
     const value = screen.getByText('7');
     expect(value.className).toMatch(/text-2xl/);
-    // `font-bold`, not `font-semibold`. A later pass made the value HEAVIER,
-    // which is the same direction this assertion exists to protect; it was
-    // pinning the exact weight rather than the emphasis, so it failed on an
-    // improvement. Matching either keeps the guard without re-breaking on the
-    // next deliberate step up.
     expect(value.className).toMatch(/font-(semi)?bold/);
-    // Digits must not jitter as the number changes.
     expect(value.className).toMatch(/tabular-nums/);
-    // Nothing else on the tile competes at that size.
-    expect(container.querySelectorAll('.text-2xl')).toHaveLength(2); // one per tile
+    expect(container.querySelectorAll('.text-2xl')).toHaveLength(2);
   });
 
   it('carries the tone colour on the value', () => {
     renderDense();
-    // conversion_rate maps to the `primary` tone in tileTone().
     expect(screen.getByText('57%').className).toMatch(/text-primary/);
-    // A neutral tile must NOT borrow it — otherwise "carries the tone" would
-    // pass on a tile that painted everything the same colour.
     expect(screen.getByText('7').className).toMatch(/text-muted-foreground/);
   });
 
   it('does not re-grow a card around the number', () => {
-    // The tinted icon chip this used to require is GONE, deliberately:
-    // "Borderless by design: a KPI is a number to read, not a card to notice
-    // — the tone colour alone is enough of an anchor" (KpiTileGrid.DenseTile).
-    //
-    // That supersedes the earlier round, where the chip was "the colour anchor
-    // the flat version was missing". The complaint then was that the tiles had
-    // no emphasis at all; the answer now is a big, bold, tone-coloured number
-    // rather than decoration around a small one. The emphasis assertions above
-    // are what hold that line — this one holds the other side of it, so the
-    // tiles cannot drift back into being cards.
     const { container } = renderDense();
     expect(container.innerHTML).not.toContain('bg-primary/10');
     expect(container.querySelector('.border')).toBeNull();
   });
 
   it('caps tile width — never stretched half the page wide', () => {
-    // basis-72 with an uncapped flex-1 made each tile half the page wide with
-    // its text left-aligned inside, so the strip was mostly empty space in two
-    // big boxes. `lg:flex-1` is now deliberate (it lets a tile SHRINK so the row
-    // does not break), so the invariant that matters is the CAP, not the absence
-    // of flex-1.
     const { container } = renderDense();
     const row = container.querySelector('.flex.flex-wrap');
     expect(row).not.toBeNull();
@@ -207,11 +152,6 @@ describe('EntityKpiStrip — dense variant', () => {
     }
   });
 
-  // ── Stays ONE line however long the period label gets ──────────────────
-  //
-  // Reported 2026-07-28: with a multi-year custom range ("Jan 28, 2022 – Jul 28,
-  // 2026") the wider left-hand group left too little room, and the second tile
-  // dropped to a second row.
 
   it('does not let tiles stack on desktop', () => {
     const { container } = renderDense();
@@ -223,7 +163,6 @@ describe('EntityKpiStrip — dense variant', () => {
     const { container } = renderDense();
     const row = container.querySelector('.flex.flex-wrap');
     for (const wrapper of Array.from(row!.children)) {
-      // flex-1 + min-w-0 = may shrink below content; max-w-sm = never stretches.
       expect(wrapper.className).toContain('lg:flex-1');
       expect(wrapper.className).toContain('min-w-0');
       expect(wrapper.className).toContain('max-w-sm');
@@ -231,20 +170,13 @@ describe('EntityKpiStrip — dense variant', () => {
   });
 
   it('makes a drillable tile fill its box, so tiles cannot misalign', () => {
-    // A <button> is inline-block, i.e. content-sized. Measured in a real browser
-    // at 1600px, drillable tiles came out 315px and 392px inside 384px wrappers
-    // (one short of its box, the other spilling past it) and 55px vs 51px tall,
-    // so their bottom edges did not line up. h-full w-full is what forces both
-    // cards to the same 384x55.
     const { container } = renderDense();
     const btn = screen.getByRole('button', { name: /new this quarter — open details/i });
     expect(btn.className).toContain('w-full');
     expect(btn.className).toContain('h-full');
-    // ...and the card inside it fills the button.
     const card = btn.firstElementChild!;
     expect(card.className).toContain('w-full');
     expect(card.className).toContain('h-full');
-    // A non-drillable tile gets the same treatment via its div wrapper.
     const plain = container.querySelectorAll('.max-w-sm');
     expect(plain.length).toBeGreaterThan(0);
   });
@@ -257,13 +189,6 @@ describe('EntityKpiStrip — dense variant', () => {
   });
 });
 
-/**
- * Dense strip = ONE line, period select included.
- *
- * Reported 2026-07-28: after the tiles were compacted the "Quarter" select
- * still took a row of its own above them, so the strip was two lines. In dense
- * mode the control shares the tiles' row.
- */
 describe('EntityKpiStrip — dense strip is a single row', () => {
   const TILES = [
     { key: 'new_period', label: 'New this quarter', unit: 'count', value: 15,
@@ -292,7 +217,6 @@ describe('EntityKpiStrip — dense strip is a single row', () => {
     await renderStrip(true);
     const row = screen.getByTestId('entity-kpi-strip-leads');
     expect(row.className).toContain('flex');
-    // The control is inside the strip row, not stacked above it.
     const select = screen.getByRole('button', { name: /kpi period/i });
     expect(row).toContainElement(select);
     expect(row.className).not.toContain('space-y');
@@ -303,7 +227,6 @@ describe('EntityKpiStrip — dense strip is a single row', () => {
     const row = screen.getByTestId('entity-kpi-strip-leads');
     const heading = screen.getByRole('heading', { name: /insights/i });
     const control = screen.getByRole('button', { name: /kpi period/i });
-    // Both live in the row's FIRST child group, ahead of the tiles.
     const firstGroup = row.firstElementChild!;
     expect(firstGroup).toContainElement(heading);
     expect(firstGroup).toContainElement(control);
@@ -311,11 +234,6 @@ describe('EntityKpiStrip — dense strip is a single row', () => {
 
   it('names the tiles honestly — no filtering claim, no section-title lie', async () => {
     await renderStrip(true);
-    // Third naming, each fixing the last: "Lead analytics" read as a section
-    // title sitting on a period filter; "Filtered data" claimed filtering,
-    // but the select scopes ONLY the stat tiles — the funnel chips below are
-    // what filter the grid. "Insights" names what the tiles are and makes no
-    // claim about the grid.
     expect(screen.getByRole('heading', { name: 'Insights' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /lead analytics/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /filter/i })).not.toBeInTheDocument();

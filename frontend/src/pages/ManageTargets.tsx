@@ -1,14 +1,3 @@
-/**
- * Manage Targets — the target-administration workflow, moved OFF the executive
- * Revenue Attainment dashboard (2026-07-12 UX surgery). Target setting,
- * cloning, editing, re-planning and the bulk plan grid live here, on their own
- * page, reached via Revenue Attainment → "Manage Targets".
- *
- * Frontend-only: reuses the exact same components and backend endpoints that
- * previously rendered inline on Revenue Attainment — no logic, API, or data
- * change. Role-gated (sales_manager / exec / org_admin / super_admin) both at
- * the route (App.tsx) and here as defence in depth.
- */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -30,7 +19,6 @@ const ManageTargets = () => {
   const canManage = !!user && TARGET_MANAGER_ROLES.includes(user.role);
 
   if (!canManage) {
-    // Route is already gated; this is defence in depth (honest, no dead UI).
     return (
       <div className="space-y-6">
         <PageHeader title="Manage Targets" description="Revenue planning — set and maintain quotas." />

@@ -1,19 +1,3 @@
-/**
- * Everything the product lets you SET on a contact, it must let you CHANGE.
- *
- * Reported 2026-11-23. Two fields were write-once by accident: the account
- * page's own "Add contact" form posts `linkedin_url` and `is_primary`, and
- * neither appeared in this form — the one component behind both the Contacts
- * create modal and the edit drawer. So a LinkedIn URL typed on the account
- * page could never afterwards be corrected, and a primary flag could never be
- * moved. Not a missing feature: a field with an entrance and no exit.
- *
- * The third test is the one worth keeping. `is_primary` is a CHECKBOX, and an
- * unchecked box contributes nothing to FormData — so "unticked" and "field not
- * on the form" look identical to the handler, and clearing the flag would do
- * nothing at all. A hidden "false" posted ahead of it makes the absence
- * explicit.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ComponentProps } from 'react';
@@ -53,7 +37,6 @@ const contact = (over: Partial<Contact> = {}): Contact => ({
   ...over,
 });
 
-/** The form posts through a native submit, so the payload IS the FormData. */
 const captureSubmit = () => {
   const seen: { fd?: FormData } = {};
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {

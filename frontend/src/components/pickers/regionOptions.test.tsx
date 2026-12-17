@@ -1,19 +1,3 @@
-/**
- * Which regions a form may OFFER.
- *
- * `GET /regions` returns every row, `is_active: false` included, and nothing
- * filtered it — so an admin who retired a region saw no effect anywhere, and
- * `delete_region`'s own advice ("or disable this region instead") was a no-op.
- * Four leftover test regions sat in every picker for that reason.
- *
- * The rules, and why each has to hold:
- *   - a disabled region is not offered for new records (that is what disabling
- *     means);
- *   - the region a record is ALREADY in stays listed, or editing that record
- *     shows an empty picker and a save can blank a field nobody touched;
- *   - the region-locked narrowing (a rep sees only their own region) still
- *     applies, and its empty-list fallback still applies.
- */
 import { describe, expect, it, vi } from 'vitest';
 
 const listRegions = vi.fn();
@@ -48,7 +32,6 @@ describe('loadRegionsFor', () => {
   });
 
   it('keeps a disabled region when it is the record’s current value', async () => {
-    // Otherwise the picker renders blank on a record already filed there.
     listRegions.mockResolvedValueOnce([ACTIVE, DISABLED]);
     const opts = await loadRegionsFor('org_admin', null, 'r-tes')();
     expect(opts.map((o) => o.id).sort()).toEqual(['r-tes', 'r-us']);
@@ -69,15 +52,6 @@ describe('loadRegionsFor', () => {
   });
 
   it('shows NOTHING when a locked actor’s own region is gone', async () => {
-    // This asserted the opposite until Phase 11a, on the reasoning that an
-    // empty picker is a worse dead end than a refused submit. That held while
-    // every region was visible to everyone.
-    //
-    // It does not now: `/regions` returns only the caller's org, so the exact
-    // situation this branch fires on — "your region is not in the list" — is
-    // the one where showing the full list hands a region-LOCKED user the whole
-    // catalogue. Widening a lock because the lock could not be satisfied is
-    // the wrong direction to fail.
     listRegions.mockResolvedValueOnce([ACTIVE]);
     const opts = await loadRegionsFor('pre_sales', 'r-vanished', null)();
     expect(opts).toEqual([]);

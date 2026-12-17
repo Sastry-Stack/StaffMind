@@ -1,23 +1,3 @@
-/**
- * ShareViewDialog — give a saved view to the org, or to named people.
- *
- * WHAT IS BEING SHARED. A view is a set of FILTERS, never rows. When a
- * recipient applies it their list still runs under their own org, region and
- * restricted-partner scope and their personal data access, so sharing cannot
- * widen what anybody sees. The dialog says so, because the opposite is what
- * people assume and it is the question that otherwise gets asked every time.
- *
- * WHAT A RECIPIENT MAY DO. Use it, make it their own default, copy it, hide
- * it. Not rename, re-save or delete — co-editing a filter set means merge
- * conflicts over somebody else's work, and "give me that, now let me tweak
- * mine" is what people actually want. The copy is one click away.
- *
- * The people list is `EntityMultiFacet`, the same searchable checkbox control
- * the Account column filter uses (rule 12) — one multi-select in the product,
- * not two. It is fed by `/users/share-targets`, which is search-only and
- * returns a name and nothing else; the manager-gated user directory is
- * deliberately untouched.
- */
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, Loader2, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -41,7 +21,6 @@ export const ShareViewDialog = ({
   viewId: string;
   viewName: string;
   initialVisibility?: Visibility;
-  /** So the picker can refresh its badge without refetching everything. */
   onShared?: (visibility: Visibility) => void;
 }) => {
   const [mode, setMode] = useState<'org' | 'users'>(
@@ -51,8 +30,6 @@ export const ShareViewDialog = ({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Seed from who it is ALREADY shared with, so reopening the dialog shows
-  // the truth and revoking is just unticking somebody.
   useEffect(() => {
     if (!open) return;
     setMode(initialVisibility === 'org' ? 'org' : 'users');
@@ -64,14 +41,12 @@ export const ShareViewDialog = ({
         rememberLabels(r.items.map((i) => ({ value: i.user_id, label: i.name })));
         setSelected(r.items.map((i) => i.user_id).join(','));
       })
-      .catch(() => { /* a failed seed leaves an empty list, never a wrong one */ })
+      .catch(() => { })
       .finally(() => setLoading(false));
   }, [open, viewId, initialVisibility]);
 
   const search = useCallback(
     (q: string) =>
-      // The lookup has a two-character minimum and no browse-all, so an empty
-      // query returns nothing rather than erroring.
       q.length < 2
         ? Promise.resolve([])
         : ShareTargets.search(q).then((rows) =>
@@ -84,8 +59,6 @@ export const ShareViewDialog = ({
 
   const submit = async () => {
     if (mode === 'users' && !ids.length) {
-      // Not silently stored as private: "specific people" with nobody chosen
-      // is a half-finished intention, and saving it would look like it worked.
       toast.error('Choose at least one person, or share with the whole organisation.');
       return;
     }
@@ -162,8 +135,6 @@ export const ShareViewDialog = ({
                   search={search}
                   placeholder="Search people…"
                   emptyLabel="Type a name to search."
-                  /* Inline in a dialog: Share is the commit, so a buffered
-                     Apply here would look dead and quietly discard ticks. */
                   immediate
                 />
               )}
@@ -177,9 +148,6 @@ export const ShareViewDialog = ({
         </div>
 
         <DialogFooter className="gap-2 sm:justify-between">
-          {/* Revoking everything is its own action, not "share with nobody" —
-              which the server refuses precisely so it cannot be done by
-              accident. */}
           {initialVisibility !== 'private' ? (
             <Button variant="ghost" disabled={busy} onClick={() => void stopSharing()}>
               Stop sharing
@@ -187,8 +155,6 @@ export const ShareViewDialog = ({
           ) : <span />}
           <div className="flex gap-2">
             <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-            {/* Never disabled on an empty selection — a grey button refuses
-                silently (rule 12). `busy` is double-submit protection. */}
             <Button disabled={busy} onClick={() => void submit()}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Share'}
             </Button>

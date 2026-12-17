@@ -1,10 +1,3 @@
-/**
- * Agent Ops · Activity — the live feed of individual agent runs.
- *
- * Real AgentDecision rows over the selected window (the sample's "Requests"
- * table, but dynamic). Filter by agent + HITL status; server-paginated.
- * Never shows confidence (H-3 / F-15).
- */
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
@@ -23,24 +16,9 @@ import { ActivityFilters, type ActivityFilterState } from './ActivityFilters';
 const PAGE = 25;
 
 const Activity = () => {
-  // URL-backed so the whole filtered view is shareable, and so the Overview's
-  // "See all runs" / "See cost per run" links can land the reader on the right
-  // measure. `focus` is read once as the initial measure; after that the toggle
-  // owns it, which is what "should not show the cost unless it's selected"
-  // means — arriving from Runs must not lead with cost.
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(0);
 
-  // Multi-value filters are carried as comma-lists so a filtered view stays
-  // shareable.
-  //
-  // Cost is ONE toggle rather than a Duration/Cost pair. Duration answers "how
-  // long did this take", which is the basic operational question and belongs on
-  // every row; cost is the occasional one. Offering both as equal choices made a
-  // false pair, where one of them was always going to be on.
-  //
-  // `focus` from the Overview link seeds it: arriving from the Runs card must not
-  // lead with cost, arriving from the Cost card must.
   const showCost = params.has('cost')
     ? params.get('cost') === '1'
     : params.get('focus') === 'cost';
@@ -60,8 +38,6 @@ const Activity = () => {
     const put = (key: string, v: string) => {
       if (v) p.set(key, v); else p.delete(key);
     };
-    // An explicit `cost` supersedes `focus` once the reader touches the toggle —
-    // the link only ever seeds the initial view.
     if (next.showCost !== undefined) { p.set('cost', next.showCost ? '1' : '0'); p.delete('focus'); }
     if (next.statuses !== undefined) put('status', next.statuses.join(','));
     if (next.agentIds !== undefined) put('agent', next.agentIds.join(','));
@@ -69,10 +45,9 @@ const Activity = () => {
     if (next.dateTo !== undefined) put('to', next.dateTo);
     if (next.windowDays !== undefined) put('window', String(next.windowDays));
     setParams(p, { replace: true });
-    setPage(0);   // a narrower filter can have fewer pages than the current one
+    setPage(0);
   };
 
-  // A custom range REPLACES the rolling window rather than narrowing it.
   const custom = Boolean(dateFrom || dateTo);
   const feedParams = {
     ...(custom
@@ -100,8 +75,6 @@ const Activity = () => {
 
   return (
     <div className="space-y-6">
-      {/* The period lives in the filters card with everything else that narrows
-          the feed, rather than alone in the header away from its siblings. */}
       <AgentOpsHeader
         title="Agent Activity"
         description="Every agent run: what ran, who triggered it, and whether a person approved it."
@@ -165,28 +138,11 @@ const Activity = () => {
                                     <Icon className="h-3.5 w-3.5" />
                                   </span>
                                   <div className="min-w-0">
-                                    {/* The name only. This used to print the raw
-                                        `agent_id` underneath, which for most rows
-                                        is a dotted skill namespace
-                                        ("deal_coach.assess") that appears nowhere
-                                        else in the product — the same leak that
-                                        was removed from the Overview tooltip. The
-                                        resolved name says which agent ran, and
-                                        "What ran" already says which skill, so
-                                        the id was noise the reader had to learn
-                                        to ignore. */}
                                     <p className="truncate font-medium">{nameById.get(it.agent_id) ?? it.agent_name}</p>
                                   </div>
                                 </div>
                               </td>
                               <td className="max-w-[26rem] px-4 py-3">
-                                {/* Two lines instead of one, and the full string
-                                    on hover. A single truncated line cut most of
-                                    these mid-word ("...SooperVision C…") with no
-                                    way to read the rest — the column has to stay
-                                    bounded or it pushes the whole table wide, so
-                                    the answer is more room plus a title, not an
-                                    unbounded cell. */}
                                 <p
                                   className="line-clamp-2 text-muted-foreground"
                                   title={it.input_summary ?? undefined}
@@ -201,12 +157,6 @@ const Activity = () => {
                                 </span>
                               </td>
                               <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
-                                {/* 0 ms means UNMEASURED, not instant — embedded
-                                    services log latency_ms=0, and the telemetry
-                                    median already excludes those because counting
-                                    them "would fake a 0 ms median". Printing
-                                    "0 ms" here dressed a missing value as a fast
-                                    one. */}
                                 {it.latency_ms ? fmtMs(it.latency_ms) : '—'}
                               </td>
                               {showCost && (
@@ -222,7 +172,6 @@ const Activity = () => {
                 </div>
               )}
 
-              {/* Server pagination (no client-side row cap). */}
               {feed.total > PAGE && (
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-xs text-muted-foreground">

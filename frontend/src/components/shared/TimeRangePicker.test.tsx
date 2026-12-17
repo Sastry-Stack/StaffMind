@@ -1,23 +1,9 @@
-/**
- * TimeRangePicker — the rolling window selector on the Agent Ops pages.
- * Distinct from FiscalPeriodPicker (which selects a fiscal YEAR for revenue
- * reads); this is an operational rolling window mapping to `window_days`.
- *
- * The offered ranges changed (2026-08-26): short windows are buttons, long ones
- * moved behind "More" so the header stays a header rather than a toolbar. The
- * one behaviour worth protecting is the PROMOTION — a window chosen from More
- * must appear as a visible active button, or picking 90 days leaves every button
- * unselected and the control silently misstates what is on screen.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import {
   TimeRangePicker, TIME_RANGES, TIME_RANGES_MORE, ALL_TIME_RANGES,
 } from './TimeRangePicker';
 
-// Radix's DropdownMenu ignores a synthetic pointerdown here (the trigger stays
-// data-state="closed"), but opens on Enter — and the keyboard path is the one
-// worth exercising anyway, since it is how the menu is reached without a mouse.
 const openMore = async () => {
   fireEvent.keyDown(
     screen.getByRole('button', { name: /More time ranges/i }),
@@ -76,8 +62,6 @@ describe('TimeRangePicker — the More menu', () => {
   });
 
   it('PROMOTES the chosen long window to a visible active button', () => {
-    // Without this, choosing 90 days left every button unselected and the
-    // header said nothing about what it was actually showing.
     render(<TimeRangePicker value={90} onChange={() => {}} />);
     const b = screen.getByRole('button', { name: '90 days' });
     expect(b.getAttribute('aria-pressed')).toBe('true');

@@ -1,26 +1,3 @@
-/**
- * UsageChartCard — ONE card: a metric over time, its own period filter, and a
- * link to the detail behind it. Used twice on the Overview (runs, model cost),
- * so the two are the same component with different data, not two hand-built
- * cards that will drift apart (rule 12).
- *
- * Each card fetches its OWN series, because each card owns its OWN period. That
- * is the point of separate filters: changing the runs window must not refetch or
- * rescope the cost chart. It also means one card's failure is its own — a broken
- * cost read does not blank the runs chart.
- *
- * Why the period buttons stop at 30 days and there is no overflow dropdown:
- * "More" here means "go see everything", not "more ranges". Two controls both
- * labelled More on one card is a coin toss for the reader. The card is a glance;
- * the Activity page it links to carries the full range picker, so the longer
- * windows are one click away rather than gone.
- *
- * Both cards link to the SAME page, deliberately. `/agent-ops/activity` is the
- * per-run feed AND it carries a cost column, so it really is where you find all
- * the runs and what each one cost. There is no separate costs page, and this is
- * not the place to invent one — the link labels differ because what you are
- * going there to read differs.
- */
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import {
@@ -42,7 +19,6 @@ const tooltipStyle = {
   fontSize: '12px',
 };
 
-/** Periods offered on a card. Deliberately short — see the header comment. */
 const CARD_RANGES = [
   { label: '1d', days: 1 },
   { label: '7d', days: 7 },
@@ -68,11 +44,9 @@ export type UsageMetric = 'runs' | 'cost';
 export interface UsageChartCardProps {
   metric: UsageMetric;
   title: string;
-  /** Hover explanation of how the total is built. */
   info: React.ReactNode;
   windowDays: number;
   onWindowChange: (d: number) => void;
-  /** Where "More" goes, and what the link says. */
   moreHref: string;
   moreLabel: string;
   'data-testid'?: string;
@@ -99,7 +73,6 @@ export const UsageChartCard = ({
           <h3 className="text-base font-semibold">{title}</h3>
           <InfoHint contentClassName="max-w-72">{info}</InfoHint>
         </div>
-        {/* This card's own period. Independent of the other card's. */}
         <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
           {CARD_RANGES.map((r) => {
             const active = windowDays === r.days;
@@ -129,8 +102,6 @@ export const UsageChartCard = ({
               <span className="text-2xl font-semibold tabular-nums">
                 {metric === 'runs'
                   ? series.total_runs.toLocaleString()
-                  // Three decimals: one run is often a fraction of a cent, so
-                  // $0.00 would be less true than $0.003.
                   : `$${Number(series.total_cost_usd).toFixed(3)}`}
               </span>
               <span className="text-xs text-muted-foreground">
@@ -139,8 +110,6 @@ export const UsageChartCard = ({
             </div>
 
             {series.total_runs === 0 ? (
-              // An absence, said in words. An empty grid reads as a chart that
-              // failed to load.
               <p className="py-10 text-center text-sm text-muted-foreground">
                 No runs in the {windowLabel}.
                 <br />
@@ -184,9 +153,6 @@ export const UsageChartCard = ({
                       }}
                       formatter={(v: number) => [`$${v.toFixed(3)}`, 'Model cost']}
                     />
-                    {/* `linear`, not `monotone`: most buckets are zero, and a
-                        smoothed curve bulges through the empty days either side
-                        of a spike, drawing cost on days that had none. */}
                     <Line type="linear" dataKey="cost" name="Model cost" stroke="hsl(var(--warning))" strokeWidth={2} dot={{ r: 2 }} activeDot={{ r: 4 }} />
                   </LineChart>
                 )}

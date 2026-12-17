@@ -1,14 +1,3 @@
-/**
- * ContactEditDrawer — self-fetching wrapper around CreateContactModal so
- * the Contacts grid's row-action "Edit details" can open it with just a
- * contactId (the grid row only carries summary columns, not every editable
- * field — same reasoning as AccountEditDrawer/LeadEditDrawer). The Contact
- * record page also renders this now instead of holding the full Contact
- * object itself (CLAUDE.md rule 12 — one edit entry point, two callers).
- *
- * CreateContactModal itself is untouched (rule: preserve the bespoke
- * account/owner pickers as-is — that debt is tracked separately).
- */
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -82,25 +71,12 @@ export const ContactEditDrawer = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // WHO MAY REASSIGN. Mirrors the server: `ContactService.update` requires
-  // sales_manager+ to change `owner_user_id`, and `/users/directory` is gated
-  // to the same class of role.
-  //
-  // DO NOT ASK FOR WHAT THIS ROLE MAY NOT READ. A rep used to get a red
-  // "Failed to load user directory" every time they opened this drawer — a
-  // correct 403, for a picker they could not have used anyway, reported twice
-  // as a bug because an error toast reads as breakage rather than as a rule.
-  // The fetch is no longer attempted and the field says plainly why it is
-  // locked. The toast that remains below is for a GENUINE failure: a manager
-  // who may read the directory and still did not get it.
   const canReassign = isManagerPlus(user?.role);
 
   useEffect(() => {
     if (!open || !canReassign || users || loadingUsers) return;
     let cancelled = false;
     setLoadingUsers(true);
-    // suppressErrorToast: this component shows its own specific message, and
-    // without the flag a failure would stack the generic global toast on top.
     UsersApi.directory(undefined, { suppressErrorToast: true })
       .then((list) => { if (!cancelled) setUsers(list ?? []); })
       .catch(() => { if (!cancelled) toast.error('Failed to load user directory'); })
@@ -142,13 +118,6 @@ export const ContactEditDrawer = ({
         notes: (fd.get('notes') as string || '').trim() || null,
         is_primary: fd.getAll('is_primary').includes('true'),
       };
-      // The role flags go ONLY when the select actually moved.
-      //
-      // `role` is one radio over two independent booleans, and the account
-      // page's own "Add contact" form can set BOTH. Sending them on every
-      // save meant correcting a phone number silently cleared whichever flag
-      // the radio does not represent. PATCH treats an omitted key as
-      // untouched, so an unchanged select now changes nothing.
       if (role !== (contact.role ?? 'user')) {
         body.is_decision_maker = role === 'decision-maker';
         body.is_influencer = role === 'influencer';

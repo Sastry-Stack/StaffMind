@@ -1,15 +1,3 @@
-/**
- * Manual Meeting Capture — the human door into the Scribe.
- *
- * A seller who had a Zoom / phone / in-person meeting pastes the real notes
- * here and gets the identical AI treatment as an autonomous Teams meeting:
- * summary, commitments → tasks, a follow-up draft queued for approval, and a
- * Deal Coach reassessment. Dual-path by design — manual on top of autonomy —
- * and it needs no external integration, so it works the day you deploy.
- *
- * Consent is mandatory (fail-closed on the backend too): the rep attests the
- * participants consented before the note is stored + processed.
- */
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Trash2, Sparkles } from 'lucide-react';
@@ -37,9 +25,7 @@ const BLANK_ATTENDEE: Attendee = { name: '', email: '' };
 export type MeetingCaptureModalProps = {
   open: boolean;
   onClose: () => void;
-  /** Pre-select (and lock) the deal — used when opened from a deal page. */
   opportunityId?: string;
-  /** Fired after a successful capture with the new transcript id. */
   onCaptured?: (transcriptId: string) => void;
 };
 
@@ -56,8 +42,6 @@ export const MeetingCaptureModal = ({
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Reset the form each time the modal (re)opens so a prior capture doesn't
-  // linger. Respect a pre-selected deal when opened from a deal page.
   useEffect(() => {
     if (open) {
       setTitle('');
@@ -116,9 +100,6 @@ export const MeetingCaptureModal = ({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      {/* Cap the height and scroll: a long transcript or several attendees used
-          to push the footer (Capture & summarise) off-screen at low resolution
-          with no way to reach it. */}
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

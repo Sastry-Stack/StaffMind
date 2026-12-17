@@ -1,13 +1,3 @@
-/**
- * TodayKpiStrip — the role-driven KPI row at the top of Today.
- *
- * Renders the backend TodayKpisService tiles (leadership → org, rep → own,
- * others → empty) via the ONE canonical KpiTileGrid. A slim period select (or
- * a controlled `range` from the rail's shared selector) drives the window —
- * incl. a custom date range; leadership gets a Mission Control drill link.
- * Every tile carries a "so what" + a delta: no naked numbers. Self-hides when
- * the role has no tiles (honest — no empty strip).
- */
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
@@ -22,8 +12,6 @@ export function TodayKpiStrip({
   range: controlledRange,
 }: {
   columns?: 1 | 2 | 3 | 4 | 'auto';
-  /** Controlled timeline — when supplied (the rail's shared selector), the
-   *  strip follows it and hides its own select. */
   range?: KpiRange;
 } = {}) {
   const [internalRange, setInternalRange] = useState<KpiRange>({ period: 'quarter' });
@@ -32,12 +20,9 @@ export function TodayKpiStrip({
   const navigate = useNavigate();
   const state = useRemoteData(['today', 'kpis', kpiRangeKey(range)], () => Today.kpis(range));
 
-  // Honest: render nothing while loading-first or when the role has no tiles.
   if (state.status !== 'ok') return null;
   const { tiles, scope, drill_to } = state.data;
   if (!tiles.length) return null;
-  // Leadership gets a fuller set (the Mission Control fold-in); reps/others
-  // stay tight (action surface).
   const cap = scope === 'org' ? 6 : 4;
 
   return (
@@ -48,8 +33,6 @@ export function TodayKpiStrip({
         </div>
       )}
       <KpiTileGrid tiles={tiles.slice(0, cap)} columns={columns} />
-      {/* Drill link as a FOOTER (not a header row) so the tiles start flush at
-          the top of the widget — keeps the rail level with the queue column. */}
       {drill_to && (
         <div className="flex justify-end">
           <button

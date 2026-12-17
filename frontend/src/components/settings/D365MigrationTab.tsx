@@ -1,23 +1,3 @@
-/**
- * Settings → D365 Migration — the UI for the Dynamics 365 first sync.
- *
- * Wraps the existing migration API (nothing re-implemented here):
- *   • REPEATABLE OData pulls (accounts → contacts → leads → opportunities).
- *     Amended 2026-08-20: pulls were once-per-org×entity and the button
- *     disappeared behind a "Slot used" chip afterwards. The org asked for
- *     flexibility, and it is safe because duplicates are prevented per ROW
- *     (normalized-name dedup, source_record_id unique index) rather than by
- *     rationing the button. A pull already IN FLIGHT still hides it, because
- *     the server refuses a concurrent run at the database
- *     (a completed run shows WHEN it ran and what it created — no dead Run
- *     button, no silent 409);
- *   • the CSV corrections path (re-runnable; source keys make re-import
- *     idempotent);
- *   • reconciliation counts.
- *
- * Full recipe: docs/transformation/journeys/D365-MIGRATION-RUNBOOK.md.
- * D365 is READ-ONLY throughout — the connector only ever GETs.
- */
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
@@ -60,12 +40,10 @@ export const D365MigrationTab = () => {
   const [lastReport, setLastReport] = useState<{ entity: Entity; report: MigrationReport } | null>(null);
   const [recon, setRecon] = useState<Record<string, number> | null>(null);
 
-  // CSV corrections state
   const [csvEntity, setCsvEntity] = useState<Entity>('accounts');
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvBusy, setCsvBusy] = useState(false);
 
-  // Browser-session extract state
   const [extractUrl, setExtractUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -77,8 +55,6 @@ export const D365MigrationTab = () => {
       toast.success('Script copied — paste it into your Dynamics tab console (F12).');
       window.setTimeout(() => setCopied(false), 4000);
     } catch {
-      // Clipboard can be blocked (permissions, http origin). Never leave the
-      // user stuck: hand them the script in a window they can copy from.
       const w = window.open('', '_blank');
       if (w) {
         w.document.write(`<pre style="white-space:pre-wrap;font:12px monospace;padding:16px">${
@@ -97,9 +73,6 @@ export const D365MigrationTab = () => {
       const s = await MigrationApi.status();
       setStatus(s);
       setStatusError(null);
-      // Prefill the extract URL from DYNAMICS_BASE_URL when it is set — it is
-      // known even when the secrets are not, so the browser-session path costs
-      // no retyping. Never overwrite what the user typed.
       if (s.base_url) setExtractUrl((prev) => prev || s.base_url || '');
     } catch (err) {
       setStatusError(formatApiError(err, "Couldn't load migration status"));
@@ -184,7 +157,6 @@ export const D365MigrationTab = () => {
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-      {/* ── Connection ── */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-card">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -222,7 +194,6 @@ export const D365MigrationTab = () => {
         </div>
       </div>
 
-      {/* ── One-time OData pulls ── */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-card space-y-4">
         <div>
           <h3 className="mb-1 text-base font-semibold">Live pull from Dynamics</h3>
@@ -234,10 +205,6 @@ export const D365MigrationTab = () => {
             time. The CSV path below stays available for offline corrections.
           </p>
         </div>
-        {/* The blocking reason is VISIBLE, not tooltip-only: a disabled button
-            whose "why" lives in a title attribute reads as a broken button
-            (2026-08-05 — a user picked a region and still saw Run pull
-            disabled, with no on-screen explanation). */}
         {status && !status.configured && (
           <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs">
             <p className="font-medium text-warning">Live pull unavailable — the Dynamics connector is not configured.</p>
@@ -289,15 +256,6 @@ export const D365MigrationTab = () => {
                     <p className="text-xs text-muted-foreground">Not pulled yet for this org.</p>
                   )}
                 </div>
-                {/* The button is ALWAYS offered now. It used to disappear
-                    behind a "Slot used" chip once an entity had been pulled,
-                    which was honest about the old one-time rule and is simply
-                    wrong under the new one (2026-08-20: "not strict to one pull
-                    — whenever they want they can pull using Run pull").
-
-                    A pull already IN FLIGHT is the one thing that still blocks
-                    it: the server refuses a concurrent run at the database, so
-                    offering the button would only produce a 409. */}
                 <div className="flex shrink-0 items-center gap-2">
                   {run?.running ? (
                     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -329,7 +287,6 @@ export const D365MigrationTab = () => {
         </div>
       </div>
 
-      {/* ── Browser-session extract (no credentials) ── */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-card space-y-3">
         <div>
           <h3 className="mb-1 text-base font-semibold">Extract with your own Dynamics login (no credentials needed)</h3>
@@ -398,7 +355,6 @@ export const D365MigrationTab = () => {
         </p>
       </div>
 
-      {/* ── CSV corrections ── */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-card space-y-3">
         <div>
           <h3 className="mb-1 text-base font-semibold">CSV import (corrections path)</h3>
@@ -438,7 +394,6 @@ export const D365MigrationTab = () => {
         </p>
       </div>
 
-      {/* ── Last result ── */}
       {lastReport && (
         <div className="rounded-xl border border-border bg-card p-6 shadow-card space-y-2">
           <h3 className="text-base font-semibold">Last run — {LABEL[lastReport.entity]}</h3>
@@ -459,12 +414,8 @@ export const D365MigrationTab = () => {
         </div>
       )}
 
-      {/* The migration's DELIVERABLE (006 §6) — did everything arrive?
-          Above the headcount below it, because that is the question, and the
-          headcount is only context. */}
       <MigrationReconciliationPanel />
 
-      {/* ── Record counts ── */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-card">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -487,8 +438,6 @@ export const D365MigrationTab = () => {
         </div>
       </div>
 
-      {/* One-time pulls consume the org's only slot — always a deliberate,
-          confirmed act (shared dialog, rule 12 — never a bespoke modal). */}
       <ConfirmActionDialog
         open={confirming !== null}
         onClose={() => setConfirming(null)}

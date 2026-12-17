@@ -1,23 +1,3 @@
-/**
- * ProductTour — the spotlight walkthrough engine + its provider.
- *
- * WHY NOT a shadcn Dialog (005 §10 wants overlays to be Dialog/Sheet): a tour's
- * entire job is to point at LIVE page chrome. A Dialog traps focus and renders
- * its own content above an opaque scrim, so the thing being explained would be
- * unreachable and invisible. This is the documented exception — a scrim with a
- * cut-out plus a card anchored to the target — and it stays the ONE tour
- * implementation in the app (rule 12) rather than a per-page variant.
- *
- * Behaviour that matters:
- *  • Steps whose target is absent are SKIPPED, never shown pointing at nothing
- *    (role-gating and empty states legitimately remove targets).
- *  • If nothing resolves, the tour reports that honestly instead of opening an
- *    empty overlay.
- *  • Esc / Skip end it; ← → and Enter navigate; the card takes focus so
- *    keyboard users are not stranded behind the scrim.
- *  • Completing or skipping marks the tour seen (localStorage, the `staffmind.*`
- *    convention from Day0Checklist), so the first-run tour never nags.
- */
 import {
   createContext, useCallback, useContext, useEffect, useLayoutEffect,
   useMemo, useRef, useState,
@@ -32,9 +12,7 @@ const selectorFor = (target: string) => `[data-tour="${CSS.escape(target)}"]`;
 const targetExists = (target: string) => !!document.querySelector(selectorFor(target));
 
 type Ctx = {
-  /** Start a tour. Returns false when nothing in it is on screen. */
   start: (tour: Tour) => boolean;
-  /** Start it only if this user has never seen it. */
   startOnce: (tour: Tour) => void;
   active: string | null;
 };
@@ -51,7 +29,7 @@ const hasSeen = (id: string) => {
   try { return localStorage.getItem(seenKey(id)) === '1'; } catch { return false; }
 };
 const markSeen = (id: string) => {
-  try { localStorage.setItem(seenKey(id), '1'); } catch { /* private mode — tour just repeats */ }
+  try { localStorage.setItem(seenKey(id), '1'); } catch { }
 };
 
 const CARD_W = 340;
@@ -59,20 +37,18 @@ const GAP = 12;
 
 type Rect = { top: number; left: number; width: number; height: number };
 
-/** Where to put the card so it stays on screen next to the target. */
 function placeCard(
   rect: Rect, placement: TourStep['placement'], vw: number, vh: number,
 ): { top: number; left: number } {
   const wantBelow = placement !== 'top';
   const roomBelow = vh - (rect.top + rect.height);
-  const below = wantBelow ? roomBelow > 200 : roomBelow > vh; // force above when 'top'
+  const below = wantBelow ? roomBelow > 200 : roomBelow > vh;
   let top = below ? rect.top + rect.height + GAP : rect.top - GAP - 200;
   let left = rect.left;
 
   if (placement === 'right') { left = rect.left + rect.width + GAP; top = rect.top; }
   if (placement === 'left') { left = rect.left - CARD_W - GAP; top = rect.top; }
 
-  // Clamp inside the viewport — a card half off-screen explains nothing.
   left = Math.max(GAP, Math.min(left, vw - CARD_W - GAP));
   top = Math.max(GAP, Math.min(top, vh - 220));
   return { top, left };
@@ -83,20 +59,14 @@ export function ProductTourProvider({ children }: { children: React.ReactNode })
   const [steps, setSteps] = useState<TourStep[]>([]);
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
-  // True while a cross-page step's target has not mounted yet — the card is
-  // held back so it can never point at the wrong element mid-navigation.
   const [waiting, setWaiting] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
-  // `next` is defined below but the wait-timeout needs it; a ref keeps the
-  // effect from depending on a not-yet-declared callback.
   const skipRef = useRef<() => void>(() => {});
 
   const end = useCallback(() => {
     setTour((t) => {
-      // Skipping marks it seen too: a user who dismissed the tour does not want
-      // it reappearing on every login.
       if (t) markSeen(t.id);
       return null;
     });
@@ -122,15 +92,10 @@ export function ProductTourProvider({ children }: { children: React.ReactNode })
 
   const step = tour ? steps[i] : undefined;
 
-  // A step may live on another page. Navigate first; the wait-for-target effect
-  // below then holds the step until that page has actually rendered.
   useEffect(() => {
     if (step?.route && location.pathname !== step.route) navigate(step.route);
   }, [step, location.pathname, navigate]);
 
-  // Wait for the step's target to exist, then stop waiting. A target that never
-  // arrives (page still loading, element role-gated away) auto-advances rather
-  // than leaving the user stuck on a blank spotlight.
   useEffect(() => {
     if (!step) return;
     if (targetExists(step.target)) { setWaiting(false); return; }
@@ -144,7 +109,6 @@ export function ProductTourProvider({ children }: { children: React.ReactNode })
     return () => window.clearInterval(id);
   }, [step]);
 
-  // Measure the target (and follow it on scroll/resize).
   useLayoutEffect(() => {
     if (!step || waiting) return;
     const measure = () => {
@@ -155,8 +119,6 @@ export function ProductTourProvider({ children }: { children: React.ReactNode })
     };
     measure();
     const el = document.querySelector(selectorFor(step.target));
-    // Optional enhancement — guarded because it is absent in jsdom and in
-    // older embedded webviews, and a missing scroll must never break the tour.
     el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
@@ -200,8 +162,6 @@ export function ProductTourProvider({ children }: { children: React.ReactNode })
     const pos = placeCard(r, step.placement, vw, vh);
     return (
       <>
-        {/* Scrim + cut-out. Four panels rather than one box-shadow so the
-            highlighted element stays fully interactive and un-dimmed. */}
         <div className="pointer-events-none fixed inset-0 z-[95]" data-testid="tour-scrim">
           <div className="absolute inset-x-0 top-0 bg-black/55" style={{ height: Math.max(0, r.top) }} />
           <div className="absolute inset-x-0 bg-black/55" style={{ top: r.top + r.height, bottom: 0 }} />

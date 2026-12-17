@@ -1,15 +1,3 @@
-/**
- * Dialog containment guards.
- *
- * DialogContent is a CSS grid. A grid item's automatic minimum size is its
- * min-content width, so ONE nowrap child — a long document filename in the
- * Supporting-documents section, a wide table cell — used to stretch the track
- * past max-w-* and render the form controls outside the dialog's own
- * background (reported on Log Activity after a file upload).
- *
- * jsdom does no layout, so these are class-level guards: they pin the law in
- * the ONE shared dialog (rule 12) rather than in each caller.
- */
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
@@ -32,7 +20,6 @@ describe('DialogContent', () => {
   });
 
   it('keeps the containment class when a caller passes its own width/scroll', () => {
-    // twMerge must not drop the arbitrary variant while resolving max-w-*.
     openDialog('sm:max-w-md max-h-[85vh] overflow-y-auto');
     const cls = screen.getByRole('dialog').className;
     expect(cls).toContain('[&>*]:min-w-0');

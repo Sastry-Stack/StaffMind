@@ -1,9 +1,3 @@
-/**
- * Today's news card: material news on the company of the viewer's own open
- * lead or deal. The Researcher is a real backend agent, so its pill is an
- * `agent` source, the card carries its research_item evidence ref (rule 3: no
- * AI-labelled element without a ref), and its one action opens the brief.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -60,10 +54,8 @@ describe('Today research news', () => {
 
     expect(await screen.findByText(NEWS.title)).toBeInTheDocument();
     expect(screen.getByText(NEWS.why_now)).toBeInTheDocument();
-    // The provenance pill names the Researcher as a real backend agent.
     const pill = screen.getByText('Researcher');
     expect(pill.closest('span')).toHaveAttribute('title', 'Emitted by a real backend agent');
-    // The evidence: the item itself and the page it came from.
     expect(screen.getByText('News item')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://northwind.example/news/1');
 

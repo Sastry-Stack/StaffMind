@@ -1,18 +1,3 @@
-/**
- * ExportMenu — the ONE export control (rule 12).
- *
- * The behaviours worth locking are the ones that make an export trustworthy
- * rather than merely present:
- *
- *   * it asks the SERVER (so the download is audited under R-12 and can be a
- *     real .xlsx) — it never assembles a file in the browser;
- *   * it sends the filters it was handed, so the file matches the view;
- *   * a server refusal surfaces as the server's own sentence, not
- *     "[object Blob]" — the row-limit message has to reach the user for them
- *     to know to narrow the filter;
- *   * when the current view cannot be exported faithfully it is disabled with
- *     the reason, rather than quietly downloading a different set of rows.
- */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Toaster } from 'sonner';
@@ -23,13 +8,8 @@ vi.mock('@/lib/api/endpoints', () => ({
   Exports: { dataset: vi.fn() },
 }));
 
-// Mounting a Radix portal in jsdom costs 1–2s, and the first one in a worker
-// pays module-init on top. Under the full suite's parallel load that overruns
-// the 5s default and fails for no reason but scheduling.
 vi.setConfig({ testTimeout: 20_000 });
 
-// Radix overlays drive off Pointer Events, which jsdom does not implement.
-// These four shims are the standard price of testing a shadcn/Radix menu.
 beforeAll(() => {
   Element.prototype.hasPointerCapture = () => false;
   Element.prototype.setPointerCapture = () => {};
@@ -56,7 +36,6 @@ describe('ExportMenu', () => {
     vi.restoreAllMocks();
   });
 
-  // Radix DropdownMenu opens on pointerdown, not click.
   const open = async () => {
     fireEvent.pointerDown(
       screen.getByRole('button', { name: /export/i }),
@@ -109,7 +88,6 @@ describe('ExportMenu', () => {
     await open();
     fireEvent.click(screen.getByText(/CSV/));
 
-    // The blob body has to be unpacked or this reads "[object Blob]".
     expect(await screen.findByText(/50,000-row limit/)).toBeInTheDocument();
   });
 

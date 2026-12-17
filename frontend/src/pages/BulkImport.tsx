@@ -1,24 +1,3 @@
-/**
- * FR-B-05 — Bulk Import page.
- *
- * Org admin uploads a CSV (Account / Contact / Lead), reviews dedup
- * decisions, then commits accepted rows into real entities. Maps 1:1 to
- * the /api/v1/bulk-import/* routes.
- *
- * Workflow:
- *   1. Choose entity type + pick CSV → upload
- *   2. Review pending / duplicate rows; accept individually or bulk-accept
- *   3. Commit → server materialises accepted rows into entities
- *
- * SINCE 2026-08-20 this page is mostly a HISTORY of imports rather than a
- * queue. Lead files commit inside the upload (BulkImportService
- * .AUTO_COMMIT_ENTITIES — "this approval is not required"), so a lead job
- * arrives already committed and the rows read as an outcome per row: created,
- * skipped as a duplicate, or refused with its reason. The review controls stay
- * for the two cases that still need a human — a duplicate that dedup got wrong,
- * and the entity types that are still gated (accounts, contacts,
- * opportunities).
- */
 
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -40,18 +19,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 type EntityType = 'account' | 'contact' | 'lead' | 'opportunity';
 
-// Column lists mirror `_REQUIRED_HEADERS` + the optional columns each
-// `_commit_*` reads in src/services/bulk_import_service.py. `note` explains the
-// one thing a column list cannot: which columns are mutually exclusive, and
-// what makes a re-upload safe.
 const ENTITY_INFO: Record<
   EntityType,
-  // `columns` is the human list shown on screen; `template` is the literal
-  // header row the downloaded CSV gets. They are separate because the display
-  // list carries prose ("account_name OR company_name") that would become a
-  // broken column name if it were string-munged into a file — the template used
-  // to be derived from the display list by stripping " (required)", which only
-  // held while no label said anything more than that.
   { label: string; columns: string[]; template: string[]; note?: string }
 > = {
   account: {
@@ -112,17 +81,8 @@ const ENTITY_INFO: Record<
   },
 };
 
-// Renders inside the Settings → Bulk Import tab (System Settings owns the
-// page-level header; this is the panel content only — no title of its own).
 export const BulkImportPanel = () => {
   const { user } = useAuth();
-  /** Entity types this actor may actually import.
-   *
-   *  The SERVER is the gate (`_IMPORT_ROLES` / `_assert_may_import`); this
-   *  only avoids offering a choice it is guaranteed to refuse — pick
-   *  "Accounts" as a rep, fill in a file, and the upload 403s on a field
-   *  the form itself presented. Leads are open to every lead-writing role;
-   *  the other three are admin-only. */
   const allowedEntities = useMemo<EntityType[]>(() => {
     const all = Object.keys(ENTITY_INFO) as EntityType[];
     const role = user?.role ?? '';
@@ -131,8 +91,6 @@ export const BulkImportPanel = () => {
   }, [user?.role]);
   const [entityType, setEntityType] = useState<EntityType>('account');
 
-  // Keep the selection inside what this actor may import — an admin's
-  // default of 'account' must not stick for a rep.
   useEffect(() => {
     if (!allowedEntities.includes(entityType) && allowedEntities.length) {
       setEntityType(allowedEntities[0]);
@@ -235,8 +193,6 @@ export const BulkImportPanel = () => {
     try {
       await BulkImportApi.deleteJob(jobToDelete.id);
       toast.success('Import removed from the history.');
-      // Collapse it if it was the open one, or the panel would sit expanded on
-      // a job that no longer exists.
       if (selectedJob?.id === jobToDelete.id) { setSelectedJob(null); setRows([]); }
       setJobToDelete(null);
       await reloadJobs();
@@ -250,9 +206,6 @@ export const BulkImportPanel = () => {
     }
   };
 
-  // Commit flow uses ConfirmDialog so the dev-tools "localhost says…" banner
-  // never leaks. `committing` drives both the busy spinner and disables the
-  // confirm/close buttons during the API call.
   const [jobToDelete, setJobToDelete] = useState<BulkImportJob | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showCommitConfirm, setShowCommitConfirm] = useState(false);
@@ -263,14 +216,6 @@ export const BulkImportPanel = () => {
     setCommitting(true);
     setCommitProgress(0);
     try {
-      // CHUNKED (2026-09-09). This was one request, and a commit costs ~12-18
-      // ms per row — so the org's 1,001-account file took ~16 s and its
-      // 3,042 contacts ~50 s, against a 15-second client timeout. The browser
-      // reported a failure while every row had landed, which is the worst
-      // possible outcome: the obvious next move is to import the file again.
-      //
-      // `commitAll` loops in chunks, so each request stays short and the
-      // count below moves while it works.
       const result = await BulkImportApi.commitAll(
         selectedJob.id,
         (done) => setCommitProgress(done),
@@ -293,8 +238,6 @@ export const BulkImportPanel = () => {
   };
 
   const downloadTemplate = () => {
-    // Row 1 of the file is the header row and nothing else — Excel and Sheets
-    // infer columns from it (the same law the export path documents).
     const cols = ENTITY_INFO[entityType].template.join(',');
     const blob = new Blob([cols + '\n'], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -305,7 +248,6 @@ export const BulkImportPanel = () => {
 
   return (
     <div className="space-y-6">
-      {/* Upload card */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-card">
         <h2 className="text-base font-semibold">Upload CSV</h2>
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -363,7 +305,6 @@ export const BulkImportPanel = () => {
         </div>
       </div>
 
-      {/* Jobs list */}
       <div className="rounded-xl border border-border bg-card shadow-card">
         <div className="border-b border-border px-5 py-3">
           <h2 className="text-base font-semibold">Recent jobs</h2>
@@ -373,9 +314,6 @@ export const BulkImportPanel = () => {
         ) : (
           <div className="divide-y divide-border">
             {jobs.map((j) => {
-              // ONE open at a time. `selectedJob` already meant "the job whose
-              // rows are loaded", so it is the accordion state too rather than a
-              // second flag that can disagree with it.
               const open = selectedJob?.id === j.id;
               return (
                 <div key={j.id}>
@@ -424,8 +362,6 @@ export const BulkImportPanel = () => {
                         />
                       </div>
                     </button>
-                    {/* Outside the expand button: a delete nested inside a
-                        toggle would fire both. */}
                     <button
                       type="button"
                       onClick={() => setJobToDelete(j)}
@@ -437,10 +373,6 @@ export const BulkImportPanel = () => {
                     </button>
                   </div>
 
-                  {/* The review, INSIDE the row it belongs to. It used to be a
-                      separate card below the whole list, so on a long list the
-                      thing you clicked and the thing that opened were nowhere
-                      near each other. */}
                   {open && (
                     <div className="border-t border-border/60 bg-muted/20 px-5 py-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -457,9 +389,6 @@ export const BulkImportPanel = () => {
                               >
                                 Accept all pending
                               </button>
-                              {/* Absent for a lead job, matching `canAcceptRow`:
-                                  a lead duplicate cannot be forced in, so a bulk
-                                  version of that action is a bulk no-op. */}
                               {j.entity_type !== 'lead' && (
                                 <button
                                   onClick={() => handleBulkAccept(true)}
@@ -471,10 +400,6 @@ export const BulkImportPanel = () => {
                               )}
                             </>
                           )}
-                          {/* NOT gated on status !== 'committed': lead imports
-                              arrive already committed, and `commit_job` only
-                              picks up rows in status 'accepted', so this is a
-                              no-op unless something new was accepted. */}
                           {j.rows_accepted > 0 && (
                             <button
                               onClick={() => setShowCommitConfirm(true)}
@@ -501,9 +426,6 @@ export const BulkImportPanel = () => {
         )}
       </div>
 
-      {/* Deleting history is not deleting data, and the dialog has to say so —
-          otherwise "delete" next to an import that created 40 leads reads as
-          "undo the import". */}
       <ConfirmDialog
         open={!!jobToDelete}
         title="Remove this import from the history?"
@@ -527,7 +449,6 @@ export const BulkImportPanel = () => {
         onClose={() => { if (!deleting) setJobToDelete(null); }}
       />
 
-      {/* Commit confirmation — in-app dialog, no native browser chrome */}
       <ConfirmDialog
         open={showCommitConfirm}
         title="Commit import"

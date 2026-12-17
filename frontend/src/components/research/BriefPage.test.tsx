@@ -74,11 +74,9 @@ describe('Brief page', () => {
     expect(screen.getByRole('button', { name: 'Summary' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Print' })).toBeInTheDocument();
     expect(screen.getByText(/via Exa and Claude/)).toBeInTheDocument();
-    // Key figures sit in the header, under the company's name.
     const figures = screen.getByTestId('key-figures');
     expect(figures.closest('header')).not.toBeNull();
     expect(within(figures).getByText('4,812')).toBeInTheDocument();
-    // The researched line names the done run it describes, not the latest one (run-2).
     expect(document.querySelector('[data-run-id="run-1"]')).not.toBeNull();
     for (const h of ['At a glance', 'About the company', 'People we know there', 'Competitors', 'News']) {
       expect(screen.getByText(h)).toBeInTheDocument();

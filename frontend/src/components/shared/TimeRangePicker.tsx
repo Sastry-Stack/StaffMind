@@ -1,11 +1,3 @@
-/**
- * The ONE rolling time-window selector for Agent Ops (rule 12) — present on
- * every Agent Ops page. Maps a human range to the backend `window_days`
- * param (7 / 30 / 90 days, 12 months). Deliberately DISTINCT from
- * FiscalPeriodPicker: that one selects a fiscal *year* for revenue reads;
- * this one is an operational *rolling window* for observability. Two
- * genuinely different concepts, so two components (not a rule-12 violation).
- */
 import { Clock, ChevronDown } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
@@ -17,14 +9,12 @@ export interface TimeRange {
   days: number;
 }
 
-/** Shown as buttons. Kept to three so the header does not turn into a toolbar. */
 export const TIME_RANGES: readonly TimeRange[] = [
   { label: '1 day', days: 1 },
   { label: '7 days', days: 7 },
   { label: '15 days', days: 15 },
 ] as const;
 
-/** Behind "More" — the long windows, which are the rarer choice. */
 export const TIME_RANGES_MORE: readonly TimeRange[] = [
   { label: '30 days', days: 30 },
   { label: '90 days', days: 90 },
@@ -39,7 +29,6 @@ export interface TimeRangePickerProps {
   value: number;
   onChange: (days: number) => void;
   ranges?: readonly TimeRange[];
-  /** Extra windows offered under "More". Omit for a flat picker. */
   moreRanges?: readonly TimeRange[];
   className?: string;
 }
@@ -51,9 +40,6 @@ export const TimeRangePicker = ({
   moreRanges = TIME_RANGES_MORE,
   className = '',
 }: TimeRangePickerProps) => {
-  // A window chosen from "More" is promoted to a button, so the active
-  // selection is ALWAYS visible. Without this, picking 90 days left every
-  // button unselected and the header silently lying about what it was showing.
   const selectedFromMore = moreRanges.find((r) => r.days === value);
   const shown = selectedFromMore ? [...ranges, selectedFromMore] : ranges;
   const overflow = moreRanges.filter((r) => r.days !== value);
@@ -105,8 +91,6 @@ export const TimeRangePicker = ({
   );
 };
 
-/** Human "as of <local date-time>" label — the timestamp half of the
- *  date/time requirement (the page's data is a point-in-time read). */
 export const asOfLabel = (d: Date = new Date()): string =>
   `as of ${d.toLocaleString(undefined, {
     timeZone: getUserTimeZone(),

@@ -1,10 +1,3 @@
-/**
- * Product tour — the behaviour the feature lives or dies on.
- *
- * A tour that points at nothing is worse than no tour, so the rules under test
- * are: absent targets are skipped, an all-absent tour refuses to open, and
- * completing or skipping is remembered so a first-time tour never nags.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -22,7 +15,6 @@ const TOUR: Tour = {
   ],
 };
 
-/** Harness: renders the targets plus buttons that drive the provider. */
 const Harness = ({ tour = TOUR, once = false }: { tour?: Tour; once?: boolean }) => {
   const { start, startOnce, active } = useProductTour();
   return (
@@ -35,7 +27,6 @@ const Harness = ({ tour = TOUR, once = false }: { tour?: Tour; once?: boolean })
   );
 };
 
-// The provider navigates for cross-page tours, so it needs a Router.
 const renderTour = (props: { tour?: Tour; once?: boolean } = {}) =>
   render(
     <MemoryRouter>
@@ -72,7 +63,7 @@ describe('tourForPath', () => {
       for (const s of t.steps) {
         expect(s.target).toBeTruthy();
         expect(s.title).toBeTruthy();
-        expect(s.body.length).toBeGreaterThan(20); // real explanation, not a stub
+        expect(s.body.length).toBeGreaterThan(20);
       }
     }
   });
@@ -83,7 +74,6 @@ describe('ProductTour engine', () => {
     renderTour();
     fireEvent.click(screen.getByText('go'));
 
-    // Step 1 of 2 — the missing middle step was skipped, not shown.
     expect(screen.getByTestId('tour-card')).toBeInTheDocument();
     expect(screen.getByText('First')).toBeInTheDocument();
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
@@ -93,7 +83,6 @@ describe('ProductTour engine', () => {
     expect(screen.getByText('Second')).toBeInTheDocument();
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
 
-    // Last step's primary action closes the tour.
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('tour-card')).toBeNull();
   });
@@ -105,7 +94,6 @@ describe('ProductTour engine', () => {
     };
     renderTour({ tour: orphan });
     fireEvent.click(screen.getByText('go'));
-    // No empty overlay — and the context reports no active tour.
     expect(screen.queryByTestId('tour-card')).toBeNull();
     expect(screen.getByTestId('active')).toHaveTextContent('none');
   });
@@ -140,7 +128,6 @@ describe('ProductTour engine', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     first.unmount();
 
-    // Second visit: the same auto-start must stay quiet.
     renderTour({ once: true });
     fireEvent.click(screen.getByText('go'));
     expect(screen.queryByTestId('tour-card')).toBeNull();
@@ -150,8 +137,6 @@ describe('ProductTour engine', () => {
     renderTour();
     fireEvent.click(screen.getByText('go'));
     const scrim = screen.getByTestId('tour-scrim');
-    // pointer-events-none is what lets a user actually use the thing being
-    // explained; without it the tour is a read-only screenshot.
     expect(scrim.className).toContain('pointer-events-none');
   });
 });

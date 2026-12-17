@@ -1,29 +1,3 @@
-/**
- * ImportDataModal — the ONE import flow: file -> source -> mapping -> preview -> confirm.
- *
- * Reusable by design, and since 2026-08-21 actually reused: Accounts, Contacts,
- * Leads and Opportunities all mount THIS component. Everything entity-specific
- * arrives from the server's `analyze` response — the field catalogue, the
- * suggestions, the required fields, what is not importable. Nothing in this
- * file branches on the entity except the Source picker, which is lead-only
- * because `source_channel` is a lead column and no other entity has one.
- * Adding an entity means filling in its server-side catalogue, not writing a
- * second modal (CLAUDE.md rule 12).
- *
- * WHY A MODAL ON THE RECORD PAGE, not the Settings screen: importing leads is
- * daily selling work, and rule 10 keeps admin/catalog screens out of the daily
- * flow. The existing Settings → Bulk Import page still works and is unchanged;
- * this is a second ENTRY POINT to the same governed backend, not a second
- * implementation.
- *
- * Honest-affordance rules this follows:
- *   * Nothing is created until the user presses the final confirm. Upload only
- *     stages rows; the server materialises them on commit.
- *   * A fuzzy suggestion is shown as unconfirmed and never silently applied.
- *   * Columns that will be IGNORED are named, so dropping data is a choice.
- *   * Duplicates are NOT auto-accepted. The user is sent to review, because
- *     "we found 12 possible duplicates" is not something to decide for them.
- */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Building2, CheckCircle2, FileSpreadsheet,
@@ -47,22 +21,8 @@ import { FieldError } from '@/components/shared/FieldError';
 import { useFieldGuard } from '@/lib/forms/useFieldGuard';
 import { cn } from '@/lib/utils';
 
-/** Sentinel for the free-text branch of the Source picker. */
 const OTHER = '__other__';
 
-/**
- * How each proposed mapping was reached, in the user's words.
- *
- * The org asked for a confidence indicator (High / Medium / Low / Unmapped).
- * These are the honest equivalent, and deliberately NOT called AI confidence:
- * the matcher is a deterministic table of names and aliases plus a string
- * similarity score — no model is involved (CLAUDE.md rule 3), and the platform
- * does not display uncalibrated confidence anywhere (F-15 / H-3).
- *
- * The distinction matters to the person reading the screen: "we know this
- * name" is a fact they can skim past, while "this looks similar" is a guess
- * they need to check. A single blended percentage would hide exactly that.
- */
 const MATCH_STRENGTH: Record<string, { label: string; hint: string; tone: string }> = {
   exact:  { label: 'Exact',      tone: 'bg-success/10 text-success',
             hint: 'Your column name is this field’s name.' },
@@ -74,29 +34,13 @@ const MATCH_STRENGTH: Record<string, { label: string; hint: string; tone: string
             hint: 'No field proposed. Choose one, or leave the column out.' },
 };
 
-/**
- * `review` exists only for the entities the SERVER holds back.
- *
- * Leads auto-commit inside the upload (`AUTO_COMMIT_ENTITIES`), so their job
- * arrives already decided and the step is skipped entirely. Accounts, contacts
- * and opportunities land `ready_for_review` — and until 2026-11-17 the only
- * place to finish them was Settings → Bulk Import, which made the page-level
- * Import button a half-journey: it staged rows and created nothing.
- *
- * Whether the step appears is decided by the JOB, never by a list of entity
- * names kept in this file. If the server's auto-commit set ever changes, this
- * modal follows it without an edit.
- */
 type Step = 'file' | 'mapping' | 'preview' | 'review' | 'done';
 
 type Props = {
   open: boolean;
   onClose: () => void;
-  /** Which entity is being imported. All four have a server catalogue. */
   entityType: ImportEntityType;
-  /** Human label for copy ("15 leads"). */
   entityLabel: string;
-  /** Called after a successful commit so the caller can refresh its list. */
   onImported?: (committed: number) => void;
 };
 
@@ -107,26 +51,17 @@ export const ImportDataModal = ({
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [analysis, setAnalysis] = useState<ImportAnalysis | null>(null);
-  /** header -> field. Seeded from the server's suggestions, then the user's. */
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [sourceCode, setSourceCode] = useState('');
   const [sourceOther, setSourceOther] = useState('');
   const [sources, setSources] = useState<{ code: string; label: string }[]>([]);
   const [result, setResult] = useState<{ committed: number; failed: number } | null>(null);
   const [jobCounts, setJobCounts] = useState<{ id: string; pending: number; duplicate: number; rejected: number } | null>(null);
-  /** The rows the import held back or refused, shown on the final step so
-   *  the uploader can deal with them here instead of being sent to
-   *  Settings -> Bulk Import (org decision 2026-08-20). */
   const [heldRows, setHeldRows] = useState<BulkImportRow[] | null>(null);
   const [downloading, setDownloading] = useState(false);
-  /** The staged job awaiting review, for the entities the server holds back.
-   *  Null on the lead path, which never reaches the review step. */
   const [reviewJobId, setReviewJobId] = useState<string | null>(null);
   const [reviewRows, setReviewRows] = useState<BulkImportRow[]>([]);
-  /** Which row is mid-submit, so ImportRowReview can disable just that one. */
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
-  /** Rows committed so far. A chunked commit on a 3,000-row file runs for the
-   *  better part of a minute; a bare spinner for that long reads as a hang. */
   const [commitProgress, setCommitProgress] = useState<number | null>(null);
   const guard = useFieldGuard<'file' | 'source' | 'mapping'>();
   const navigate = useNavigate();
@@ -135,11 +70,7 @@ export const ImportDataModal = ({
   const reset = useCallback(() => {
     setStep('file'); setFile(null); setAnalysis(null); setMapping({});
     setSourceCode(''); setSourceOther(''); setResult(null); setJobCounts(null);
-    // Held rows belong to ONE job. Without this, reopening the modal showed the
-    // previous import's skipped rows against the new one's counts.
     setHeldRows(null);
-    // Same reasoning for the review state — a stale job id here would point the
-    // commit button at the PREVIOUS upload.
     setReviewJobId(null); setReviewRows([]); setBusyRowId(null);
     setCommitProgress(null);
     setBusy(false); guard.clear();
@@ -147,8 +78,6 @@ export const ImportDataModal = ({
 
   useEffect(() => { if (open) reset(); /* eslint-disable-next-line */ }, [open]);
 
-  // The Source list is the org's own catalogue — the dropdown must never be a
-  // hardcoded list that drifts from Settings → Lead Sources.
   useEffect(() => {
     if (!open || entityType !== 'lead') return;
     let cancelled = false;
@@ -161,15 +90,10 @@ export const ImportDataModal = ({
             .map((r) => ({ code: r.code, label: r.label })),
         );
       })
-      .catch(() => { /* a failed catalogue read still leaves the Other branch */ });
+      .catch(() => { });
     return () => { cancelled = true; };
   }, [open, entityType]);
 
-  /** Hand the unresolved rows back as a file. Server-rendered and audited —
-   *  see `BulkImport.failedRowsCsv`. */
-  /** The blank template for THIS entity. One button on the one shared modal,
-   *  so contacts / leads / opportunities / accounts each get it on their own
-   *  page without four copies of it (rule 12). */
   const [templating, setTemplating] = useState(false);
   const downloadTemplate = useCallback(async () => {
     setTemplating(true);
@@ -198,21 +122,10 @@ export const ImportDataModal = ({
   }, [jobCounts, entityType]);
 
   const resolvedSource = sourceCode === OTHER ? sourceOther.trim() : sourceCode;
-  // Where this FILE came from (0072). Not a column: a source system is a
-  // property of the file, and requiring one per row meant hand-pasting
-  // "dynamics" into 1,019 cells — whose only outcomes are "skipped it" (silent
-  // duplicates on the next run) and "typo'd one row" (that row outside the
-  // unique index). Applies to all four entities, unlike the lead-only source
-  // channel above it.
   const [sourceSystem, setSourceSystem] = useState('');
-  // OFF by default, and deliberately not remembered between imports: this is a
-  // statement about ONE file's deals, not a preference.
   const [promiseOpenDeals, setPromiseOpenDeals] = useState(false);
   const trimmedSystem = sourceSystem.trim();
 
-  /** Required fields, named by the SERVER's catalogue. This copy used to read
-   *  "Only Subject is required", which is true of leads and of nothing else —
-   *  an account import told the user to map a field it does not have. */
   const requiredLabels = useMemo(
     () => (analysis?.fields ?? []).filter((f) => f.required).map((f) => f.label),
     [analysis],
@@ -223,8 +136,6 @@ export const ImportDataModal = ({
     [analysis],
   );
 
-  /** Required fields the CURRENT mapping still fails to cover. Recomputed from
-   *  the user's edits rather than trusting the server's first pass. */
   const missingRequired = useMemo(() => {
     const mapped = new Set(Object.values(mapping).filter(Boolean));
     return (analysis?.fields ?? [])
@@ -232,9 +143,6 @@ export const ImportDataModal = ({
       .map((f) => f.label);
   }, [analysis, mapping]);
 
-  /** Columns the user could map but has not. App-owned columns are excluded:
-   *  listing "Status, MQL Status, Created" as data being dropped reads as a
-   *  warning when it is simply how the importer works. */
   const ignoredColumns = useMemo(() => {
     const reasons = new Map(
       (analysis?.suggestions ?? []).map((s) => [s.header, s.not_importable ?? null]),
@@ -242,18 +150,12 @@ export const ImportDataModal = ({
     return (analysis?.headers ?? []).filter((h) => !mapping[h] && !reasons.get(h));
   }, [analysis, mapping]);
 
-  /** A field already claimed by another column — offering it twice would let the
-   *  second silently overwrite the first at commit. */
   const claimedBy = useMemo(() => {
     const m = new Map<string, string>();
     Object.entries(mapping).forEach(([h, f]) => { if (f) m.set(f, h); });
     return m;
   }, [mapping]);
 
-  // Does the FILE carry its own Source column? That changes what the picker
-  // below IS: a per-file value, or a fallback for the rows that leave it
-  // blank. The server implements the second reading — the row wins and this
-  // fills the gaps — so the screen has to stop claiming the first.
   const hasSourceColumn = claimedBy.has('source_channel');
 
   const onPickFile = async (f: File | null) => {
@@ -284,18 +186,10 @@ export const ImportDataModal = ({
   };
 
   const goPreview = async () => {
-    // NOT required at all since 0073. `leads.source_channel` is nullable, so
-    // a lead with no Source is a legal record — the D365 export's column is
-    // mostly empty, and blocking the import would refuse a file the database
-    // would happily accept. Leads with no source anywhere import with the
-    // field empty, which the copy below states.
     if (missingRequired.length > 0) {
       return guard.block('mapping', `Still unmapped: ${missingRequired.join(', ')}.`);
     }
     guard.clear();
-    // Re-count against the mapping the user actually confirmed. Showing the
-    // first pass's numbers after they edited the mapping would report an import
-    // nobody is about to run.
     if (file) {
       setBusy(true);
       try {
@@ -325,34 +219,15 @@ export const ImportDataModal = ({
         sourceSystem: trimmedSystem || undefined,
         promiseOpenDeals: entityType === 'opportunity' && promiseOpenDeals,
       });
-      // The SERVER commits the rows now (BulkImportService.AUTO_COMMIT_ENTITIES,
-      // org decision 2026-08-20: "this approval is not required"). This client
-      // used to accept the rows and then call commit itself, which meant the
-      // API's own contract was "uploaded, nothing created" for every other
-      // caller. Nothing to orchestrate here any more — just report what
-      // happened.
-      //
-      // `rows_pending_review` counts the duplicates: `_recount_job` folds
-      // pending + duplicate into it, and after an auto-commit there are no
-      // pending rows left, so what remains is what dedup held back.
-      // The rows are needed either way — to decide whether a review is owed,
-      // and to show what was held back when it is not — so they are fetched
-      // once here rather than by each branch.
       let rows: BulkImportRow[] = [];
       if (job.total_rows > job.rows_committed) {
         try {
           rows = await BulkImportApi.listRows(job.id);
         } catch {
-          // A failed row-load must not swallow a successful import — the
-          // counts still tell the truth, and the page link remains.
           rows = [];
         }
       }
 
-      // WHO DECIDES THERE IS A REVIEW STEP: the rows, not a list of entity
-      // names kept in this file. `canAcceptRow` is the exported rule, so this
-      // asks the same question the buttons do. A lead's duplicates can never
-      // be accepted, so the lead path never qualifies and is unchanged.
       if (rows.some((r) => canAcceptRow(r, entityType))) {
         setReviewJobId(job.id);
         setReviewRows(rows);
@@ -367,8 +242,6 @@ export const ImportDataModal = ({
         rejected: job.rows_rejected + job.rows_failed,
       });
       setResult({ committed: job.rows_committed, failed: job.rows_failed });
-      // Anything not imported is worth SHOWING, not summarising: a count sends
-      // the user hunting, and the hunt used to end on an admin-only page.
       setHeldRows(rows.length ? rows.filter((r) => r.status !== 'committed') : null);
       setStep('done');
       onImported?.(job.rows_committed);
@@ -382,13 +255,8 @@ export const ImportDataModal = ({
     }
   };
 
-  /** Row number -> the refusal the import would give it. The preview table is
-   *  1-indexed over DATA rows, which is the same numbering the Bulk Import
-   *  review page uses, so the two screens agree on "row 3". */
   const errorByRow = useMemo(() => {
     const m = new Map<number, { field: string; message: string }>();
-    // Duplicates first: a row that is BOTH already on file and unreadable is
-    // reported once, and "we already have this" is the more useful sentence.
     for (const d of analysis?.duplicate_rows ?? []) {
       m.set(d.row, { field: 'subject', message: d.reason });
     }
@@ -398,20 +266,13 @@ export const ImportDataModal = ({
     return m;
   }, [analysis]);
 
-  /** Open the uploader's own import review. Closes the modal first so the
-   *  navigation is not happening underneath an overlay. */
   const goToReview = () => { onClose(); navigate('/settings/bulk-import'); };
 
-  // ── The review step's three actions ────────────────────────────────────
-  // All three go through the SAME endpoints Settings → Bulk Import uses, so
-  // the two surfaces cannot drift on what "accepted" or "committed" means.
 
   const reloadReviewRows = async (jobId: string) => {
     try {
       setReviewRows(await BulkImportApi.listRows(jobId));
     } catch (e) {
-      // The decision landed server-side; only the refresh failed. Saying so is
-      // better than leaving a stale table that looks like the click did nothing.
       toast.error(formatApiError(e, 'Could not refresh the rows.'));
     }
   };
@@ -429,10 +290,6 @@ export const ImportDataModal = ({
     }
   };
 
-  /** Accept every row still waiting. `acceptDuplicates` is a SEPARATE answer
-   *  because they are separate questions: "import the rows nobody has looked
-   *  at" and "import rows that match something we already hold" are not the
-   *  same decision, and the server takes them as two flags for that reason. */
   const handleAcceptAll = async (acceptDuplicates: boolean) => {
     if (!reviewJobId) return;
     setBusy(true);
@@ -455,11 +312,6 @@ export const ImportDataModal = ({
     setBusy(true);
     setCommitProgress(0);
     try {
-      // Chunked, for the same reason Settings → Bulk Import chunks: a commit
-      // costs ~12-18 ms a row, so a 3,000-row file runs well past any single
-      // request's timeout. One request there reported failure while every row
-      // had actually landed — the worst outcome, because the obvious next move
-      // is to import the file again.
       const r = await BulkImportApi.commitAll(reviewJobId, (done) => setCommitProgress(done));
       const job = await BulkImportApi.getJob(reviewJobId);
       setJobCounts({
@@ -486,16 +338,10 @@ export const ImportDataModal = ({
     }
   };
 
-  /** What the commit button would actually create. Counted from the rows
-   *  rather than the job, so it answers after a per-row accept without a
-   *  round-trip — and so a button reading "Import 0" can never be live. */
   const acceptedCount = reviewRows.filter((r) => r.status === 'accepted').length;
   const pendingCount = reviewRows.filter((r) => r.status === 'pending_review').length;
   const duplicateCount = reviewRows.filter((r) => r.status === 'duplicate').length;
 
-  // The rail only shows Review once the upload has proved one is owed, so a
-  // lead import never advertises a step it will skip — and an account import
-  // does not hide the step the user is about to land on.
   const railLabels = reviewJobId
     ? ['File', 'Mapping', 'Preview', 'Review', 'Done']
     : ['File', 'Mapping', 'Preview', 'Done'];
@@ -516,7 +362,6 @@ export const ImportDataModal = ({
           </DialogDescription>
         </DialogHeader>
 
-        {/* Step rail — the user should always know how much is left. */}
         <ol className="flex items-center gap-1.5 text-xs">
           {railLabels.map((label, i) => (
             <li key={label} className="flex items-center gap-1.5">
@@ -533,16 +378,8 @@ export const ImportDataModal = ({
         </ol>
 
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          {/* ── 1. FILE + SOURCE ─────────────────────────────────────────── */}
           {step === 'file' && (
             <div className="space-y-4">
-              {/* HOW THIS WORKS, before a file is chosen.
-                  Every question below was one an operator actually has to ask
-                  before uploading a real export, and previously had to answer
-                  by trying it: does it read my headers or must I rename them,
-                  will it overwrite what I have, what happens to a column it
-                  cannot use, and can I run it twice. Answering them here is
-                  cheaper than answering them with 1,019 rows of consequences. */}
               <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs">
                 <p className="mb-1.5 font-semibold text-foreground">
                   How importing works
@@ -552,7 +389,7 @@ export const ImportDataModal = ({
                     <span className="font-medium text-foreground">
                       Keep your own column names.
                     </span>{' '}
-                    Export straight out of your StaffMind — the next step proposes a
+                    Export straight out of your CRM — the next step proposes a
                     mapping from your headers to our fields, and you confirm or
                     change every one before anything is read.
                   </li>
@@ -609,11 +446,6 @@ export const ImportDataModal = ({
               </div>
 
               <div>
-                {/* ABOVE the drop zone: somebody with no file is about to be
-                    stopped by it, and an answer offered after the obstacle is
-                    an answer they have already gone looking elsewhere for.
-                    Not disabled while a file is being read — it touches no
-                    file of yours. */}
                 <div className="mb-3 flex flex-wrap items-center justify-center gap-2 text-xs">
                   <span className="text-muted-foreground">
                     Don't have a file yet?
@@ -660,7 +492,6 @@ export const ImportDataModal = ({
             </div>
           )}
 
-          {/* ── 2. MAPPING (+ source, which belongs with the decisions) ──── */}
           {step === 'mapping' && analysis && (
             <div className="space-y-4">
               {entityType === 'lead' && (
@@ -694,9 +525,6 @@ export const ImportDataModal = ({
                       />
                     )}
                   </div>
-                  {/* Two different jobs, so two different sentences. Saying
-                      "applied to every row" while the server lets the row win
-                      would be describing the opposite of what happens. */}
                   <p className="mt-1.5 text-xs text-muted-foreground">
                     {hasSourceColumn ? (
                       <>
@@ -723,11 +551,6 @@ export const ImportDataModal = ({
                 </div>
               )}
 
-              {/* Where this FILE came from. Shown only when the file actually
-                  carries a source id, because without one there is nothing to
-                  make re-runnable and the field would be a question with no
-                  consequence. `_stamp_source` writes both columns or neither,
-                  so a system with no id is not a half-measure — it is nothing. */}
               {claimedBy.has('source_record_id') && (
                 <div className="rounded-lg border border-border bg-muted/30 p-3">
                   <label
@@ -752,10 +575,6 @@ export const ImportDataModal = ({
                     <option value="salesforce" />
                     <option value="hubspot" />
                   </datalist>
-                  {/* States the CONSEQUENCE either way. "Optional" alone would
-                      leave the operator guessing what they lose by skipping
-                      it, and what they lose is the ability to run the file
-                      twice safely — which they will do. */}
                   <p className="mt-1.5 text-xs text-muted-foreground">
                     {trimmedSystem
                       ? `Rows are tagged ${trimmedSystem}. Re-running this file will
@@ -802,9 +621,6 @@ export const ImportDataModal = ({
                   {analysis.suggestions.filter((s) => s.confident).length} matched
                   automatically
                   {(() => {
-                    // Named separately, because they need different actions: a
-                    // guess wants a glance, an unmatched column wants a
-                    // decision, and an app-owned one wants neither.
                     const guesses = analysis.suggestions.filter(
                       (s) => s.basis === 'fuzzy').length;
                     const unmatched = analysis.suggestions.filter(
@@ -848,11 +664,6 @@ export const ImportDataModal = ({
                           <td className="px-2.5 py-1.5">
                             <span className="font-medium">{h}</span>
                           </td>
-                          {/* HOW the mapping was reached, in its own column so
-                              a row can be skimmed. Not labelled AI and carrying
-                              no percentage: it is a name table plus string
-                              similarity (rule 3), and an uncalibrated number
-                              would read as a measurement (F-15 / H-3). */}
                           <td className="px-2.5 py-1.5">
                             {sugg?.not_importable ? (
                               <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
@@ -862,9 +673,6 @@ export const ImportDataModal = ({
                               const m = MATCH_STRENGTH[
                                 chosen && chosen !== sugg?.field ? 'exact' : (sugg?.basis ?? 'none')
                               ] ?? MATCH_STRENGTH.none;
-                              // A field the USER picked is their decision, not
-                              // a guess — never leave "best guess" on a column
-                              // someone has already corrected.
                               const label = chosen && chosen !== sugg?.field ? 'You chose' : m.label;
                               return (
                                 <span
@@ -882,9 +690,6 @@ export const ImportDataModal = ({
                           </td>
                           <td className="px-2.5 py-1.5">
                             {sugg?.not_importable && !chosen ? (
-                              /* Recognised but app-owned. Showing a dropdown here
-                                 would invite the user to map something we will
-                                 refuse, so state the reason instead. */
                               <div className="rounded border border-dashed border-border bg-muted/30 px-2 py-1.5">
                                 <p className="font-medium text-muted-foreground">Not importable</p>
                                 <p className="mt-0.5 text-muted-foreground">{sugg.not_importable}</p>
@@ -938,7 +743,6 @@ export const ImportDataModal = ({
             </div>
           )}
 
-          {/* ── 3. PREVIEW — the mapped result, not the raw file ─────────── */}
           {step === 'preview' && analysis && (
             <div className="space-y-3">
               <div className="rounded-lg border border-border bg-card p-3">
@@ -948,9 +752,6 @@ export const ImportDataModal = ({
                     <span className="font-medium">of {analysis.total_rows}</span> {entityLabel} ready
                     to import
                   </p>
-                  {/* Says what will actually happen, rather than hiding when
-                      the file has its own column — the preview's job is to
-                      leave nothing to be discovered afterwards. */}
                   {entityType === 'lead' && (resolvedSource || hasSourceColumn) && (
                     <p className="text-xs text-muted-foreground">
                       source:{' '}
@@ -988,14 +789,6 @@ export const ImportDataModal = ({
                   </ul>
                 )}
               </div>
-              {/* ACCOUNT INTELLIGENCE. The mapping step used to state "Must
-                  already exist in the StaffMind" while the import quietly created the
-                  missing ones — the screen described a rule the product no
-                  longer follows. Rather than soften the wording, answer the
-                  question a name actually raises: does this land on the account
-                  I mean, or make a new one? Names are listed, not just counted,
-                  because "1 new account" is only reassuring once you can see
-                  WHICH one — a typo is exactly what this catches. */}
               {(analysis.account_plan?.matched.length > 0
                 || analysis.account_plan?.will_create.length > 0) && (
                 <div className="space-y-2 rounded-lg border border-border bg-card p-3">
@@ -1030,10 +823,6 @@ export const ImportDataModal = ({
                       </span>
                     </div>
                   )}
-                  {/* Three outcomes, because the three entities really do
-                      differ — and the modal has to say WHICH, since "not
-                      found" alone leaves the operator unable to tell whether
-                      the rows arrive or not. */}
                   <p className="text-xs text-muted-foreground">
                     {analysis.account_plan.unmatched_effect === 'created'
                       ? 'A name we already hold is matched to that account; anything else is created as a new account (region US) and the lead is attached to it. Check the spelling of a new one — a typo makes a second account, not a match.'
@@ -1044,11 +833,6 @@ export const ImportDataModal = ({
                 </div>
               )}
 
-              {/* REGION, stated before the import rather than discovered in a
-                  group-by afterwards. The fallback is legitimate — refusing a
-                  whole file for a column Dynamics does not have would be
-                  worse — but region decides who can ever SEE these records, so
-                  the operator gets the count and the destination up front. */}
               {analysis.region_plan && analysis.region_plan.left_blank > 0 && (
                 <div className="rounded-lg border border-warning/40 bg-warning/5 p-3">
                   <p className="mb-1 text-xs font-semibold text-warning">
@@ -1083,14 +867,6 @@ export const ImportDataModal = ({
                 </div>
               )}
 
-              {/* THE FORECAST DECISION, and it is a decision — not a default.
-                  `has_promise` is the rep's own forecast commitment (RD §G),
-                  so the importer never sets it: the org imported 486 deals and
-                  the Forecast page read "in pipeline 0" while Opportunities
-                  showed all of them. That is correct and useless for somebody
-                  migrating a live book they already forecast on.
-                  So: a box, off by default, with the consequence beside it —
-                  and ticking it is recorded on every deal it touches. */}
               {entityType === 'opportunity' && (
                 <div className="rounded-lg border border-border bg-muted/30 p-3">
                   <label className="flex cursor-pointer items-start gap-2">
@@ -1138,13 +914,8 @@ export const ImportDataModal = ({
                   </thead>
                   <tbody>
                     {analysis.sample.slice(0, 5).map((row, i) => {
-                      // `sample` is the first N data rows in file order, so its
-                      // index is the row number the server refused by.
                       const bad = errorByRow.get(i + 1);
                       return (
-                        // Fragment carries the key: it is the element in the
-                        // mapped array, so keying the inner <tr> instead leaves
-                        // React without one for the list.
                         <Fragment key={i}>
                           <tr className={cn('border-t border-border', bad && 'bg-destructive/5')}>
                             {Object.entries(mapping).filter(([, f]) => f).map(([h, f]) => (
@@ -1152,8 +923,6 @@ export const ImportDataModal = ({
                                 key={f}
                                 className={cn(
                                   'max-w-[10rem] truncate px-2.5 py-1.5',
-                                  // Mark the CELL, not just the row: "row 3 is
-                                  // wrong" still leaves six columns to search.
                                   bad?.field === f && 'font-semibold text-destructive',
                                 )}
                                 title={row[h] ?? ''}
@@ -1181,15 +950,6 @@ export const ImportDataModal = ({
                   </tbody>
                 </table>
               </div>
-              {/* WHAT WON'T ARRIVE, before you press Import — the org's call:
-                  after the fact there is nothing useful left to do about it, and
-                  a duplicate is fixed in the SHEET.
-
-                  Two reasons, kept apart because the fix differs: a duplicate is
-                  already on file (change the subject, or leave it out), while a
-                  refused row has a value we cannot read (correct it). Neither
-                  needs a button — importing simply leaves them out, which is
-                  what "reject" would have meant anyway. */}
               {(analysis.duplicate_rows.length > 0 || analysis.row_errors.length > 0) && (
                 <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
                   <p className="text-sm font-medium text-warning">
@@ -1227,11 +987,6 @@ export const ImportDataModal = ({
                   </p>
                 </div>
               )}
-              {/* Where the entity's REAL dedup test is wider than the exact one
-                  the preview can promise (accounts also match on similar
-                  names). Server-supplied, so this stays entity-generic — and
-                  shown even when the exact test found nothing, because that is
-                  precisely the case where the count above can still fall. */}
               {analysis.duplicate_note && (
                 <p className="text-xs text-muted-foreground">
                   {analysis.duplicate_note}
@@ -1246,7 +1001,6 @@ export const ImportDataModal = ({
             </div>
           )}
 
-          {/* ── 4. REVIEW (only when the server held rows back) ──────────── */}
           {step === 'review' && (
             <div className="space-y-3 py-1">
               <div
@@ -1268,10 +1022,6 @@ export const ImportDataModal = ({
                 {acceptedCount > 0 && <><strong className="text-foreground">{acceptedCount}</strong> accepted and ready to import.</>}
               </p>
 
-              {/* Two buttons, because they are two questions. "Accept the rows
-                  nobody has looked at" is routine; "accept rows that match
-                  something we already hold" is a judgement, and merging them
-                  into one Accept-all is how silent duplicates get created. */}
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => void handleAcceptAll(false)}
@@ -1304,13 +1054,8 @@ export const ImportDataModal = ({
             </div>
           )}
 
-          {/* ── 5. DONE ──────────────────────────────────────────────────── */}
           {step === 'done' && (
             <div className="space-y-3 py-2">
-              {/* Created, skipped and refused are three different outcomes and
-                  each gets its own line. The old single block said "nothing has
-                  been created yet" whenever ANY row was imperfect, which was
-                  true then and would be a lie now. */}
               {(result?.committed ?? 0) > 0 && (
                 <div
                   data-testid="import-created"
@@ -1323,14 +1068,6 @@ export const ImportDataModal = ({
                   </span>
                 </div>
               )}
-              {/* THE ROWS THEMSELVES, here. Previously this said "N rows were
-                  skipped — open Settings -> Bulk Import", which was a count, a
-                  hunt, and (for the rep who uploaded the file) a page that
-                  bounced them. */}
-              {/* READ-ONLY here. The preview already showed these rows and their
-                  reasons, and once the import has run there is nothing useful to
-                  decide about them — the org's point exactly. It stays as a
-                  record of what happened, not a queue. */}
               {heldRows && heldRows.length > 0 && (
                 <div className="space-y-2 rounded-lg border border-border bg-card p-3">
                   <p className="text-sm font-medium">
@@ -1340,11 +1077,6 @@ export const ImportDataModal = ({
                     <ImportRowReview rows={heldRows} entityType={entityType} dense />
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
-                    {/* The rows BACK, as a file. Reading reasons off a screen
-                        and hand-editing the original is where people stop
-                        importing — so fix this file and upload it again. The
-                        CSV is built and AUDITED server-side; the browser never
-                        assembles a file (rule 12 / R-12). */}
                     <button
                       type="button"
                       onClick={() => void downloadUnresolved()}
@@ -1366,8 +1098,6 @@ export const ImportDataModal = ({
                   </div>
                 </div>
               )}
-              {/* Only when the rows could NOT be loaded — otherwise the table
-                  above already carries every reason, on its row. */}
               {!heldRows && (jobCounts?.rejected ?? 0) > 0 && (
                 <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-warning">
                   <div className="flex items-start gap-2">
@@ -1395,7 +1125,6 @@ export const ImportDataModal = ({
           )}
         </div>
 
-        {/* Footer — one primary action per step. */}
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <button
             onClick={() => {
@@ -1406,11 +1135,6 @@ export const ImportDataModal = ({
             disabled={busy}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3.5 py-2 text-sm hover:bg-accent disabled:opacity-50"
           >
-            {/* Review gets Close, not Back. The rows are already staged on the
-                server, so there is nothing to go back TO — and a Back that
-                returned to Preview would invite a second upload of the same
-                file. Closing leaves the job intact and finishable from
-                Settings → Bulk Import. */}
             {step === 'file' || step === 'done' || step === 'review'
               ? <><X className="h-4 w-4" /> Close</>
               : <><ArrowLeft className="h-4 w-4" /> Back</>}
@@ -1426,11 +1150,6 @@ export const ImportDataModal = ({
             </button>
           )}
           {step === 'preview' && (
-            /* Nothing to import is not a ready action. When every row is
-               already on file or refused, a live "Import 0 accounts" button
-               invites a click that creates nothing and explains nothing —
-               reported 2026-08-21 after a re-uploaded file previewed as
-               "1019 of 1019 ready". */
             <button
               onClick={() => void doImport()}
               disabled={busy || (analysis?.importable_rows ?? 0) === 0}
@@ -1446,9 +1165,6 @@ export const ImportDataModal = ({
             </button>
           )}
           {step === 'review' && (
-            /* Same honesty rule the Preview button follows: with nothing
-               accepted, this would create nothing and explain nothing, so it
-               says what is missing instead of inviting the click. */
             <button
               onClick={() => void doCommit()}
               disabled={busy || acceptedCount === 0}

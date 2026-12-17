@@ -1,21 +1,3 @@
-/**
- * EntityMultiFacet — the Account filter, searchable and multi-select.
- *
- * Every enumerable column (status, stage, owner, region) has been a checklist
- * for a long time. Account could not be: an org holds thousands, so the list
- * has to be searched rather than scrolled, and it shipped as a free-text
- * "contains" box that could only ever hold one answer. Worse, text widens
- * silently — "Ridge" matches Ridgeline AND Ridgeway — so it could not express
- * "these two companies" even approximately.
- *
- * Two behaviours carry the whole thing, and a reasonable implementation gets
- * both wrong:
- *
- *   * a TICKED row stays visible while you search for the next one. Search is
- *     a lens over the options, never over the selection;
- *   * ticks are BUFFERED and applied once, so choosing three accounts costs
- *     one refetch instead of three.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -52,7 +34,6 @@ describe('EntityMultiFacet', () => {
     fireEvent.click(await screen.findByText('Ridgeline Manufacturing'));
     fireEvent.click(screen.getByText('Brightwater Logistics'));
 
-    // Nothing applied yet — the ticks are buffered.
     expect(onChange).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /Apply/i }));
@@ -60,8 +41,6 @@ describe('EntityMultiFacet', () => {
   }, 30_000);
 
   it('keeps a ticked account visible while you search for another', async () => {
-    // THE property. Without it the only way to see what you had chosen is to
-    // clear the search and hope.
     mount();
     fireEvent.click(await screen.findByText('Ridgeline Manufacturing'));
 
@@ -79,8 +58,6 @@ describe('EntityMultiFacet', () => {
   }, 30_000);
 
   it('clears immediately, without needing Apply', async () => {
-    // Clear is an action, not a draft edit — "show me everything again" should
-    // not need a second click to take effect.
     const onChange = mount('a1,a2');
     fireEvent.click(await screen.findByRole('button', { name: /Clear/i }));
     expect(onChange).toHaveBeenCalledWith('');

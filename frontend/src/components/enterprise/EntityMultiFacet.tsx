@@ -1,36 +1,3 @@
-/**
- * EntityMultiFacet — search, tick several, apply. For a filter whose values
- * are a table rather than an enum.
- *
- * `FacetValueList` already covers every enumerable column (status, stage,
- * owner, region, …): it renders the whole list as a checklist. Account cannot
- * work that way — an org has thousands, so the list has to be SEARCHED rather
- * than scrolled, which is why the Account column shipped as a free-text
- * "contains" box and could only ever hold one answer.
- *
- * Two behaviours here are the whole point, and both are easy to get wrong:
- *
- *   * TICKED ROWS STAY VISIBLE. Search is a lens over the options, never over
- *     the selection. Tick Ridgeline, type "brightwater", and Ridgeline is
- *     still listed and still removable — otherwise the only way to see what
- *     you had chosen is to clear the search and hope.
- *   * LABELS ARE REMEMBERED. The value is a list of IDS, and a restored saved
- *     view starts with ids and no rows. Every label this component has ever
- *     seen is cached, and `resolve` fetches the ones it has not, so a view
- *     reopens saying "Ridgeline, Brightwater" rather than two UUIDs.
- *
- * Buffered like the checklist: ticks accumulate and apply on Apply, so picking
- * three accounts costs one refetch rather than three (and the table does not
- * remount underneath the open popover after every click).
- *
- * `immediate` turns that off for the one caller that is NOT a popover. In a
- * dialog there is no menu to close and no refetch to batch — the commit is the
- * dialog's own button — so the buffer has nothing to buffer against, and the
- * Apply footer becomes a button that visibly does nothing while silently
- * being the only thing that makes a tick count. Ticking somebody and pressing
- * Share would drop them and answer "choose at least one person" with that
- * person ticked on screen. Immediate mode commits on the tick and drops Apply.
- */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Search, X } from 'lucide-react';
 
@@ -42,15 +9,12 @@ export interface EntityOption {
   label: string;
 }
 
-/** Labels survive remounts of the popover, which happens on every refetch. */
 const labelCache = new Map<string, string>();
 
 export const rememberLabels = (options: EntityOption[]) => {
   options.forEach((o) => { if (o.label) labelCache.set(o.value, o.label); });
 };
 
-/** What a funnel tooltip should say for an applied value. Exported because it
- *  is the rule, not markup — the grids pass it as `summarize`. */
 export const describeSelection = (value: string, noun = 'account'): string => {
   const ids = splitCsv(value);
   if (!ids.length) return '';
@@ -63,17 +27,12 @@ export const EntityMultiFacet = ({
   value, onChange, search, resolve, placeholder = 'Search…', emptyLabel = 'No matches.',
   immediate = false,
 }: {
-  /** Comma-joined ids. '' = no filter. */
   value: string;
   onChange: (v: string) => void;
-  /** Type-ahead. Called with '' on open for an initial page. */
   search: (query: string) => Promise<EntityOption[]>;
-  /** Labels for ids we have never rendered — a restored saved view. */
   resolve?: (ids: string[]) => Promise<EntityOption[]>;
   placeholder?: string;
   emptyLabel?: string;
-  /** Commit each tick straight away and render no Apply. For an inline list
-   *  inside a dialog, where a buffered Apply is a dead-looking button. */
   immediate?: boolean;
 }) => {
   const [draft, setDraft] = useState(value);
@@ -83,11 +42,8 @@ export const EntityMultiFacet = ({
   const [, forceRender] = useState(0);
   const seq = useRef(0);
 
-  // Re-seed if the applied value changes under us (Clear from the toolbar).
   useEffect(() => { setDraft(value); }, [value]);
 
-  // Type-ahead, debounced. A sequence guard drops out-of-order responses —
-  // without it a slow "a" can land after a fast "acme" and replace it.
   useEffect(() => {
     const mine = ++seq.current;
     setLoading(true);
@@ -104,7 +60,6 @@ export const EntityMultiFacet = ({
     return () => clearTimeout(t);
   }, [query, search]);
 
-  // Fill in names for ids we hold but have never seen rendered.
   useEffect(() => {
     const unknown = splitCsv(draft).filter((id) => !labelCache.has(id));
     if (!unknown.length || !resolve) return;
@@ -124,15 +79,9 @@ export const EntityMultiFacet = ({
     const ids = splitCsv(draft);
     const next = (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]).join(',');
     setDraft(next);
-    // Derived from `draft` rather than the functional updater on purpose: the
-    // parent has to be told the new value, and an updater that calls out to a
-    // parent is impure (StrictMode runs it twice).
     if (immediate) onChange(next);
   }, [draft, immediate, onChange]);
 
-  // Ticked rows FIRST and always, then the search results minus those already
-  // shown. This is what keeps a selection visible while you search for the
-  // next one.
   const pinned: EntityOption[] = selectedIds.map((id) => ({
     value: id, label: labelCache.get(id) ?? '…',
   }));
@@ -170,11 +119,6 @@ export const EntityMultiFacet = ({
         )}
       </div>
 
-      {/* Same footer shape as the enumerated checklist, for the same reason:
-          ticks are buffered, so without a visible Apply the only way to commit
-          is to click away and hope. Immediate mode has already committed, so
-          it shows Clear alone — and only once there is something to clear,
-          rather than a permanent empty bar under the list. */}
       {immediate ? (
         selectedIds.length > 0 && (
           <div className="mt-1 flex items-center justify-end border-t border-border px-1 pt-1">

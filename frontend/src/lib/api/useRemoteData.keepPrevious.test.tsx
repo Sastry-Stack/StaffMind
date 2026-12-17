@@ -1,16 +1,3 @@
-/**
- * Tombstone for the opt-in `keepPrevious` option.
- *
- * The defect it exists to prevent: when a query key encodes a FILTER the user
- * just changed, dropping to `status: 'loading'` swaps the whole page body for a
- * short skeleton. The document collapses from tall to short and the browser
- * clamps scroll to 0 — so clicking a row far down a table throws you back to the
- * top, away from the result of your own click.
- *
- * It is OPT-IN because it changes what a page shows mid-flight: the previous
- * filter's numbers stay on screen. Any caller that sets it has to surface
- * `refreshing`, or one filter's figures sit silently under another's label.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -41,13 +28,9 @@ describe('useRemoteData — keepPrevious', () => {
 
     rerender({ region: 'emea' });
 
-    // THE contract: a new key does not blank the page. Status stays 'ok' and
-    // the previous data is still rendered, so nothing collapses and the scroll
-    // position survives.
     expect(result.current.status).toBe('ok');
     expect((result.current as { data: { label: string } }).data.label)
       .toBe('all regions');
-    // ...and it says it is working, so the stale window is never silent.
     expect(result.current.refreshing).toBe(true);
 
     await waitFor(() =>
@@ -72,8 +55,6 @@ describe('useRemoteData — keepPrevious', () => {
 
     rerender({ k: 'b' });
 
-    // Unchanged for the 38 other call sites: a new key still shows the
-    // skeleton. Opting everyone in is a separate, deliberate decision.
     expect(result.current.status).toBe('loading');
   });
 });

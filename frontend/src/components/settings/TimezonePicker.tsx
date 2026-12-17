@@ -5,7 +5,6 @@ import { Auth } from '@/lib/api/endpoints';
 import { Button } from '@/components/ui/button';
 import { formatApiError } from '@/lib/api/formatError';
 
-// "Auto" = no stored preference → the app uses the device's zone.
 const AUTO = '__auto__';
 
 const deviceZone = (): string => {
@@ -16,9 +15,6 @@ const deviceZone = (): string => {
   }
 };
 
-// All IANA zones the browser knows (grouped-by-region is overkill for a native
-// select the user can type into). Falls back to a small common set on the rare
-// engine without supportedValuesOf.
 const allZones = (): string[] => {
   try {
     const fn = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] })
@@ -26,13 +22,10 @@ const allZones = (): string[] => {
     const zones = fn ? fn('timeZone') : [];
     if (zones.length) return zones;
   } catch {
-    /* fall through */
   }
   return ['UTC', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Europe/London', 'Asia/Kolkata', 'Australia/Sydney'];
 };
 
-// A live "right now it's …" preview in the chosen zone, without disturbing the
-// global display state until the user saves.
 const previewNow = (zone: string): string => {
   try {
     return new Intl.DateTimeFormat('en-US', {
@@ -47,16 +40,6 @@ const previewNow = (zone: string): string => {
   }
 };
 
-/**
- * Personal preference: the timezone every date & time in the app is shown in.
- * Auto-detects the device zone by default; the user can override to any zone.
- * Timestamps are always stored in UTC — this only changes what YOU see.
- *
- * `embedded` drops the outer card + heading so the SAME component can render
- * inside a Dialog (the avatar-menu "Timezone" surface — reachable by every
- * role, not just admins) where the DialogTitle supplies the heading. One
- * canonical picker, two mount points (rule 12).
- */
 export function TimezonePicker({ embedded = false }: { embedded?: boolean }) {
   const { user, updateTimeZonePref } = useAuth();
   const device = deviceZone();
@@ -78,7 +61,7 @@ export function TimezonePicker({ embedded = false }: { embedded?: boolean }) {
     try {
       const tz = choice === AUTO ? null : choice;
       await Auth.updateMe({ timezone: tz });
-      updateTimeZonePref(tz); // display layer + cached user → views re-render now
+      updateTimeZonePref(tz);
       setSaved(true);
     } catch (err) {
       setError(formatApiError(err, 'Could not save your timezone'));

@@ -1,17 +1,3 @@
-/**
- * Approval-intent predicates — the editable/customer-send classification.
- *
- * Found live 2026-07-28: a pending `intent.send_proposal` approval card (a
- * USD 980,000 proposal to a university) offered no Edit affordance, while a
- * follow-up email did. The Action Execution Engine already permitted it —
- * `_REVIEWER_EDITABLE` in src/services/action_engine.py whitelists the same
- * {subject, body_markdown} pair for BOTH intents — so the restriction was
- * purely a frontend gate keyed on "is this a follow-up email".
- *
- * These tests pin the capability, not the intent name, so narrowing the gate
- * back to a single type fails here rather than silently removing the reviewer's
- * ability to fix the words on the more consequential of the two sends.
- */
 import { describe, it, expect } from 'vitest';
 
 import {
@@ -36,8 +22,6 @@ describe('reviewer-editable intents', () => {
   });
 
   it('mirrors the engine whitelist exactly — no more, no less', () => {
-    // Keep in lockstep with _REVIEWER_EDITABLE (action_engine.py). If the
-    // engine gains an editable intent, this fails until the UI offers it.
     expect([...REVIEWER_EDITABLE_INTENTS].sort()).toEqual([FOLLOW_UP, PROPOSAL].sort());
   });
 
@@ -78,24 +62,12 @@ describe('intent vs business approval', () => {
   });
 
   it('keeps follow-up-email identity narrow — a proposal is not an email', () => {
-    // The Mail icon and the "drafted by Scribe" header still key off this, so
-    // it must NOT widen to cover proposals.
     expect(isFollowUpEmailIntent(PROPOSAL)).toBe(false);
     expect(isFollowUpEmailIntent(FOLLOW_UP)).toBe(true);
   });
 });
 
-/**
- * Regression: what the reviewer SEES must be what will send.
- *
- * Reported live 2026-07-28: after editing a proposal and clicking "Done
- * editing", the card still showed the agent's original text, so the edit
- * looked lost. It was staged and would have sent — the read view was built
- * from the raw payload instead of the staged draft. This models that view
- * so the substitution cannot regress.
- */
 describe('staged-edit visibility (WYSIWYS)', () => {
-  /** Mirrors how ApprovalCard derives its payload rows. */
   const rowsFor = (
     payload: Record<string, unknown>,
     draftSubject: string,

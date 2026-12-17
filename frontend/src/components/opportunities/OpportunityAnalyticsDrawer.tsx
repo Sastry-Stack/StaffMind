@@ -1,26 +1,3 @@
-/**
- * OpportunityAnalyticsDrawer — a real-data Opportunity Analytics dashboard.
- *
- * Opened from the Opportunities List toolbar's "Opportunity analytics" button.
- * Mirrors LeadAnalyticsDrawer: it reads the opportunity list ONCE
- * (the WHOLE list, walked page by page — see fetchAllPages; it used to read
- * one 200-row page and every metric silently stopped there — mapped through
- * the shared `toOpportunity` adapter so every
- * number is real backend data) and derives EVERY metric by direct count / sum
- * — no estimates, no fake AI. All charts are hand-built (CSS bars + an SVG
- * donut) so there is no external chart dependency (CSP-safe, inline only).
- *
- * Renders INLINE (a card ABOVE the real grid), not a fixed overlay. Interactive:
- * a time-range filter, facet dropdowns (Region / Rating / Engagement), and
- * click-to-drill on every KPI and chart.
- *   • STAGE deck/bar clicks + OWNER bar clicks filter the GRID below via
- *     `onFilterGrid` (stage → grid `stage`, owner → grid `owner_user_id`) — opps
- *     carry `ownerUserId`, so owner→grid is possible here (unlike leads).
- *   • Region / Rating / Engagement / Month clicks narrow the CHARTS only
- *     (local cross-filters); each chart shows its own dimension across the
- *     OTHER active local filters.
- * The tabular data is the REAL grid rendered below — there is no mini-table.
- */
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, X, Link2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,13 +9,6 @@ import { formatApiError } from '@/lib/api/formatError';
 import { formatCurrencyShort } from '@/lib/format';
 import type { Opportunity } from '@/lib/types';
 
-// Stage overview in lifecycle order. `code` is the adapter's `Opportunity.stage`
-// (the 4 open stages + closed_won / closed_lost); `grid` is the value handed to
-// the grid facet (open stages pass through; closed_won→'won', closed_lost→
-// 'lost' — the grid maps those onto ?close_outcome). `bar` is the DS token used
-// on the KPI/bar. Note: closed_won here counts BOTH firm + provisional wins,
-// while the grid's 'won' facet resolves to firm close_outcome=won — an honest,
-// documented nuance (the analytics scope is the full 200-row snapshot).
 const STAGE_META: { code: Opportunity['stage']; grid: string; label: string; bar: string }[] = [
   { code: 'qualifying', grid: 'qualifying', label: 'Qualifying', bar: 'bg-foreground/50' },
   { code: 'developing', grid: 'developing', label: 'Developing', bar: 'bg-info' },
@@ -48,7 +18,6 @@ const STAGE_META: { code: Opportunity['stage']; grid: string; label: string; bar
   { code: 'closed_lost', grid: 'lost',      label: 'Lost',       bar: 'bg-destructive' },
 ];
 
-// Categorical palette for the engagement donut (readable on both themes).
 const DONUT_COLORS = ['#7c5cff', '#2f9e6f', '#d9a441', '#3b82c4', '#c65b3c', '#8a8f2e', '#b0553f', '#556b2f'];
 
 const TIME_PRESETS: { key: string; label: string }[] = [
@@ -75,7 +44,6 @@ const monthLabel = (key: string): string => {
   return new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'short', year: '2-digit' });
 };
 
-// Resolve a preset into [from, to) Date bounds (null = unbounded).
 const rangeBounds = (preset: string, from: string, to: string): { from: Date | null; to: Date | null } => {
   const now = new Date();
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -95,7 +63,6 @@ const rangeBounds = (preset: string, from: string, to: string): { from: Date | n
   }
 };
 
-// ── Small chart primitives ──────────────────────────────────────────────────
 
 const HBar = ({ label, count, max, colorClass, active, onClick }: {
   label: string; count: number; max: number; colorClass: string; active?: boolean; onClick?: () => void;
@@ -163,38 +130,27 @@ const Panel = ({ title, hint, children }: { title: string; hint?: string; childr
   </section>
 );
 
-// ── Main dashboard ───────────────────────────────────────────────────────────
 
 export const OpportunityAnalyticsDrawer = ({
   open, onClose, onOpen, onFilterGrid, gridFacets,
 }: {
   open: boolean;
   onClose: () => void;
-  /** Open a deal (parent navigates to /deals/:id). */
   onOpen: (id: string) => void;
-  /** STAGE / OWNER deck/bar clicks filter the grid below via this (single facet). */
   onFilterGrid: (facets: Record<string, string>) => void;
-  /** The grid's current external facets — drives the active-state highlight. */
   gridFacets: Record<string, string>;
 }) => {
   const [rows, setRows] = useState<Opportunity[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Non-null => the page walk hit its cap; carries the true total so the UI
-  // can say it is showing part of the book rather than implying otherwise.
   const [truncated, setTruncated] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [time, setTime] = useState('all');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  // Analytical (local) filters — dropdowns + Region/Rating/Engagement/Month
-  // chart clicks. These DRIVE the KPI cards + charts (the analytical scope).
-  // Stage + owner do NOT live here — they filter the grid below (onFilterGrid).
   const [filters, setFilters] = useState({ region: '', heat: '', engagement: '', month: '' });
   const setF = (k: keyof typeof filters, v: string) => setFilters((f) => ({ ...f, [k]: v }));
   const toggleF = (k: keyof typeof filters, v: string) => setF(k, filters[k] === v ? '' : v);
-  // STAGE / OWNER clicks filter the GRID below (not the charts). Single active
-  // grid filter; clicking the active one again clears it (mirrors leads).
   const toggleGridFacet = (key: string, val: string) =>
     onFilterGrid(gridFacets[key] === val ? {} : { [key]: val });
 
@@ -204,10 +160,6 @@ export const OpportunityAnalyticsDrawer = ({
     setLoading(true); setError(null);
     (async () => {
       try {
-        // The POPULATION, not the first page. Every metric below is a direct
-        // count or sum over these rows, so a page_size=200 fetch capped every
-        // one of them: a 483-deal book reported 200 deals, and the stage/owner/
-        // month breakdowns split 200 instead of 483.
         const all = await fetchAllPages<unknown>(
           ({ page, page_size }) => OpportunitiesApi.list({ page, page_size })
             .then((r) => r as { items?: unknown[]; total?: number }),
@@ -225,7 +177,6 @@ export const OpportunityAnalyticsDrawer = ({
     return () => { cancelled = true; };
   }, [open]);
 
-  // Esc closes.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -246,9 +197,6 @@ export const OpportunityAnalyticsDrawer = ({
       if (bounds.to && t >= bounds.to.getTime()) return false;
       return true;
     };
-    // Apply the time window + every active local facet EXCEPT the excluded
-    // dimension (so each chart shows its own axis across the other filters —
-    // real cross-filtering). `null` = the analytical scope (KPI + charts).
     const apply = (exclude: keyof typeof filters | null): Opportunity[] =>
       base.filter((o) =>
         inRange(o) &&
@@ -268,7 +216,6 @@ export const OpportunityAnalyticsDrawer = ({
 
     const isOpenStage = (o: Opportunity) => o.stage !== 'closed_won' && o.stage !== 'closed_lost';
 
-    // KPI counts — per-stage overview + TCV totals (from the analytical scope).
     const kpis = STAGE_META.map((s) => ({ ...s, n: count(scope, (o) => o.stage === s.code) }));
     const openTcv = sum(scope, isOpenStage);
     const wonTcv = sum(scope, (o) => o.stage === 'closed_won');
@@ -276,15 +223,11 @@ export const OpportunityAnalyticsDrawer = ({
     const lost = count(scope, (o) => o.stage === 'closed_lost');
     const decided = won + lost;
 
-    // Stage distribution (analytical scope; every stage bar shows).
     const stageRows = STAGE_META
       .map((s) => ({ ...s, n: count(scope, (o) => o.stage === s.code) }))
       .filter((s) => s.n > 0)
       .sort((a, b) => b.n - a.n);
 
-    // Owner performance — grouped by ownerUserId (the grid drill key), labelled
-    // by name. Deals without an ownerUserId are grouped under a non-clickable
-    // "Unassigned" bucket (no id to filter the grid by).
     const ownerMap = new Map<string, { id: string; name: string; n: number }>();
     for (const o of scope) {
       const id = o.ownerUserId || '';
@@ -296,12 +239,10 @@ export const OpportunityAnalyticsDrawer = ({
     }
     const ownerRows = [...ownerMap.values()].sort((a, b) => b.n - a.n);
 
-    // Region / Rating / Engagement cross-filtered views (local drills).
     const regionRows = distinctAgg(apply('region'), (o) => o.region || 'Global');
     const heatRows = distinctAgg(apply('heat'), (o) => o.heat || 'unrated');
     const engagementRows = distinctAgg(apply('engagement'), (o) => o.engagementType || 'unset');
 
-    // Creation trend by month (over the analytical scope).
     const monthMap = new Map<string, number>();
     for (const o of scope) { const k = monthKey(o.createdAt); if (k) monthMap.set(k, (monthMap.get(k) ?? 0) + 1); }
     const monthRows = [...monthMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([key, n]) => ({ key, n }));
@@ -339,7 +280,6 @@ export const OpportunityAnalyticsDrawer = ({
 
   return (
     <div className="rounded-xl border border-border bg-card shadow-card">
-      {/* Header — inline (renders above the grid, in the same window). */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 lg:px-6">
         <div className="flex items-center gap-2">
           <BarChart3 className="h-5 w-5 text-primary" />
@@ -361,10 +301,6 @@ export const OpportunityAnalyticsDrawer = ({
         {error && !loading && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
 
         {truncated !== null && (
-          /* Honest at the boundary: the walk is capped, so when it stops early
-             SAY the numbers cover part of the book. Silence here would let a
-             partial figure read as a total — the very bug this file just
-             fixed, reintroduced at a larger scale. */
           <div className="mx-4 mb-3 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-muted-foreground">
             Showing the most recent <span className="font-medium text-foreground">{rows?.length ?? 0}</span>
             {' '}of <span className="font-medium text-foreground">{truncated}</span> deals.
@@ -373,7 +309,6 @@ export const OpportunityAnalyticsDrawer = ({
         )}
         {!loading && !error && rows && (
           <>
-            {/* Time presets */}
             <div className="flex flex-wrap items-center gap-1.5">
               {TIME_PRESETS.map((p) => (
                 <button key={p.key} type="button" onClick={() => setTime(p.key)}
@@ -390,14 +325,12 @@ export const OpportunityAnalyticsDrawer = ({
               )}
             </div>
 
-            {/* Facet dropdowns — local (chart-scope) filters. */}
             <div className="flex flex-wrap items-center gap-2">
               <FacetSelect label="Region" value={filters.region} options={view.regions} onChange={(v) => setF('region', v)} />
               <FacetSelect label="Deal Heat" value={filters.heat} options={view.heats} render={humanize} onChange={(v) => setF('heat', v)} />
               <FacetSelect label="Engagement" value={filters.engagement} options={view.engagements} render={humanize} onChange={(v) => setF('engagement', v)} />
             </div>
 
-            {/* Viewing context */}
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted-foreground">Viewing</span>
               {activeChips.length === 0 ? (
@@ -417,9 +350,6 @@ export const OpportunityAnalyticsDrawer = ({
               <span className="ml-auto text-xs text-muted-foreground">Showing analytics for {view.total} of {view.baseTotal} deals</span>
             </div>
 
-            {/* KPI row — a STAGE card click filters the grid below (a drill); it
-                does not recompute the cards, so the others never collapse.
-                Matches the Leads analytics KPI row (Total + per-stage), 7 cols. */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
               <KpiCard label="Total deals" value={view.total} active={!gridFacets.stage && !gridFacets.owner_user_id} onClick={() => onFilterGrid({})} highlight />
               {view.kpis.map((k) => (
@@ -427,21 +357,17 @@ export const OpportunityAnalyticsDrawer = ({
               ))}
             </div>
 
-            {/* TCV totals — read-only money tiles on their own row so the
-                currency has room to render (short form, e.g. $800K). */}
             <div className="grid grid-cols-2 gap-2 sm:max-w-md">
               <KpiCard label="Open TCV" value={formatCurrencyShort(view.openTcv)} highlight />
               <KpiCard label="Won TCV" value={formatCurrencyShort(view.wonTcv)} highlight />
             </div>
 
-            {/* Win / loss ratio — identical layout to the Leads analytics bar. */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-4 py-2 text-sm shadow-card">
               <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-success" /> Win ratio <b className="tabular-nums">{successPct}%</b></span>
               <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-destructive" /> Loss ratio <b className="tabular-nums">{failedPct}%</b></span>
               <span className="text-muted-foreground">of {view.decided} decided deals · {view.won} won / {view.lost} lost</span>
             </div>
 
-            {/* Charts grid */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Panel title="Deal creation trend" hint="Click a month to narrow the charts">
                 {view.monthRows.length === 0 ? <Empty /> : (
@@ -512,9 +438,6 @@ export const OpportunityAnalyticsDrawer = ({
               </Panel>
             </div>
 
-            {/* The tabular data is the REAL opportunities grid rendered BELOW —
-                a STAGE / OWNER deck/bar click filters it (via externalFacets),
-                so there is no separate table here. */}
             <p className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
               Click a <span className="font-medium text-foreground">stage</span> deck/bar or an <span className="font-medium text-foreground">owner</span> bar to filter the deals table below.
               Region / rating / engagement / month clicks narrow these charts.
@@ -528,8 +451,6 @@ export const OpportunityAnalyticsDrawer = ({
   );
 };
 
-// Aggregate a list into { key, n } rows sorted desc, used by the region/rating/
-// engagement charts.
 function distinctAgg(list: Opportunity[], get: (o: Opportunity) => string) {
   const m = new Map<string, number>();
   for (const o of list) { const k = get(o) || '—'; m.set(k, (m.get(k) ?? 0) + 1); }

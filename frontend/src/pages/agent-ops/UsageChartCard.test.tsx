@@ -1,12 +1,3 @@
-/**
- * UsageChartCard — one metric, its own period, its own link out.
- *
- * recharts needs real layout, which jsdom has none of, so SVG geometry is
- * verified live in the browser. What is testable here is the contract: the card
- * owns its filter, an empty window reads as an absence rather than a blank
- * chart, the total keeps its explanation, and "More" navigates rather than
- * opening yet another range menu.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -50,9 +41,6 @@ const series = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-// The card fetches through useRemoteData (React Query) and its InfoHint uses
-// Radix Tooltip, so both providers are required. App.tsx supplies them in the
-// real app; a bare render does not. Same setup as EditDealDrawer's tests.
 const draw = (props: Partial<React.ComponentProps<typeof UsageChartCard>> = {}) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -108,8 +96,6 @@ describe('UsageChartCard — "More" goes somewhere, it is not a range menu', () 
   });
 
   it('has no second control also called More', () => {
-    // Two "More"s on one card is a coin toss for the reader, which is why the
-    // range overflow dropdown was dropped from the card.
     expect(SRC).not.toMatch(/More time ranges/);
     expect(SRC).not.toMatch(/DropdownMenu/);
   });
@@ -119,7 +105,6 @@ describe('UsageChartCard — totals and their explanation', () => {
   it('shows the run total, and keeps an info hint on it', async () => {
     draw();
     expect(await screen.findByText('16')).toBeInTheDocument();
-    // The KPI cards these replaced carried this explanation; it had to survive.
     expect(screen.getByLabelText('How is this calculated?')).toBeInTheDocument();
   });
 

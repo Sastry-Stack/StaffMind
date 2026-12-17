@@ -1,29 +1,5 @@
 import { BRAND_NAME } from '@/lib/brand';
-/**
- * Builds the browser-session extraction script for a Dynamics 365 org.
- *
- * WHY this exists: the OData connector needs an Azure app registration, which
- * many orgs cannot get quickly. But a person who can merely SEE the data in
- * Dynamics already holds a session that can read the Dataverse Web API. This
- * productises the manual extraction used for the first real migration
- * (2026-08-04): the user runs the generated script in their own D365 tab and
- * gets four CSVs shaped exactly for the importers in this app.
- *
- * Why generated-script-and-upload rather than the app fetching directly: our
- * origin is not the Dynamics origin, so a browser fetch from this app carries
- * no Dynamics session and Dataverse sends no CORS grant. The script must run
- * ON the Dynamics origin. That is a constraint, not a shortcut.
- *
- * The script is READ-ONLY — every call is a GET. It never writes to Dynamics.
- * All the mapping the importers expect happens here so an upload is never a
- * guess: D365 salesstage/statecode → our stage/status vocabulary, country
- * names → 2-letter codes, multi-address emails → their first address, and the
- * D365 GUID carried as source_record_id so a re-import can never duplicate.
- */
 
-/** Country names Dynamics commonly stores, mapped to the 2-letter code the
- *  account importer expects. Unknown values are left blank rather than
- *  truncated — "United States" must not become "Un". */
 const COUNTRY_MAP: Record<string, string> = {
   'united states': 'US', 'united states of america': 'US', usa: 'US', 'u.s.a.': 'US',
   india: 'IN', australia: 'AU', canada: 'CA', 'united kingdom': 'GB', uk: 'GB',
@@ -67,7 +43,7 @@ export const buildD365ExtractScript = (baseUrl: string): string => {
   /* OWNER. The 'ownerid' field is polymorphic (a user OR a team) and cannot be
      expanded directly, so we expand 'owninguser' — the single-valued link to
      systemuser. A team-owned record therefore has no owninguser and lands
-     unassigned, which is honest: a StaffMind user is not a team.
+     unassigned, which is honest: a CRM user is not a team.
      (No backticks in here: this whole script lives inside a TS template
      literal, and one would end the string.) */
   const ownerEmail = (r) => (r.owninguser && r.owninguser.internalemailaddress) || '';

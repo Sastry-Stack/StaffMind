@@ -1,20 +1,3 @@
-/**
- * The Activities page in Talent Solutions (2026-12-11).
- *
- * The same page serves both divisions. What it LISTS is the viewer's own
- * division - the server partitions activities and tasks
- * (tests/integration/test_activities_division_live.py). What this file pins is
- * the page's half:
- *   - in Staffing the Services-only ways to CREATE an activity are not
- *     offered: "Log a meeting" (the Services Scribe) and the page's "Log
- *     Activity" form pick Services opportunities and leads, which Staffing
- *     cannot reach; the Tasks panel runs in its Staffing mode instead (a
- *     task on a lead, opportunity, account or contact - MyTasksPanel.staffing);
- *   - an activity on a Staffing opportunity links to that opportunity;
- *   - Account Executives and the Head of Operations can open the page, a
- *     recruiter cannot.
- * Every "not offered" has its control: Services still offers all three.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -89,7 +72,6 @@ describe('Activities - Talent Solutions', () => {
   it('labels an activity by its Staffing opportunity before its account', () => {
     const a = toActivity(ROW);
     expect(a.relatedLink).toEqual({ kind: 'requirement', id: 'req-1', label: 'Data platform' });
-    // Without an opportunity it still falls back to the account.
     expect(toActivity({ ...ROW, requirement_id: null, requirement_title: null }).relatedLink)
       .toEqual({ kind: 'account', id: 'acc-1', label: 'Acme' });
   });

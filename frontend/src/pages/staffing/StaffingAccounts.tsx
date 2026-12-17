@@ -1,13 +1,3 @@
-/**
- * Accounts — the Staffing view of the ONE Accounts destination (V1 screens
- * 2a list · 2b detail). Accounts are the shared list of client companies —
- * not assigned to anyone; leads are created from here.
- *
- * Reads/writes go through the SAME /accounts API as Services (the division
- * partition keeps the books apart); the Staffing columns come from
- * GET /staffing/stats/accounts for the rows on the page, so the list stays
- * server-paginated.
- */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -45,7 +35,6 @@ type AccountRow = Record<string, unknown> & {
   agreement_status?: string | null;
   agreement_end_date?: string | null;
   stats?: StaffingAccountStats;
-  /** Followed / watched by company research; absent when neither, or when research is off. */
   research?: AccountResearchStatus | null;
 };
 
@@ -65,7 +54,6 @@ const StaffingAccounts = () => {
   return accountId ? <AccountDetail id={accountId} onBack={() => open(null)} /> : <AccountList onOpen={open} />;
 };
 
-// ─── List (2a) ───────────────────────────────────────────────────────────────
 
 const LastActivity = ({ s }: { s?: StaffingAccountStats }) => {
   if (!s) return <span className="text-muted-foreground">…</span>;
@@ -82,20 +70,16 @@ const DRILL_EMPTY: Record<Exclude<AccountDrill, ''>, { title: string; message: s
   dormant: { title: 'No dormant accounts', message: 'Every account has been contacted recently.' },
   open_leads: { title: 'No accounts with open leads', message: 'No account has a lead being worked right now.' },
   open_reqs: { title: 'No accounts with open opportunities', message: 'No account has an open opportunity right now.' },
-  // From the Leads page's "Accounts with leads" card (no card of its own here).
   leads: { title: 'No accounts with leads', message: 'No account has a lead yet.' },
 };
 
 const DRILLS: readonly AccountDrill[] = ['agreement', 'dormant', 'open_leads', 'open_reqs', 'leads'];
 
 const AccountList = ({ onOpen }: { onOpen: (id: string) => void }) => {
-  // The Followed / Watched pill rides along with each page of rows.
   const researchOn = useResearchEnabled();
   const [params] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
-  // Which summary card is drilling the list ('' = none). Each card lists
-  // exactly the accounts it counts; clicking the active card clears it.
   const [drill, setDrill] = useState<AccountDrill>(() => {
     if (params.get('dormant') === '1') return 'dormant';
     const d = (params.get('drill') ?? '') as AccountDrill;
@@ -236,7 +220,6 @@ const AccountList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   );
 };
 
-// ─── Detail (2b) ─────────────────────────────────────────────────────────────
 
 const AccountDetail = ({ id, onBack }: { id: string; onBack: () => void }) => {
   const [k, setK] = useState(0);
@@ -316,8 +299,6 @@ const AccountBody = ({ account, refreshKey, reload }: { account: AccountRow; ref
       </div>
       <PlacementFigures accountId={account.id} refreshKey={refreshKey} />
       <MoneyCards money={st?.money} scope={`account=${account.id}`} />
-      {/* Company research: what the company does, its figures and its news.
-          Renders nothing while research is off for this division. */}
       {researchOn && (
         <div className="grid gap-3 lg:grid-cols-2">
           <AccountBriefSnippet accountId={account.id} />
@@ -396,22 +377,12 @@ const AccountBody = ({ account, refreshKey, reload }: { account: AccountRow; ref
   );
 };
 
-// ─── Placement & recency figures (0113) ──────────────────────────────────────
 
-/** "N days ago" from the SERVER's day count — never re-derived here. */
 const daysLabel = (d: number | null) =>
   d === null ? '' : d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`;
 
-/** A weekly gross-profit line; an unknown figure says so rather than "$0". */
 const perWeek = (n: number | null) => (n === null ? 'GP not known (no rates)' : `${fmtMoney(n)} / week GP`);
 
-/**
- * The account's working book, as the server counts it
- * (`GET /staffing/accounts/{id}/placements`): when it last interviewed and
- * started someone, who is working there now and what rolls off soon. Every
- * figure and money amount comes from the server; this only lays it out.
- * Re-reads with the page (`refreshKey`) — Log activity bumps it.
- */
 export const PlacementFigures = ({ accountId, refreshKey }: { accountId: string; refreshKey: number }) => {
   const state = useRemoteData(['staffing', 'acct-placements', accountId, refreshKey],
     () => Staffing.accountPlacements(accountId), { isEmpty: () => false });
@@ -419,8 +390,6 @@ export const PlacementFigures = ({ accountId, refreshKey }: { accountId: string;
     return <p className="text-sm text-muted-foreground" data-testid="placements-loading">Loading placement figures…</p>;
   }
   if (state.status !== 'ok' && state.status !== 'partial') {
-    // A failed read says so: zeros here would read as "nobody working", which
-    // is a claim, not an absence.
     return (
       <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
         Couldn't load this account's placement figures.

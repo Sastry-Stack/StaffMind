@@ -1,21 +1,3 @@
-/**
- * The picker, once views can belong to somebody else.
- *
- * Until 2026-11-18 every row in this menu was yours, so every action in it was
- * safe to offer. Now some rows are shared with you, and the menu has to tell
- * the two apart — not for tidiness, but because the actions differ and the
- * server refuses the wrong ones. A menu offering Delete on a colleague's view
- * produces a 404 the user cannot explain.
- *
- * Three properties:
- *
- *   * the two groups are SEPARATE, with the owner named — two views called
- *     "Q3 Commit" have to be tellable apart;
- *   * a shared view offers Duplicate / Remove-from-my-list / Set-as-my-default
- *     and NOT rename, re-save or delete;
- *   * "Set as my default" on a shared view writes MY preference, never the
- *     owner's row — a PATCH there would try to change what they see.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -52,8 +34,6 @@ const THEIRS = {
   owner_name: 'Priya Raman', created_at: null, updated_at: null,
 };
 
-/** Radix DropdownMenu ignores a synthetic pointerdown in jsdom but opens on
- *  Enter — the same finding SavedViewPicker.test.tsx records. */
 const openMenu = async () => {
   fireEvent.keyDown(screen.getByTestId('saved-view-trigger'), { key: 'Enter' });
   await screen.findByRole('menuitem', { name: /All opportunities/ });
@@ -70,7 +50,6 @@ const draw = () =>
     />,
   );
 
-/** Apply a view, then reopen the menu so its own actions are on screen. */
 const selectThenReopen = async (name: RegExp) => {
   await openMenu();
   fireEvent.click(screen.getByRole('menuitem', { name }));
@@ -107,7 +86,6 @@ describe('SavedViewPicker — shared views', () => {
       .toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /Remove from my list/i }))
       .toBeInTheDocument();
-    // The three the server would refuse.
     expect(screen.queryByRole('menuitem', { name: /Rename/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /Save changes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /Delete view/i })).not.toBeInTheDocument();
@@ -134,8 +112,6 @@ describe('SavedViewPicker — shared views', () => {
   }, 30_000);
 
   it('warns how far a shared view reaches before deleting it', async () => {
-    // Deleting one shared with four colleagues takes it out of four lists.
-    // Correct behaviour; the wrong thing to find out afterwards.
     api.list.mockResolvedValue({ items: [{ ...MINE, visibility: 'users' }] });
     api.shareCount.mockResolvedValue({ count: 4 });
 

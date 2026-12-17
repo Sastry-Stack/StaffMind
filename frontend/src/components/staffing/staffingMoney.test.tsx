@@ -1,9 +1,3 @@
-/**
- * Staffing money — the form vocabulary and number printing (V2 screens).
- * The arithmetic is the server's (tests/test_staffing_money.py); these pin
- * which boxes each type shows, how a form turns them into a request, and how
- * a server figure is printed.
- */
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
@@ -144,11 +138,6 @@ describe('MoneyCards', () => {
   });
 
   it('caveats the figure the gap belongs to, not every card', () => {
-    // Two Full-Time requirements with no rates. They have no monthly billing
-    // at all — that is the shape of the product, not a gap — so only the
-    // hiring-fees card is affected. The old card drove its note from
-    // `roles_without_rates`, which cannot tell those two apart and
-    // would have blamed the monthly cards for a full-time pricing gap.
     render(<MemoryRouter><MoneyCards money={{
       ...money, hiring_fees: null, roles_without_rates: 2,
       unpriced: { hiring_fees_won: 2 },
@@ -229,8 +218,6 @@ describe('moneyNote — unknown, partial and complete', () => {
   });
 
   it('keeps a genuine zero a zero', () => {
-    // Priced, no won seats. Nothing is missing, so nothing is caveated — the
-    // card reads "$0 · billing − consultant pay", which is a measurement.
     expect(moneyNote(0, 0, 'billing − consultant pay')).toBe('billing − consultant pay');
   });
 });

@@ -1,7 +1,3 @@
-/**
- * The brief's three cases — account, lead, contact — share one layout. Lives
- * beside BriefPage.test.tsx (IR-7 treats every pages/*.tsx as a page).
- */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -87,7 +83,6 @@ describe('Brief cases', () => {
       const { unmount } = wrap(kind);
       await screen.findByRole('heading', { name: kind === 'accounts' ? 'Brief: Orinoco Foods' : 'Brief: Marcus Webb' });
       orders[kind] = sections();
-      // The person slot: People we know there for an account, About the prospect otherwise.
       expect(screen.queryByText('About the prospect') !== null).toBe(kind !== 'accounts');
       expect(screen.queryByText('People we know there') !== null).toBe(kind === 'accounts');
       unmount();
@@ -103,7 +98,6 @@ describe('Brief cases', () => {
     const card = (await screen.findByText('About the company')).closest('section') as HTMLElement;
     expect(within(card).getByRole('link', { name: 'Open the account' })).toHaveAttribute('href', '/accounts?account_id=acc-1');
     expect(within(card).queryByText(/the contact/)).toBeNull();
-    // The header still opens the contact itself.
     expect(screen.getAllByRole('link', { name: 'Open the contact' })[0]).toHaveAttribute('href', '/contacts?contact_id=r1');
   });
 

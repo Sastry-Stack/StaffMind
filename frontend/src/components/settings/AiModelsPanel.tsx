@@ -1,22 +1,3 @@
-/**
- * Settings › AI Models — per-org model configuration (ADR-010 Phase 2).
- *
- * Design intent: this screen changes which model runs the business, so it is
- * built to make the *consequences* legible rather than to look clever.
- *
- *  · The connection card leads, because a beautiful routing table above a
- *    gateway that cannot be reached is a lie. Status is earned by a real
- *    "Test connection" call, never assumed.
- *  · The API key is write-only. We render the mask the server returns and a
- *    field that submits only when the admin actually types a new secret —
- *    an empty box means "keep what you have", never "clear it".
- *  · Models come from a CURATED catalog, not free text: the platform has no
- *    behavioural evals yet, so an arbitrary model id could silently degrade
- *    every agent with nothing to catch it.
- *  · Routing is expressed as three jobs (extraction / narration / reasoning)
- *    with a plain-English description of each, because "AGT-05" means nothing
- *    to the person making the decision.
- */
 import { useEffect, useMemo, useState } from 'react';
 import {
   Bot, CheckCircle2, Cpu, Eye, EyeOff, Loader2, PlugZap, ShieldAlert,
@@ -49,7 +30,6 @@ const CLASS_ICON: Record<string, typeof Zap> = {
   reasoning: Cpu,
 };
 
-/** "Inherit" is a first-class choice, not an empty string in a dropdown. */
 const INHERIT = '__inherit__';
 
 export const AiModelsPanel = () => {
@@ -61,11 +41,9 @@ export const AiModelsPanel = () => {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
 
-  // Draft state — the form never mutates `cfg` directly so "unsaved changes"
-  // stays honest.
   const [enabled, setEnabled] = useState(false);
   const [baseUrl, setBaseUrl] = useState('');
-  const [apiKey, setApiKey] = useState('');       // '' = keep the stored key
+  const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [defaultModel, setDefaultModel] = useState('');
   const [routes, setRoutes] = useState<Record<string, string>>({});
@@ -114,8 +92,6 @@ export const AiModelsPanel = () => {
       const next = await LlmConfig.save({
         provider_kind: enabled ? 'openai_compat' : 'default',
         base_url: baseUrl.trim(),
-        // Only send the key when one was typed — an empty box must never
-        // wipe a working credential.
         api_key: apiKey.length > 0 ? apiKey : undefined,
         default_model: defaultModel,
         routes,
@@ -169,7 +145,6 @@ export const AiModelsPanel = () => {
 
   return (
     <div className="space-y-5">
-      {/* ── Provider: the decision that gates everything below ───────────── */}
       <section className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border p-5">
           <div className="flex min-w-0 items-start gap-3">
@@ -240,7 +215,6 @@ export const AiModelsPanel = () => {
               </div>
             </div>
 
-            {/* Connection status — earned, not assumed. */}
             <div
               className={cn(
                 'flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3',
@@ -287,7 +261,6 @@ export const AiModelsPanel = () => {
         )}
       </section>
 
-      {/* ── Routing: which model does which job ──────────────────────────── */}
       {enabled && (
         <section className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="border-b border-border p-5">
@@ -300,7 +273,6 @@ export const AiModelsPanel = () => {
           </div>
 
           <div className="divide-y divide-border">
-            {/* Default first: it is the fallback every unset row inherits. */}
             <ModelRow
               icon={Bot}
               label="Default"
@@ -334,7 +306,6 @@ export const AiModelsPanel = () => {
         </section>
       )}
 
-      {/* ── Commit bar ───────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-4">
         <p className="text-xs text-muted-foreground">
           {dirty

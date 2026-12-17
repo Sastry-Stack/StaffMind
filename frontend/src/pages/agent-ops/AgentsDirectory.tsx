@@ -1,10 +1,3 @@
-/**
- * Agent Ops · Agents — the roster directory + per-agent profile.
- *
- * Absorbs the old AI-Operations cockpit: registry (real names/descriptions),
- * per-agent live telemetry over the window, and the governance controls
- * (enable/disable, beta↔GA gate, effective thresholds). No confidence shown.
- */
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -94,7 +87,6 @@ const AgentsDirectory = () => {
           const selected = registry.find((r) => r.agent_id === selectedId) ?? filtered[0] ?? registry[0];
           return (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,20rem)_1fr]">
-              {/* Roster list */}
               <div className="space-y-2">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -138,7 +130,6 @@ const AgentsDirectory = () => {
                 </div>
               </div>
 
-              {/* Detail */}
               {selected && (
                 <AgentDetail
                   reg={selected}
@@ -177,7 +168,6 @@ const AgentDetail = ({
 
   return (
     <div className="space-y-5">
-      {/* Identity header */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4">
@@ -208,7 +198,6 @@ const AgentDetail = ({
         <p className="mt-4 text-sm text-foreground/90">{reg.description}</p>
       </div>
 
-      {/* Live telemetry */}
       <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground/70">Live telemetry · {windowLabel}</p>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -228,7 +217,6 @@ const AgentDetail = ({
         )}
       </div>
 
-      {/* Governance */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-card">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-muted-foreground" />
@@ -241,12 +229,6 @@ const AgentDetail = ({
             <Row label="Acceptance-rate floor" value={`${Math.round(reg.acceptance_rate_threshold * 100)}%`} />
             <Row label="Override-rate ceiling" value={`${Math.round(reg.override_rate_ceiling * 100)}%`} />
             <Row label="Cost ceiling / call" value={fmtUsd(reg.cost_ceiling_per_call_usd)} />
-            {/* Honest absence (rule 3 / F-15 spirit): these four threshold
-                values are recorded, audited POLICY — no code path gates on
-                them yet (the auto-demote watchdog is future work). What acts
-                today: enable/pause, the Beta/GA approval floor, the org-wide
-                AI budget, and the permanent customer-visible approval gate.
-                Say so, or leadership reads the numbers as live controls. */}
             <p className="pt-1 text-xs text-muted-foreground">
               Pause and the Beta/GA gate act immediately; the org AI budget is enforced
               per call. The threshold values above are recorded, audited policy for the

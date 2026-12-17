@@ -1,13 +1,3 @@
-/**
- * Staffing create / edit dialogs — Account, Contact, Lead, Requirement,
- * Convert-lead and Reopen-requirement — matching the V1 screens.
- *
- * Every dialog is a shadcn Dialog (rule 10), every field refusal goes through
- * `useFieldGuard` + `<FieldError>` (rule 12: the toast says WHAT, the
- * highlight says WHERE), and no submit button disables itself for an empty
- * field — only for work in flight. Accounts and contacts write through the
- * SHARED /accounts and /contacts APIs; leads and requirements through /staffing.
- */
 import { useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -78,7 +68,6 @@ export const AGREEMENT_OPTIONS = [
   { value: 'none', label: 'No agreement yet' },
 ];
 
-// ─── Account ─────────────────────────────────────────────────────────────────
 
 export type StaffingAccountRow = Record<string, unknown> & { id?: string };
 
@@ -88,7 +77,6 @@ export const StaffingAccountDialog = ({
   open: boolean;
   onClose: () => void;
   onSaved: (id: string) => void;
-  /** Present = edit. */
   account?: StaffingAccountRow | null;
 }) => {
   const editing = !!account?.id;
@@ -104,14 +92,6 @@ export const StaffingAccountDialog = ({
   const [ends, setEnds] = useState('');
   const [about, setAbout] = useState('');
   const [busy, setBusy] = useState(false);
-  // Srikanth, 2026-11-30: "the document upload for MSA is directly not in
-  // place in the new account creation. But then they should be able to upload
-  // the documents."
-  //
-  // On CREATE the account does not exist yet, so there is nothing to attach a
-  // file to — the file is held here and uploaded once the account has an id.
-  // On EDIT the record exists and the canonical `AttachmentPanel` does the
-  // job, so this input is create-only rather than a second uploader.
   const [msaFile, setMsaFile] = useState<File | null>(null);
   const guard = useFieldGuard<'name' | 'region' | 'ends'>();
 
@@ -163,10 +143,6 @@ export const StaffingAccountDialog = ({
       const savedId = String((saved as { id?: string }).id ?? account?.id ?? '');
       toast.success(editing ? 'Account updated' : `Account "${name.trim()}" created`);
 
-      // The account is SAVED by this point. If the attachment fails, the
-      // account still exists — so this reports its own failure rather than
-      // letting one toast imply both worked, and never rolls back a record
-      // the user successfully created because a file did not upload.
       if (msaFile && savedId) {
         try {
           await uploadDocument({
@@ -289,7 +265,6 @@ export const StaffingAccountDialog = ({
   );
 };
 
-// ─── Contact ─────────────────────────────────────────────────────────────────
 
 export const StaffingContactDialog = ({
   open, onClose, onSaved, contact, defaultAccountId, defaultHiringManager = false,
@@ -425,10 +400,7 @@ export const StaffingContactDialog = ({
   );
 };
 
-// ─── Lead ────────────────────────────────────────────────────────────────────
 
-/** Where a new lead STARTS (0115) - an exclusive choice, each branch asking
- *  only for what it needs (CLAUDE.md rule 11). The server checks the same. */
 export const LEAD_STARTS: { value: StaffingLeadStart; label: string; hint: string }[] = [
   { value: 'account', label: 'An account', hint: 'A company we know; the hiring manager can come later' },
   { value: 'contact', label: 'A contact', hint: 'A person at one of our accounts' },
@@ -445,8 +417,6 @@ export const StaffingLeadDialog = ({
   lead?: StaffingLead | null;
   defaultAccountId?: string;
   defaultHiringManagerId?: string;
-  /** Prefills the description of a NEW lead — e.g. the "Upcoming projects"
-   *  a meeting surfaced (Log activity → "+ Create lead from this"). */
   defaultDescription?: string;
 }) => {
   const { user } = useAuth();
@@ -483,8 +453,6 @@ export const StaffingLeadDialog = ({
     setOwnerId(lead?.owner_user_id ?? user?.id ?? '');
     setUnassigned(false);
     setDesc(lead?.description ?? defaultDescription ?? '');
-    // A lead opened from a hiring manager or an account already says where it
-    // starts; a blank form asks.
     setStart(defaultHiringManagerId ? 'account_hm' : defaultAccountId ? 'account' : '');
     setContactId('');
     guard.clear();
@@ -509,7 +477,6 @@ export const StaffingLeadDialog = ({
     if (badMoney) return guard.block(badMoney.key, `${badMoney.label} must be a number of 0 or more.`);
     guard.clear();
     setBusy(true);
-    // The estimates the type uses, as est_* fields (blank = not known yet).
     const est = Object.fromEntries(
       Object.entries(moneyPayload(stype, money, LEAD_MONEY_INPUTS)).map(([k, v]) => [`est_${k}`, v]),
     );
@@ -567,7 +534,6 @@ export const StaffingLeadDialog = ({
                       data-testid={`lead-start-${o.value}`}
                       onClick={() => {
                         setStart(o.value); setContactId('');
-                        // A new company is created here, never picked.
                         if (o.value === 'new_company' || start === 'new_company') { setAccountId(''); setHmId(''); }
                       }}
                       className={cn('rounded-lg border px-3 py-2 text-left text-sm transition-colors',
@@ -687,22 +653,15 @@ export const StaffingLeadDialog = ({
         defaultHiringManager
         onSaved={(id) => { setHmId(id); setHmReload((k) => k + 1); }}
       />
-      {/* "Something new": the ONE Staffing account create (rule 12). */}
       <StaffingAccountDialog open={showNewCompany} onClose={() => setShowNewCompany(false)}
         onSaved={(id) => { setAccountId(id); setHmId(''); }} />
     </>
   );
 };
 
-// ─── Close a lead Won → its requirements (screen 4c) ─────────────────────────
-//
-// The lead's win and the requirements behind it are ONE act, which is why
-// this is a dialog and not a status change: a win with no requirements
-// behind it is a claim rather than an outcome.
 
 type Row = {
   title: string; staffing_type: string; positions: string; start_date: string; months: string; money: MoneyValues;
-  /** Who works this role ("Working this role", 2026-12-10) - optional. */
   team: string[];
 };
 const blankRow = (t = '', money: MoneyValues = {}): Row => ({ title: '', staffing_type: t, positions: '1', start_date: '', months: '', money, team: [] });
@@ -716,38 +675,15 @@ export const ConvertLeadDialog = ({
   onConverted: (lead: StaffingLead) => void;
 }) => {
   const [rows, setRows] = useState<Row[]>([blankRow()]);
-  // The ENGAGEMENT's name, which is not the same thing as a role's.
-  //
-  // Before this field existed, the one name you typed was written to BOTH
-  // levels, so every converted lead produced a requirement and a role with
-  // identical names — and the second level only became visible on the detail
-  // page afterwards, where "+ Add role" asks for a role name on its own.
   const [title, setTitle] = useState('');
-  // Whether the first role's name has been typed by hand. Until it has, it
-  // MIRRORS the engagement name: one role is the ordinary case and
-  // "Mainframe Developer" is a fine name for both, so the common path is
-  // still one field. It mirrors visibly rather than being copied on the
-  // server, which is what made the duplication impossible to notice.
   const [roleTouched, setRoleTouched] = useState(false);
   const [busy, setBusy] = useState(false);
-  // rule 12: ONE refusal mechanism. This dialog used to carry its own —
-  // `bad`/`setBad` plus a toast, a getElementById and a manual scrollIntoView
-  // — which reproduced guard.block() without the accessible half: none of its
-  // ~7 blockable fields rendered a <FieldError>, so a screen-reader user was
-  // told nothing at all. Dynamic string keys (`convert-title-0`) are why the
-  // guard is parameterised on `string` here rather than a literal union.
   const guard = useFieldGuard<string>();
-  // A requirement is a CONFIRMED need: when the lead has no hiring manager
-  // yet, it is picked (or added) here. Only Enterprise Account roles may go
-  // without one (staffing_rules.HIRING_MANAGER_OPTIONAL_TYPES).
   const leadHasHm = !!lead.hiring_manager_contact_id;
   const [hmId, setHmId] = useState('');
   const [showNewHm, setShowNewHm] = useState(false);
   const [hmReload, setHmReload] = useState(0);
   const needsHm = rows.some((r) => r.staffing_type && r.staffing_type !== 'enterprise_account');
-  // "Working this role" per role: the SAME roster and the SAME multi-select
-  // the Team dialog uses (rule 12); the server stores it exactly as the Team
-  // dialog would. Optional - a role can be handed to recruiting later.
   const [people, setPeople] = useState<EntityOption[]>([]);
   const [peopleLoading, setPeopleLoading] = useState(false);
   const [peopleError, setPeopleError] = useState<string | null>(null);
@@ -764,15 +700,12 @@ export const ConvertLeadDialog = ({
   }, [open]);
   const updTeam = (i: number, ids: string[]) => setRows((p) => p.map((r, j) => (j === i ? { ...r, team: ids } : r)));
 
-  // The lead's estimate pre-fills a row of the lead's own type.
   const leadMoney = moneyValuesFromLead(lead);
   const rowFor = (t: string) => blankRow(t, t && t === lead.staffing_type ? leadMoney : {});
 
   useEffect(() => {
     if (open) {
       setRows([rowFor(lead.staffing_type ?? '')]);
-      // The lead's subject IS the engagement, already agreed with the client
-      // ("Java backend developers"). Starting blank would make you retype it.
       setTitle(lead.subject ?? '');
       setRoleTouched(false);
       guard.clear();
@@ -782,15 +715,11 @@ export const ConvertLeadDialog = ({
   }, [open, lead.staffing_type, lead.subject]);
 
   const total = rows.reduce((s, r) => s + (Number(r.positions) || 0), 0);
-  // What the first role is called when nobody has typed one: the engagement
-  // name. Only while it is untouched AND it is the only role — a second role
-  // means the two levels genuinely differ and the mirror would be a lie.
   const mirrored = (i: number) => roleNameFor(i, rows[i].title, title, roleTouched, rows.length);
   const upd = (i: number, k: Exclude<keyof Row, 'money'>, v: string) => {
     if (k === 'title' && i === 0) setRoleTouched(true);
     setRows((p) => p.map((r, j) => {
       if (j !== i) return r;
-      // A new type keeps nothing of the old type's rates.
       if (k === 'staffing_type') return { ...r, staffing_type: v, money: v === lead.staffing_type ? leadMoney : {} };
       return { ...r, [k]: v };
     }));
@@ -850,10 +779,6 @@ export const ConvertLeadDialog = ({
   const cell = 'rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:border-primary';
 
   const addRole = () => {
-    // Commit the mirror before the second role arrives. The mirror is only
-    // honest while there is one role, so without this the first row's name
-    // would blank itself the moment you added a second — a field emptying on
-    // a click you made somewhere else.
     const first = mirrored(0);
     const next = rows.length;
     setRoleTouched(true);
@@ -861,8 +786,6 @@ export const ConvertLeadDialog = ({
       ...p.map((r, j) => (j === 0 ? { ...r, title: first } : r)),
       rowFor(lead.staffing_type ?? ''),
     ]);
-    // The new role is added at the BOTTOM while the button is at the top, so
-    // bring it into view and put the cursor in its name.
     setTimeout(() => {
       const el = document.getElementById(`convert-title-${next}`) as HTMLInputElement | null;
       el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -878,9 +801,6 @@ export const ConvertLeadDialog = ({
           <DialogTitle>Close this lead as won</DialogTitle>
           <DialogDescription>The lead becomes one opportunity, with a requirement for each kind of person it needs. Each requirement can be a different type; the rate fields follow the type.</DialogDescription>
         </DialogHeader>
-        {/* 2026-12-10: the actions sit in a bar PINNED to the top of the form -
-            with several roles the old bottom row meant scrolling down to add
-            another role or to finish. */}
         <div className="sticky -top-6 z-10 -mx-6 flex flex-wrap items-center gap-3 border-b border-border bg-background px-6 py-3"
           data-testid="convert-actions">
           <div className="mr-auto text-sm font-medium" data-testid="convert-summary">
@@ -905,10 +825,6 @@ export const ConvertLeadDialog = ({
         </div>
         <div>
           <label htmlFor="convert-title" className={LABEL_CLS}>Opportunity name *</label>
-          {/* 255, because a title column is 255 and a lead SUBJECT may be
-              500 — the field is prefilled from one and saved into the other,
-              so without this a long subject would be refused by the server
-              over a name the user never typed. */}
           <input id="convert-title" value={title} maxLength={255}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Mainframe modernization" {...guard.mark('convert-title')}
@@ -947,10 +863,6 @@ export const ConvertLeadDialog = ({
               <th className="w-8" />
             </tr>
           </thead>
-            {/* 2026-12-10: each role is its OWN block - a numbered badge
-                spanning both its lines, alternating shading, and a heavier rule
-                between roles - so "which line belongs to which role" is never
-                a question once there are two or more. */}
             {rows.map((r, i) => (
               <tbody key={i} data-testid={`convert-role-${i}`}
                 className={cn('border-t-2 border-border', i % 2 === 1 && 'bg-muted/40')}>
@@ -1029,12 +941,6 @@ export const ConvertLeadDialog = ({
         <p className="text-xs text-muted-foreground">
           Each requirement carries its own type, rates and stage. Account, hiring manager and owner carry over from the lead.
         </p>
-        {/* The accessible half of every refusal in this dialog. One instance is
-            enough and is not a shortcut: the guard blocks exactly one field at
-            a time, and this renders under THAT field's errorId, which is what
-            its `aria-describedby` points at. A per-cell copy would be dead
-            markup for every row but one, and the row fields are dynamic
-            (`convert-title-0`), so there is no fixed set to enumerate. */}
         {guard.blocked && <FieldError guard={guard} field={guard.blocked.field} />}
       </DialogContent>
     </Dialog>
@@ -1049,7 +955,6 @@ export const ConvertLeadDialog = ({
   );
 };
 
-// ─── Requirement (create one / edit) ─────────────────────────────────────────
 
 export const RequirementDialog = ({
   open, onClose, onSaved, requirement, defaultAccountId, leadId,
@@ -1059,7 +964,6 @@ export const RequirementDialog = ({
   onSaved: (r: StaffingRequirement) => void;
   requirement?: StaffingRequirement | null;
   defaultAccountId?: string;
-  /** Add a requirement to a lead that is already Closed Won. */
   leadId?: string;
 }) => {
   const { user } = useAuth();
@@ -1067,10 +971,6 @@ export const RequirementDialog = ({
   const [accountId, setAccountId] = useState('');
   const [hmId, setHmId] = useState('');
   const [title, setTitle] = useState('');
-  // The first role's name, which is NOT the engagement's. Until it is typed
-  // it mirrors `title` (see the field below). Create only: this dialog edits
-  // the ENGAGEMENT, and a role's own name, type and rates are edited on the
-  // role itself.
   const [roleTitle, setRoleTitle] = useState('');
   const [roleTouched, setRoleTouched] = useState(false);
   const [stype, setStype] = useState('');
@@ -1122,8 +1022,6 @@ export const RequirementDialog = ({
     const role = roleNameFor(0, roleTitle, title, roleTouched, 1).trim();
     if (!editing && !role) return guard.block('role', 'Name the requirement — "QA Engineer", not "Requirement 2".');
     if (!stype) return guard.block('type', 'Pick the opportunity type.');
-    // A confirmed need has someone who confirmed it — only Enterprise Account
-    // may go without (staffing_rules.HIRING_MANAGER_OPTIONAL_TYPES).
     if (!leadId && !hmId && stype !== 'enterprise_account') {
       return guard.block('hm', 'Pick the hiring manager who confirmed this need. Only Enterprise Account opportunities may go without one.');
     }
@@ -1147,9 +1045,6 @@ export const RequirementDialog = ({
       const saved = editing
         ? await Staffing.updateRequirement(requirement!.id, { ...common, hiring_manager_contact_id: hmId || null })
         : await Staffing.createRequirement({
-            // `title` names the ENGAGEMENT; the role sits beneath it in
-            // `roles`. Sending one flat name, as this did before, had the
-            // server write it to both levels.
             title: title.trim(),
             roles: [{ ...common, title: role, positions: n }],
             account_id: leadId ? null : accountId, lead_id: leadId ?? null,
@@ -1192,11 +1087,6 @@ export const RequirementDialog = ({
               </div>
             </div>
           )}
-          {/* The ENGAGEMENT and the ROLE are two names, not one.
-              This was a single "Role *" field whose value the server wrote to
-              BOTH levels, so every requirement held a role of the same name —
-              and the second level only appeared on the detail page afterwards,
-              where "+ Add role" asks for a role name on its own. */}
           <div>
             <label htmlFor="req-title" className={LABEL_CLS}>Opportunity name *</label>
             <input id="req-title" value={title} maxLength={255} onChange={(e) => setTitle(e.target.value)}
@@ -1210,20 +1100,9 @@ export const RequirementDialog = ({
             <FieldError guard={guard} field="title" />
           </div>
           <div className="grid grid-cols-6 gap-3">
-            {/* CREATE only. A requirement that exists has roles of its own, each
-                with its own name — editing one here would be editing which?
-                Rendering it disabled, showing the ENGAGEMENT's name in a field
-                labelled "Role", would restate the very confusion this split
-                removed. The role list on the detail page is where a role is
-                renamed. */}
             {!editing && (
               <div className="col-span-3">
                 <label htmlFor="req-role" className={LABEL_CLS}>Requirement *</label>
-                {/* Follows the requirement name until it is typed: one role is
-                    the ordinary case, and making you write the same words twice
-                    is the friction this split set out to remove. It mirrors
-                    VISIBLY — the server copying it silently is what made the
-                    duplication impossible to notice. */}
                 <input id="req-role" value={roleNameFor(0, roleTitle, title, roleTouched, 1)}
                   onChange={(e) => { setRoleTouched(true); setRoleTitle(e.target.value); }}
                   {...guard.mark('role')} placeholder="e.g. Mainframe Developer"
@@ -1313,7 +1192,6 @@ export const RequirementDialog = ({
   );
 };
 
-// ─── Reopen a requirement ("if a closed requirement comes back") ─────────────
 
 export const ReopenRequirementDialog = ({
   open, onClose, onSave,

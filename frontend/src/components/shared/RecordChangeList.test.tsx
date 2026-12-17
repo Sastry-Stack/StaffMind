@@ -1,19 +1,3 @@
-/**
- * RecordChangeList / RecordHistoryCard — the record-level audit history.
- *
- * THE RULE THESE EXIST TO HOLD. A "previous value" is three different things,
- * and they must never render alike:
- *
- *   a real value      -> the value
- *   recorded as empty -> "(empty)"      the field WAS blank before
- *   never recorded    -> "not recorded" nobody captured a before-value
- *
- * Only ~14 of the ~215 audit write sites capture a prior value, so the third
- * case is the common one. Rendering it as a blank would tell the reader the
- * field used to be empty — a confident falsehood on a screen whose whole
- * purpose is to be trusted. The first test asserts all three in ONE render so
- * the distinction cannot quietly collapse into two.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -30,9 +14,6 @@ import { Audit } from '@/lib/api/endpoints';
 
 const api = Audit as unknown as { record: ReturnType<typeof vi.fn> };
 
-/** Radix TabsTrigger switches on mousedown; a bare click does nothing in jsdom.
- *  No existing test in this repo drives a Radix tab, so there was no convention
- *  to copy — this is it. */
 const selectTab = (el: HTMLElement) => {
   fireEvent.mouseDown(el);
   fireEvent.click(el);
@@ -71,7 +52,6 @@ beforeEach(() => {
   api.record.mockReset();
 });
 
-// ── the three previous-value renderings ────────────────────────────────────
 
 describe('a previous value has three distinct meanings', () => {
   it('renders a value, "(empty)" and "not recorded" differently in one view', () => {
@@ -83,10 +63,9 @@ describe('a previous value has three distinct meanings', () => {
       ],
     })]} />);
 
-    expect(screen.getByText('1000')).toBeTruthy();      // a real prior value
-    expect(screen.getByText('(empty)')).toBeTruthy();     // WAS blank
-    expect(screen.getByText('not recorded')).toBeTruthy(); // never captured
-    // and the two "nothing" cases are not the same string
+    expect(screen.getByText('1000')).toBeTruthy();
+    expect(screen.getByText('(empty)')).toBeTruthy();
+    expect(screen.getByText('not recorded')).toBeTruthy();
     expect(screen.queryAllByText('(empty)')).toHaveLength(1);
     expect(screen.queryAllByText('not recorded')).toHaveLength(1);
   });
@@ -107,7 +86,6 @@ describe('a previous value has three distinct meanings', () => {
   });
 });
 
-// ── lifecycle rows ─────────────────────────────────────────────────────────
 
 describe('a lifecycle row is not dressed up as a diff', () => {
   it('renders the sentence with no diff block and no filler', () => {
@@ -121,8 +99,6 @@ describe('a lifecycle row is not dressed up as a diff', () => {
   });
 
   it('names the child record a rolled-up event actually happened to', () => {
-    // A proposal event shown on its parent deal must say so, or it is
-    // indistinguishable from an edit to the deal itself.
     render(<ChangeRows entries={[entry({
       action: 'quote.drafted', action_label: 'Proposal drafted',
       category: 'lifecycle', entity_type: 'quotes', entity_label: 'Proposal v2',
@@ -140,7 +116,6 @@ describe('a lifecycle row is not dressed up as a diff', () => {
   });
 });
 
-// ── paging: server-side, and never a silent cap ────────────────────────────
 
 describe('paging is server-side and states its own limits', () => {
   it('shows how many of how many, and loads older by real offset', async () => {
@@ -152,7 +127,6 @@ describe('paging is server-side and states its own limits', () => {
     fireEvent.click(screen.getByRole('button', { name: /load older/i }));
 
     await waitFor(() => expect(screen.getByText('Older thing')).toBeTruthy());
-    // APPENDED, not replaced — the first page is still on screen.
     expect(screen.getByText('Details updated')).toBeTruthy();
     expect(api.record).toHaveBeenLastCalledWith(
       expect.objectContaining({ offset: 1, limit: 1 }),
@@ -176,7 +150,6 @@ describe('paging is server-side and states its own limits', () => {
   });
 });
 
-// ── system events: hidden, but reachable ───────────────────────────────────
 
 describe('sync and automated events', () => {
   it('are excluded by default and requested explicitly', async () => {
@@ -205,7 +178,6 @@ describe('sync and automated events', () => {
   });
 });
 
-// ── empty vs failure ───────────────────────────────────────────────────────
 
 describe('empty is not failure', () => {
   it('an empty history reads as "no changes", not an error', async () => {
@@ -221,7 +193,6 @@ describe('empty is not failure', () => {
   });
 });
 
-// ── the card ───────────────────────────────────────────────────────────────
 
 describe('RecordHistoryCard', () => {
   const renderCard = (props: Record<string, unknown> = {}) => {
@@ -242,7 +213,6 @@ describe('RecordHistoryCard', () => {
     api.record.mockResolvedValue(page([entry()], 1));
     renderCard();
     expect(screen.getByText('THE ACTIVITY LIST')).toBeTruthy();
-    // Lazy: opening a record must not cost an extra request.
     expect(api.record).not.toHaveBeenCalled();
 
     selectTab(screen.getByTestId('tab-record-changes'));
@@ -272,12 +242,8 @@ describe('RecordHistoryCard', () => {
   });
 });
 
-// ── structural guards: things a refactor would silently undo ───────────────
 
 describe('structure', () => {
-  // Comments stripped first: the card's doc block NAMES ActivityTimeline and
-  // WorkspaceTimeline to explain why `activity` is a prop, and asserting
-  // against prose would fail on the component's own explanation.
   const strip = (s: string) =>
     s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const CARD = strip(readFileSync(join(__dirname, 'RecordHistoryCard.tsx'), 'utf8'));
@@ -285,7 +251,6 @@ describe('structure', () => {
 
   it('reuses ui/tabs rather than adding a fourth tab pattern', () => {
     expect(CARD).toContain("@/components/ui/tabs");
-    // The codebase already carries three hand-rolled strips; no more.
     expect(CARD).not.toMatch(/border-b-2/);
   });
 
@@ -301,7 +266,6 @@ describe('structure', () => {
   });
 
   it('does not humanize codes or resolve ids on the client', () => {
-    // Five context shapes and bare-UUID FKs are settled server-side, once.
     expect(LIST).not.toMatch(/replace\(\/_\/g/);
     expect(LIST).not.toMatch(/\baction_label\s*=/);
   });

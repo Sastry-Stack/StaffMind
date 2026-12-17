@@ -1,11 +1,3 @@
-/**
- * Close Won — "Working this role" on each role (2026-12-10).
- *
- * Each role of the new opportunity can be handed to its people as the lead is
- * closed won, with the SAME roster and multi-select the Team dialog uses. The
- * team is optional (a role can be handed to recruiting later) and travels as
- * that role's `assignee_ids` - never mixed up between roles.
- */
 import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -90,12 +82,10 @@ describe('Close Won — actions on top (2026-12-10)', () => {
     render(<ConvertLeadDialog open onClose={() => {}} lead={LEAD} onConverted={() => {}} />);
     const bar = await screen.findByTestId('convert-actions');
     const firstRow = screen.getByTestId('convert-row-0');
-    // The bar comes BEFORE the roles in the page order.
     expect(bar.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const name of [/Add requirement/, /^Cancel$/, /^Close Won$/]) {
       expect(bar.querySelector('button') && [...bar.querySelectorAll('button')].some((b) => name.test(b.textContent ?? ''))).toBe(true);
     }
-    // Only one Add role / Close Won on the form - no second copy at the bottom.
     expect(screen.getAllByRole('button', { name: /Add requirement/ })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Close Won' })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /Add requirement/ }));

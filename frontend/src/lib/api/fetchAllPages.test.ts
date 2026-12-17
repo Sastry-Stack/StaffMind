@@ -11,13 +11,12 @@ const server = (n: number, pageSize = 200) =>
 
 describe('fetchAllPages', () => {
   it('reads the whole population, not the first page', async () => {
-    // The bug: analytics computed from 200 of 732 rows.
     const f = server(732);
     const out = await fetchAllPages<number>(f);
     expect(out.items).toHaveLength(732);
     expect(out.total).toBe(732);
     expect(out.truncated).toBe(false);
-    expect(f).toHaveBeenCalledTimes(4);   // 200+200+200+132
+    expect(f).toHaveBeenCalledTimes(4);
   });
 
   it('stops on a short page without needing a total', async () => {
@@ -35,8 +34,6 @@ describe('fetchAllPages', () => {
   });
 
   it('is bounded, and SAYS so rather than pretending it read everything', async () => {
-    // A very large org must not fire hundreds of requests — and the caller has
-    // to be able to tell the user it is showing part of the book.
     const out = await fetchAllPages<number>(server(5000), { maxRows: 600 });
     expect(out.items).toHaveLength(600);
     expect(out.truncated).toBe(true);

@@ -6,33 +6,16 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 
-/**
- * The ONE account menu (rule 12) — identity + role + Timezone + Settings +
- * Log Out. Rendered behind two triggers: the top-right avatar (D365-standard
- * account control) and the sidebar-footer identity block. The Timezone dialog
- * and the logout handler live ONCE in the parent (AppLayout) and are invoked
- * via `onOpenTimezone` / `onLogout`, so there is a single implementation of
- * each — this component only lays out the menu.
- */
 export interface UserMenuProps {
-  /** The clickable element that opens the menu (avatar button or identity row). */
   trigger: ReactNode;
   displayName: string;
   displayEmail: string;
   prettyRole: string;
-  /** Whether this role may reach the admin Settings page. */
   canAccessSettings: boolean;
-  /** Which line of business this session is looking at. */
   division?: 'services' | 'staffing';
-  /** Human label for it ("Services" / "Talent Solutions"). */
   divisionLabel?: string;
-  /** Only an org/super admin may look at the other division. When absent the
-   *  menu still SHOWS the current one — knowing which product you are in is
-   *  not an administrator's privilege. */
   onSwitchDivision?: (d: 'services' | 'staffing') => void;
-  /** Open the shared Timezone dialog (owned by the parent). */
   onOpenTimezone: () => void;
-  /** Sign out (owned by the parent). */
   onLogout: () => void;
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
@@ -70,15 +53,6 @@ export function UserMenu({
             {prettyRole}
           </span>
         </DropdownMenuItem>
-        {/* Division (0098). This lived as a Services|Staffing tab pair pinned
-            beside the logo — the most prominent control in the product, for a
-            setting almost nobody may change and nobody changes twice a day.
-            It belongs with identity: "which company am I, which role am I,
-            which side of the business am I looking at".
-
-            Shown to EVERYONE in a division, switchable only by an admin. A
-            recruiter cannot change it, but they should still be able to see
-            what they are in. */}
         {division ? (
           <>
             <DropdownMenuSeparator />
@@ -110,8 +84,6 @@ export function UserMenu({
           </>
         ) : null}
         <DropdownMenuSeparator />
-        {/* Personal timezone — EVERY role (self-scoped PATCH /me). preventDefault
-            keeps focus off the closing menu; the parent opens the dialog. */}
         <DropdownMenuItem
           className="gap-2"
           onSelect={(e) => { e.preventDefault(); onOpenTimezone(); }}

@@ -1,13 +1,3 @@
-/**
- * AIActivityCard — the atom of the AI Operations Center's live/recent agent
- * activity, and of any "an AI employee did X" surface.
- *
- * Answers the enterprise success questions in one card: WHAT happened, WHICH
- * AI employee, its STATUS, the EVIDENCE, whether it needs APPROVAL, and the
- * LLM cost/latency behind it. Presentational only — the caller supplies real
- * telemetry / AgentDecision data; this invents nothing (no fake AI, no fake
- * metrics). Composes AgentBadge + StatusBadge + TrustIndicator + EvidencePill.
- */
 import * as React from 'react';
 import { Clock, Cpu, DollarSign, Gauge } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -23,25 +13,17 @@ export interface AIActivityMetrics {
 }
 
 export interface AIActivityCardProps {
-  /** AI employee display name. */
   agentName: string;
   agentCode?: string;
   agentGlyph?: string;
   agentStatus?: AgentStatus;
-  /** What the agent did / is doing. */
   title: React.ReactNode;
   detail?: React.ReactNode;
-  /** Humanised timestamp (e.g. "2m ago"). */
   timestamp?: React.ReactNode;
-  /** Run / decision status (executed, pending, failed…). */
   status?: string;
-  /** Governed autonomy level for this action (L0–L4). */
   autonomyLevel?: AutonomyLevel;
-  /** Real LLM metrics — each field renders only when provided. */
   metrics?: AIActivityMetrics;
-  /** Provenance / evidence chips (e.g. <EvidencePill>s). */
   evidence?: React.ReactNode;
-  /** Action slot (e.g. Review / Approve). */
   actions?: React.ReactNode;
   onClick?: () => void;
   className?: string;

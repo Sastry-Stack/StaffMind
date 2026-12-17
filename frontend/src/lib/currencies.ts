@@ -1,27 +1,3 @@
-/**
- * Single source of truth for currency options (rule 12) — the Create/Edit Lead
- * modals, the Opportunity Create wizard, Regions admin, and any future form
- * that needs ISO 4217 codes.
- *
- * TWO lists, because the server enforces two different rules:
- *
- *   * `CURRENCY_OPTIONS` — the full ISO set. Opportunity / lead / quote
- *     currency is validated only as `min_length=3, max_length=3`
- *     (`src/schemas/opportunity.py`, `src/schemas/lead.py`), so anything here
- *     saves.
- *   * `REGION_CURRENCY_OPTIONS` — the 30 codes a REGION may use. The backend
- *     keeps an explicit allow-list (`_ALLOWED_CURRENCIES` in
- *     `src/schemas/region.py`) precisely so a well-formed typo cannot land in
- *     production reports, and 422s everything else.
- *
- * That distinction was previously undocumented and got the region forms wrong:
- * they offered all 156 codes as free-text suggestions and told the admin "any
- * code accepted", so 126 of the suggestions failed on save. Region forms must
- * use `REGION_CURRENCY_OPTIONS` and a <select> — never free text.
- *
- * Drift is caught by `tests/test_currency_list_parity.py`, which fails the
- * build if `REGION_CURRENCY_CODES` and the server allow-list disagree.
- */
 
 export interface CurrencyOption {
   code: string;
@@ -187,22 +163,8 @@ export const CURRENCY_OPTIONS: CurrencyOption[] = [
   { code: 'ZWL', name: 'Zimbabwean Dollar' },
 ];
 
-/**
- * Renders the option text used in <datalist> suggestions and <select> labels:
- *   "USD — US Dollar"
- * The input value remains the bare 3-letter code (datalist quirk: option text
- * shows in the suggestion popup, but `value` is what's inserted into the input).
- */
 export const formatCurrencyOption = (c: CurrencyOption): string => `${c.code} — ${c.name}`;
 
-/**
- * The currencies a REGION may be created/updated with.
- *
- * MIRRORS `_ALLOWED_CURRENCIES` in `src/schemas/region.py` — keep the two in
- * step or `tests/test_currency_list_parity.py` fails. Anything outside this
- * set is refused by the API with a 422, so offering it in a picker would only
- * ever produce a dead end.
- */
 export const REGION_CURRENCY_CODES: readonly string[] = [
   'AED', 'AUD', 'BRL', 'CAD', 'CHF', 'CNY', 'DKK', 'EUR', 'GBP', 'HKD',
   'IDR', 'ILS', 'INR', 'JPY', 'KRW', 'MXN', 'MYR', 'NOK', 'NZD', 'PHP',
@@ -211,12 +173,9 @@ export const REGION_CURRENCY_CODES: readonly string[] = [
 
 const _regionCodeSet = new Set(REGION_CURRENCY_CODES);
 
-/** Region-allowed currencies, with their names taken from the ONE list above
- *  so a code is never described two different ways. Sorted by code. */
 export const REGION_CURRENCY_OPTIONS: CurrencyOption[] = CURRENCY_OPTIONS
   .filter((c) => _regionCodeSet.has(c.code))
   .sort((a, b) => a.code.localeCompare(b.code));
 
-/** True when the API will accept this code as a region default currency. */
 export const isRegionCurrency = (code: string): boolean =>
   _regionCodeSet.has(code.trim().toUpperCase());

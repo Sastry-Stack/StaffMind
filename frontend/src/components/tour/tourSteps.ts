@@ -1,43 +1,18 @@
-/**
- * Product-tour content — PURE data + resolution rules, no React, no DOM.
- *
- * Two kinds of tour:
- *   • `app`  — the global chrome (nav, search, notifications, StaffMind, account).
- *              Runs once automatically for a first-time user.
- *   • a ROUTE tour — what THIS page is for and how to work it. Launched on
- *              demand from the header, because an existing user's problem is
- *              rarely the chrome; it's "what is this screen telling me?"
- *
- * Steps address the DOM through `data-tour="…"` attributes rather than CSS
- * classes or structure. A class is a styling decision that changes freely; a
- * data-tour hook is an explicit contract, so a refactor can't silently point a
- * tour at nothing.
- *
- * HONESTY RULE: a page with no authored tour offers none — no invented
- * "welcome!" filler. `tourForPath` returns null and the header says so.
- */
 
 export type TourStep = {
-  /** Value of the target's `data-tour` attribute. */
   target: string;
   title: string;
   body: string;
-  /** Preferred placement; the engine flips/clamps if it won't fit. */
   placement?: 'top' | 'bottom' | 'left' | 'right';
-  /** Navigate here before showing the step. Lets one tour span the whole app;
-   *  a step with a route is kept during resolution even though its target
-   *  cannot exist yet (see `resolveSteps`). */
   route?: string;
 };
 
 export type Tour = {
   id: string;
-  /** Shown in the header menu and as the tour's heading. */
   label: string;
   steps: TourStep[];
 };
 
-/** The global chrome — the one tour a brand-new user gets automatically. */
 export const APP_TOUR: Tour = {
   id: 'app',
   label: 'Get started: the basics',
@@ -81,7 +56,6 @@ export const APP_TOUR: Tour = {
   ],
 };
 
-/** Page tours, keyed by route path. Add a route here to give it a tour. */
 export const ROUTE_TOURS: Record<string, Tour> = {
   '/today': {
     id: 'today',
@@ -191,8 +165,6 @@ export const ROUTE_TOURS: Record<string, Tour> = {
   },
 };
 
-/** The tour for a route, or null when that page has none authored yet.
- *  Exact match wins; dynamic routes fall back to a prefix match. */
 export function tourForPath(pathname: string): Tour | null {
   const exact = ROUTE_TOURS[pathname];
   if (exact) return exact;
@@ -200,35 +172,19 @@ export function tourForPath(pathname: string): Tour | null {
   return hit ? (DYNAMIC_TOURS[hit.tourKey] ?? null) : null;
 }
 
-/** localStorage key for "this tour has been completed or skipped".
- *  Mirrors the `staffmind.*` convention already used by Day0Checklist. */
 export const seenKey = (tourId: string) => `staffmind.tour.seen.${tourId}`;
 
-/** Drop steps whose target isn't on screen.
- *
- *  Targets legitimately go missing: role-gating hides nav entries and panels,
- *  an empty queue renders no filter strip. Showing a step pointing at nothing
- *  would be worse than skipping it, so resolution is the engine's contract and
- *  is tested as such. `exists` is injected to keep this pure.
- */
 export function resolveSteps(
   steps: TourStep[],
   exists: (target: string) => boolean,
 ): TourStep[] {
-  // A step carrying a `route` is on ANOTHER page — its target legitimately does
-  // not exist yet, so it must survive resolution and be judged after the
-  // engine navigates (the engine skips it if the target never appears).
   return steps.filter((s) => !!s.route || exists(s.target));
 }
 
-/** Routes whose path is dynamic — matched by prefix, longest first.
- *  `/opportunities/:id` never equals a literal key, so exact-match lookup
- *  alone would tell the densest screen in the app it has no tour. */
 const PREFIX_TOURS: { prefix: string; tourKey: string }[] = [
   { prefix: '/opportunities/', tourKey: 'deal' },
 ];
 
-/** Tours for dynamic routes, referenced by PREFIX_TOURS. */
 export const DYNAMIC_TOURS: Record<string, Tour> = {
   deal: {
     id: 'deal',
@@ -240,11 +196,6 @@ export const DYNAMIC_TOURS: Record<string, Tour> = {
   },
 };
 
-/** The COMPLETE app tour, which navigates as it goes.
- *
- *  Deliberately ONE step per destination: the job is orientation ("where do I go
- *  for what"), not a replay of each page tour. Every step names its route, so the
- *  engine drives navigation and the user only presses Next. */
 export const FULL_APP_TOUR: Tour = {
   id: 'full-app',
   label: 'Complete app tour',

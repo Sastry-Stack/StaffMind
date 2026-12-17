@@ -1,25 +1,3 @@
-/**
- * The migration reconciliation report + its sign-off (006 §6).
- *
- * The migration's deliverable, and the one screen that answers "did everything
- * arrive?". It does that by showing TWO INDEPENDENT SOURCES side by side and
- * naming the difference:
- *
- *   • Source rows / Imported / Already held / Refused — the import LEDGER;
- *   • Live — the records actually carrying that source key, counted now.
- *
- * The two gap columns are the whole point and are deliberately given their own
- * space rather than being folded into a single "status":
- *
- *   Unaccounted — rows the ledger cannot place. A defect in the importer.
- *   Live gap    — imported-per-the-ledger minus records that exist. Positive
- *                 means records were created and have since been deleted;
- *                 negative means something else put records under this key.
- *
- * A separate component rather than more of `D365MigrationTab`, which is
- * already long — and because this is the piece that outlives the OData pull
- * buttons beside it (those retire with B6).
- */
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, ChevronDown, ChevronRight, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react';
@@ -30,9 +8,6 @@ import { useFieldGuard } from '@/lib/forms/useFieldGuard';
 import { FieldError } from '@/components/shared/FieldError';
 import { cn } from '@/lib/utils';
 
-/** Verdict → how it reads. The wording is the report's whole contribution, so
- *  it lives in one place: "reconciled with refusals" is a PASS and must not
- *  look like a warning, while "in progress" must not look like a pass. */
 const VERDICT: Record<string, { label: string; tone: string; hint: string }> = {
   clean: {
     label: 'Clean',
@@ -64,10 +39,6 @@ const VERDICT: Record<string, { label: string; tone: string; hint: string }> = {
 const NUM = 'px-2 py-1.5 text-right tabular-nums';
 
 export const MigrationReconciliationPanel = () => {
-  // Pre-filled, because 'dynamics' is what this migration is. Editable
-  // because an org that also imported a Salesforce list has a second,
-  // separate reconciliation — mixing them would make either verdict
-  // meaningless.
   const [sourceSystem, setSourceSystem] = useState('dynamics');
   const [report, setReport] = useState<MigrationReconciliation | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,8 +64,6 @@ export const MigrationReconciliationPanel = () => {
     }
   }, [guard]);
 
-  // Loaded on mount: a report nobody pressed a button for is one more chance
-  // that somebody signs a cutover without having looked.
   useEffect(() => { void load('dynamics'); /* eslint-disable-next-line */ }, []);
 
   const sign = async () => {
@@ -201,9 +170,6 @@ export const MigrationReconciliationPanel = () => {
                         <td className={cn(NUM, e.refused > 0 && 'font-medium text-warning')}>{e.refused.toLocaleString()}</td>
                         <td className={cn(NUM, e.in_flight > 0 && 'font-medium text-warning')}>{e.in_flight.toLocaleString()}</td>
                         <td className={NUM}>{e.live_records.toLocaleString()}</td>
-                        {/* Zero is shown as an em-dash, not "0": a column of
-                            zeros trains the eye to skip it, and these are the
-                            two numbers that must not be skipped. */}
                         <td className={cn(NUM, e.unaccounted !== 0 && 'font-semibold text-destructive')}>
                           {e.unaccounted === 0 ? '—' : e.unaccounted.toLocaleString()}
                         </td>
@@ -214,10 +180,6 @@ export const MigrationReconciliationPanel = () => {
                       {open === e.entity && (
                         <tr className="border-t border-border bg-muted/30">
                           <td colSpan={9} className="px-3 py-2">
-                            {/* ENUMERATED, not just counted. "27 refused" is
-                                the start of a reconciliation; the org has to
-                                see which 27 before it can decide whether to
-                                fix the sheet or accept the loss. */}
                             <p className="mb-1.5 font-medium">Refused rows</p>
                             <ul className="space-y-1">
                               {e.refusals.map((r) => (
@@ -239,9 +201,6 @@ export const MigrationReconciliationPanel = () => {
             </table>
           </div>
 
-          {/* Stated, never inferred: a clean verdict here is not a claim that
-              the whole migration is done. 006 §6 also wants 24 months of
-              activities, which this importer cannot carry. */}
           {report.not_covered.length > 0 && (
             <p className="mt-2 text-[11px] text-muted-foreground">
               Covers {report.scope.join(', ')}. Not covered:{' '}
@@ -250,7 +209,6 @@ export const MigrationReconciliationPanel = () => {
             </p>
           )}
 
-          {/* ── the sign-off ── */}
           <div className="mt-4 rounded-lg border border-border bg-muted/30 p-3">
             {report.signed ? (
               <div className="text-xs">
@@ -261,9 +219,6 @@ export const MigrationReconciliationPanel = () => {
                 {report.signed.note && (
                   <p className="mt-1 text-muted-foreground">“{report.signed.note}”</p>
                 )}
-                {/* Drift is the point of keeping the counts as signed: if the
-                    table above no longer matches them, the signature is
-                    describing a state that has since changed. */}
                 {report.signed.verdict_at_signing !== report.verdict && (
                   <p className="mt-1.5 flex items-center gap-1.5 font-medium text-warning">
                     <TriangleAlert className="h-3.5 w-3.5" />
@@ -284,7 +239,7 @@ export const MigrationReconciliationPanel = () => {
                   value={note}
                   {...guard.mark('note')}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="e.g. Row counts match the D365 export; the 3 refused deals have no customer in the StaffMind and are out of scope."
+                  placeholder="e.g. Row counts match the D365 export; the 3 refused deals have no customer in the CRM and are out of scope."
                   className={cn(
                     'w-full resize-none rounded-md border border-border bg-background p-2 text-xs outline-none focus:border-primary',
                     guard.bad('note'),
@@ -305,9 +260,6 @@ export const MigrationReconciliationPanel = () => {
                 </p>
               </div>
             ) : (
-              /* Blocked, and the reason NAMES the verdict — "discrepancy" and
-                 "in progress" need completely different actions, and "not
-                 ready" would leave the reader unable to tell which. */
               <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
                 <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
                 <span>{report.blocked_because}</span>

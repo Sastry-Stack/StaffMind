@@ -1,10 +1,3 @@
-/**
- * Which divisions an organisation has, on the platform org panel (migration 0112).
- *
- * Pinned: both switches show the org's state; turning one ON saves straight
- * away; turning one OFF asks first and only then saves; the last StaffMind on cannot
- * be turned off at all (an org with no StaffMind is a lockout, not a setting).
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -48,7 +41,7 @@ describe('org divisions', () => {
     expect(screen.getByTestId('org-staffmind-staffing')).toBeDisabled();
   });
 
-  it('turns a StaffMind on straight away', async () => {
+  it('turns a division on straight away', async () => {
     const changed = vi.fn();
     render(<OrgDivisionsControl org={org(['staffing'])} onChanged={changed} />);
     fireEvent.click(screen.getByTestId('org-staffmind-services'));
@@ -56,7 +49,7 @@ describe('org divisions', () => {
     expect(changed).toHaveBeenCalled();
   });
 
-  it('asks before turning a StaffMind off, and saves only after the answer', async () => {
+  it('asks before turning a division off, and saves only after the answer', async () => {
     render(<OrgDivisionsControl org={org(['services', 'staffing'])} onChanged={() => {}} />);
     fireEvent.click(screen.getByTestId('org-staffmind-services'));
     expect(api.update).not.toHaveBeenCalled();

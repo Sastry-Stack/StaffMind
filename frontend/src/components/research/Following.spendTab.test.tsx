@@ -1,9 +1,3 @@
-/**
- * The Spend tab is leadership only: the page offers it to exactly the roles the
- * server lets read the ledger (RESEARCH_SPEND_ROLES mirrors MONEY_ROLES). A rep
- * sees the three feed/table tabs and never a tab that would only 403. With the
- * research switch off the page renders nothing to act on.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

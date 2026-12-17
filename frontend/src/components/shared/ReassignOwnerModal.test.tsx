@@ -1,23 +1,3 @@
-/**
- * The ONE reassign-owner dialog — behaviour, and the rules it inherited.
- *
- * UAT 2026-08-25 ("Opportunity Owner Should Be Editable"). This dialog was
- * page-embedded in Leads.tsx; the Deal Workspace needed the same capability, so
- * it was extracted here rather than copied (CLAUDE.md rule 12).
- *
- * Two of these assertions MOVED from Leads.submitButtonsAnswer.test.ts with the
- * dialog, and are the reason this file exists rather than the coverage simply
- * being deleted:
- *   - the Reassign button must NOT disable itself because the picker is empty
- *     (a grey button never says WHICH field is missing, and here there is
- *     exactly one) — it answers the click through `guard.block` instead;
- *   - the refusal renders a <FieldError> for that guard.
- *
- * The rest is what the extraction newly owns: the caller supplies the governed
- * call (lead and deal are different endpoints), the server's refusal sentence is
- * surfaced verbatim rather than replaced with a generic failure, and the target
- * list is narrowed by the caller's ownerRoles.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
@@ -29,7 +9,6 @@ vi.mock('sonner', () => ({
   toast: { error: (...a: unknown[]) => toastError(...a), success: (...a: unknown[]) => toastSuccess(...a) },
 }));
 
-// The picker is exercised in its own tests; here it only needs to yield a value.
 let lastRoles: readonly string[] | undefined;
 vi.mock('@/components/pickers', () => ({
   UserPicker: ({ roles, onChange }: { roles?: readonly string[]; onChange: (id: string) => void }) => {
@@ -72,13 +51,11 @@ beforeEach(() => {
   lastRoles = undefined;
 });
 
-// ── the two rules inherited from the Leads test ────────────────────────────
 
 describe('the Reassign button answers the click', () => {
   it('is never disabled because the picker is empty', () => {
     const tag = SOURCE.slice(SOURCE.indexOf('onClick={save}'));
     const opening = tag.slice(0, tag.indexOf('>'));
-    // Only work-in-flight may disable it — never a value the user can supply.
     expect(opening).toContain('disabled={saving}');
     expect(opening).not.toMatch(/disabled=\{[^}]*newOwner/);
   });
@@ -87,7 +64,6 @@ describe('the Reassign button answers the click', () => {
     const { submit } = setup();
     fireEvent.click(screen.getByRole('button', { name: /^reassign$/i }));
     expect(submit).not.toHaveBeenCalled();
-    // The refusal is announced (guard.block toasts + marks the field).
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
   });
 
@@ -97,7 +73,6 @@ describe('the Reassign button answers the click', () => {
   });
 });
 
-// ── what the extraction owns ───────────────────────────────────────────────
 
 describe('the governed call belongs to the caller', () => {
   it('submits the picked owner and reports success', async () => {
@@ -116,8 +91,6 @@ describe('the governed call belongs to the caller', () => {
   });
 
   it("surfaces the server's refusal instead of a generic failure", async () => {
-    // A closed deal keeps its owner; an owner who cannot work it is refused.
-    // Those sentences are the useful part — they must not be swallowed.
     const submit = vi.fn().mockRejectedValue({
       response: { data: { error: { message: 'This deal is closed, so it keeps its owner.' } } },
     });
@@ -126,7 +99,6 @@ describe('the governed call belongs to the caller', () => {
     fireEvent.click(screen.getByRole('button', { name: /^reassign$/i }));
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     expect(String(toastError.mock.calls[0][0])).toMatch(/keeps its owner/i);
-    // A refused save leaves the dialog OPEN so the user can pick someone else.
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -143,15 +115,10 @@ describe('the governed call belongs to the caller', () => {
 
 describe('reuse', () => {
   it('takes the endpoint from the caller — it never picks lead vs deal itself', () => {
-    // The whole point of the extraction: one dialog, two governed endpoints.
-    // Comments are stripped first — the doc block NAMES both endpoints to
-    // explain why `submit` is a prop, and asserting against prose would fail on
-    // its own explanation.
     const code = SOURCE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     expect(code).not.toContain('/leads/');
     expect(code).not.toContain('/opportunities/');
     expect(code).not.toMatch(/LeadsApi|OpportunitiesApi/);
-    // What it DOES depend on: a call handed in by the caller.
     expect(code).toMatch(/submit\(newOwner\)/);
   });
 });

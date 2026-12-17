@@ -1,12 +1,3 @@
-/**
- * ApprovalCard — the anti-rubber-stamp approval surface (005 §6).
- *
- * An approval is never a bare "Approve" button. This card forces the reviewer
- * to see: WHAT is being approved, WHY (rationale), WHO requested it, the SLA
- * clock, and the EVIDENCE behind it — before the action slot. Presentational:
- * the caller wires the approve/reject handlers to the governed engine; this
- * component adds no logic and executes nothing itself.
- */
 import * as React from 'react';
 import { Clock, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -14,19 +5,13 @@ import { StatusBadge } from './StatusBadge';
 
 export interface ApprovalCardProps {
   title: React.ReactNode;
-  /** What will happen if approved. */
   summary?: React.ReactNode;
-  /** Why it was proposed (agent/user rationale). */
   rationale?: React.ReactNode;
   requestedBy?: string;
-  /** Humanised SLA (e.g. "due in 4h" or "overdue 1h"). */
   sla?: React.ReactNode;
-  /** True when the SLA is breached — turns the clock destructive. */
   slaBreached?: boolean;
   status?: string;
-  /** Evidence chips (e.g. <EvidencePill>s). */
   evidence?: React.ReactNode;
-  /** Action slot — Approve / Reject buttons wired by the caller. */
   actions?: React.ReactNode;
   className?: string;
 }

@@ -1,13 +1,6 @@
-// A tiny, safe Markdown renderer for AI-authored briefs (Ask StaffMind, Call Prep,
-// the Deal Coach's read). No external dependency and no dangerouslySetInnerHTML —
-// it parses a small, predictable subset into plain React nodes, so it can never
-// inject markup. Supported: # / ## / ### headings, - / * and 1. lists,
-// **bold** / *italic* / `code` inline, > blockquotes, GFM | tables |, and
-// paragraphs. Anything it doesn't recognise renders as text.
 
 import { Fragment, type ReactNode } from 'react';
 
-// Inline: **bold**, *italic*, `code`. Splits on the markers, emits nodes.
 function renderInline(text: string, keyBase: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   const re = /(\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`)/g;
@@ -34,7 +27,6 @@ function renderInline(text: string, keyBase: string): ReactNode[] {
   return nodes;
 }
 
-// Split a GFM table row `| a | b |` into trimmed cells.
 function splitRow(line: string): string[] {
   return line
     .trim()
@@ -47,16 +39,7 @@ function splitRow(line: string): string[] {
 const isTableRow = (s: string) => /^\|.*\|$/.test(s.trim());
 const isTableSeparator = (s: string) => /^\|?[\s:|-]*-[\s:|-]*\|?$/.test(s.trim()) && s.includes('-');
 const isBlockquote = (s: string) => /^>\s?/.test(s.trim());
-//: A thematic break (`---`, `***`, `___`). Without this it fell through to the
-//: paragraph branch and the literal dashes were printed to the user — visible
-//: in the AGT-14 shortfall brief, which separates every section with `---`.
-//: Only consulted for a STANDALONE line, so it can't steal a `|---|---|` table
-//: separator (that is matched while parsing the header row above).
 const isHr = (s: string) => /^(-{3,}|\*{3,}|_{3,})$/.test(s.trim());
-//: An indented, non-empty line directly under a list item is a CONTINUATION of
-//: that item (CommonMark). Previously it fell to the paragraph branch, which
-//: flushed the open list — so the next `1.`/`2.` opened a FRESH <ol> and the
-//: AGT-14 brief rendered "1. … 1. … 1." instead of 1, 2, 3.
 const isListContinuation = (raw: string) =>
   /^\s{2,}\S/.test(raw) && !/^\s*[-*]\s+/.test(raw) && !/^\s*\d+\.\s+/.test(raw);
 
@@ -68,9 +51,6 @@ export function Markdown({ text, className }: { text: string; className?: string
 
   const flushList = () => {
     if (!list) return;
-    // The list marker comes from the parent <ol>/<ul> (list-decimal / list-disc).
-    // Do NOT put list-disc on the <li> — it overrides the parent's decimal
-    // marker, so ordered lists would render as bullets.
     const items = list.items.map((it, idx) => (
       <li key={`li-${key}-${idx}`} className="ml-1">
         {renderInline(it, `li-${key}-${idx}`)}
@@ -92,8 +72,6 @@ export function Markdown({ text, className }: { text: string; className?: string
 
     if (trimmed === '') { flushList(); i += 1; continue; }
 
-    // Continuation BEFORE every block check: an indented line under an open
-    // list item joins that item rather than ending the list.
     if (list && list.items.length > 0 && isListContinuation(line)) {
       list.items[list.items.length - 1] += ` ${trimmed}`;
       i += 1;
@@ -107,12 +85,11 @@ export function Markdown({ text, className }: { text: string; className?: string
       continue;
     }
 
-    // GFM table: a header row immediately followed by a |---|---| separator.
     if (isTableRow(trimmed) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
       flushList();
       const header = splitRow(trimmed);
       const rows: string[][] = [];
-      i += 2; // consume header + separator
+      i += 2;
       while (i < lines.length && isTableRow(lines[i])) {
         rows.push(splitRow(lines[i]));
         i += 1;
@@ -150,7 +127,6 @@ export function Markdown({ text, className }: { text: string; className?: string
       continue;
     }
 
-    // Blockquote: one or more consecutive `>` lines.
     if (isBlockquote(trimmed)) {
       flushList();
       const quote: string[] = [];

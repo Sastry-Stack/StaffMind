@@ -1,16 +1,3 @@
-/**
- * Leads by stage, split Net-new / Existing MSA / Existing, no MSA
- * (2026-12-10, Srikanth & Narahari: "a stacked vertical chart of leads per
- * stage, net-new vs existing").
- *
- * One vertical bar per stage, its segments the three market tags. Every count
- * is the server's (`leads_summary.by_stage_market`, the same tag the list's
- * column and filter chip read), so a segment and the list it filters agree;
- * this file only sizes rectangles. A click filters the list to that stage
- * and market. Colours are slots 1-3 of the validated categorical palette, and
- * every bar is labelled with its total and every segment with its count in the
- * tooltip and the accessible name - identity is never colour alone.
- */
 import { cn } from '@/lib/utils';
 import type { StaffingLeadMarket } from '@/lib/api/endpoints';
 
@@ -20,10 +7,6 @@ export const MARKET_SWATCH: Record<StaffingLeadMarket, string> = {
   existing_msa: 'bg-[#eb6834] dark:bg-[#d95926]',
   existing_no_msa: 'bg-[#1baf7a] dark:bg-[#199e70]',
 };
-/** The stages drawn. 2026-12-11 (Srikanth): only the OPEN ones - "closed won,
- *  closed lost are really not needed here because they are already closed, no
- *  activity happens on those". Closed leads stay one click away in the status
- *  chips under the chart; only the bars are hidden. */
 export const CHART_STAGES = ['new', 'working'] as const;
 const STAGES = CHART_STAGES;
 const BAR_PX = 140;
@@ -34,7 +17,6 @@ export const LeadStageChart = ({
   grid: Record<string, Record<string, number>>;
   stageLabels: Record<string, string>;
   marketLabels: Record<string, string>;
-  /** The stage + market the list is filtered to, if any. */
   selected?: { stage: string; market: string } | null;
   onPick: (stage: string, market: StaffingLeadMarket) => void;
 }) => {
@@ -61,7 +43,6 @@ export const LeadStageChart = ({
             <div key={s} className="flex flex-col items-center" data-testid={`lead-stage-${s}`}>
               <span className="mb-1 text-sm font-semibold tabular-nums" data-testid={`lead-stage-total-${s}`}>{total}</span>
               <div className="flex w-full max-w-[72px] flex-col-reverse justify-start" style={{ height: BAR_PX }}>
-                {/* Bottom-up: segments stacked from the baseline, 2px apart. */}
                 <div className="flex flex-col-reverse gap-0.5" style={{ height: h }}>
                   {MARKET_ORDER.map((m) => {
                     const n = grid[s]?.[m] ?? 0;

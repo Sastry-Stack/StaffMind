@@ -1,15 +1,3 @@
-/**
- * AccountDedupWarning — the ONE "possible duplicates" advisory for account
- * creation (CLAUDE.md rule 12). `useAccountDedup(name)` debounces the typed
- * name and asks POST /accounts/dedup-check (pg_trgm fuzzy match, org-scoped,
- * threshold from org settings); the panel lists near-matches with their
- * similarity so the user can stop before minting "Acme Inc" next to "Acme".
- *
- * ADVISORY, not blocking — the server still hard-rejects exact
- * normalized-name matches (409). This closes the fuzzy gap ("Acme" vs
- * "Acme Inc.") that exact matching can't see. Check failures degrade to
- * silence (never block a create on a hint round-trip).
- */
 import { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Accounts as AccountsApi } from '@/lib/api/endpoints';
@@ -38,7 +26,7 @@ export const useAccountDedup = (name: string, enabled = true): DedupCandidate[] 
             typeof c.id === 'string' && typeof c.name === 'string' && typeof c.similarity === 'number')
           .map((c) => ({ id: c.id, name: c.name, similarity: c.similarity })));
       } catch {
-        if (!cancelled) setCandidates([]); // advisory only — never block on it
+        if (!cancelled) setCandidates([]);
       }
     }, 400);
     return () => { cancelled = true; clearTimeout(t); };

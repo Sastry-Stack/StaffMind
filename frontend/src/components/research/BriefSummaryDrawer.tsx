@@ -1,13 +1,3 @@
-/**
- * Summary: the brief's written summary, on demand, in the shared
- * AiInsightsDrawer (record data first, prose one click away). The body mounts
- * only while the drawer is open, so the model is asked only when a person asks.
- *
- * A summary the model wrote carries its decision (`data-decision-id`); when
- * the server returns the plain read (no decision — capped, nothing researched
- * yet, or the model failed) it is labelled as the brief's own lines, never as
- * written by Researcher.
- */
 import { forwardRef } from 'react';
 
 import { AiInsightsDrawer, type AiInsightsDrawerHandle } from '@/components/enterprise';

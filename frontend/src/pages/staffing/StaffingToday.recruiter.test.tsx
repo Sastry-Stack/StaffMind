@@ -1,12 +1,3 @@
-/**
- * A recruiter's Today is "Your work" and the leaderboard (2026-12-10).
- *
- * Srikanth: "they will just see the positions assigned to them, and a
- * leaderboard." The server now sends a recruiter the leaderboard ONLY - every
- * company section comes back null (`recruiter_view`). The page must render
- * that without reading a section that is not there, without the money each
- * owner earned, and without the company-snapshot Export.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -63,7 +54,6 @@ describe('Staffing Today - recruiter', () => {
     await waitFor(() => expect(board.querySelectorAll('[data-block]').length).toBe(2));
     expect([...board.querySelectorAll('[data-block]')].map((b) => b.getAttribute('data-block')))
       .toEqual(['my_work', 'top_positions_won']);
-    // The RECRUITERS ranked (2026-12-10), the viewer's own row marked.
     expect(screen.getByText('Top recruiters by positions won')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Recruiter' })).toBeInTheDocument();
     expect(screen.getByText('David Lee')).toBeInTheDocument();

@@ -1,12 +1,3 @@
-/**
- * AE ramp fields (0113) on the Edit/Create User dialog: Hire date + Reports to.
- *
- * Pinned: they exist for Talent Solutions only (and a Services user never
- * sends them); the hire date explains itself as tenure + cohort; an edit sends
- * a key only when it changed, and `null` — not an omitted key — when a value
- * is cleared (on PATCH an omitted key means "leave alone"); a server refusal
- * lands on the field it names.
- */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { UserEditDialog } from './Settings';
@@ -99,7 +90,6 @@ describe('UserEditDialog — AE ramp fields', () => {
     const select = screen.getByTestId('select-user-reports-to') as HTMLSelectElement;
     await waitFor(() => expect(select.value).toBe('mgr-1'));
     const options = Array.from(select.options).map((o) => o.value);
-    // "Nobody" is first; the person being edited and inactive people are not offered.
     expect(options[0]).toBe('');
     expect(options).toContain('mgr-2');
     expect(options).not.toContain('u-9');

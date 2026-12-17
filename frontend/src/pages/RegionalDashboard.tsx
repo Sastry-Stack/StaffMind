@@ -1,10 +1,3 @@
-/**
- * FR-R-15 — Regional Dashboard.
- *
- * Per-region pipeline value, BoB attainment, top reps, and stale-opp count.
- * Composes /reports/bob-cockpit (per-rep target/won/forecast) + /reports/leaderboard
- * (per-rep region) so we don't need a new backend endpoint.
- */
 
 import { useMemo, useState } from 'react';
 import { formatMoneyShort as fmtMoney } from '@/lib/format';
@@ -45,10 +38,6 @@ const RegionalDashboard = () => {
   const state = useRemoteData<Combined>(
     ['reports', 'regional-dashboard', fiscalYear],
     async () => {
-      // Both calls share the same fiscal year (one FiscalPeriodPicker, §E) —
-      // otherwise a rep who closed nothing in the CURRENT fiscal year would
-      // fall out of the leaderboard's owner set and mis-join as "Unassigned"
-      // even in a historical FY they actually worked in a real region.
       const [lb, bob] = await Promise.all([
         ReportsApi.leaderboard(fiscalYear) as unknown as { leaderboard: LeaderboardRow[] },
         ReportsApi.bobCockpit(fiscalYear) as unknown as { by_salesperson: BobByRep[]; currency: string },
@@ -74,8 +63,6 @@ const RegionalDashboard = () => {
 const Inner = ({
   data, fiscalYear, onFiscalYearChange,
 }: { data: Combined; fiscalYear: number; onFiscalYearChange: (fy: number) => void }) => {
-  // Build region -> rep aggregation. The BoB cockpit doesn't carry a
-  // region per row; we join via salesperson_user_id ↔ leaderboard.id.
   const regionRollup = useMemo(() => {
     const regionByRepId = new Map<string, string>();
     data.leaderboard.forEach((lb) => {
@@ -146,7 +133,6 @@ const Inner = ({
         />
       </div>
 
-      {/* Region rollup table */}
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
@@ -190,7 +176,6 @@ const Inner = ({
         </table>
       </div>
 
-      {/* Heatmap-ish view: region attainment bars side-by-side */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-card">
         <h3 className="text-sm font-semibold">Attainment by region</h3>
         <div className="mt-3 space-y-2">

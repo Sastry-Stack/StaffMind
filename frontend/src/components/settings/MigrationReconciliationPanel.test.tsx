@@ -1,23 +1,3 @@
-/**
- * MigrationReconciliationPanel — the migration's deliverable, and the screen a
- * cutover gets signed on.
- *
- * What these tests hold is the honesty of the report, because every failure
- * mode here is a screen that LOOKS fine:
- *
- *   • the verdict is the SERVER's — rendered, never recomputed from the row
- *     counts. A second opinion on this screen is a second brain (rule 12), and
- *     the two would drift in exactly the situation that matters;
- *   • a blocked sign-off NAMES why, and "discrepancy" and "in progress" must
- *     read differently — they need opposite actions;
- *   • refusals are ENUMERATED, not just counted;
- *   • the two gap columns show a zero as an em-dash and a non-zero loudly;
- *   • drift after signing is surfaced, because the signature describes counts
- *     at a moment;
- *   • the sign-off refuses an empty note through `useFieldGuard`, and the
- *     button does NOT sit there disabled while the note is empty (rule 12
- *     amendment 2026-08-25).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
@@ -74,17 +54,11 @@ beforeEach(() => {
 describe('MigrationReconciliationPanel', () => {
   it('loads the report on mount, without waiting for a button', async () => {
     render(<MigrationReconciliationPanel />);
-    // A report nobody pressed a button for is one fewer chance that somebody
-    // signs a cutover having never looked at it.
     await waitFor(() => expect(reconciliation).toHaveBeenCalledWith('dynamics'));
     expect(await screen.findByText('Clean')).toBeInTheDocument();
   });
 
   it("renders the SERVER's verdict rather than deriving one from the counts", async () => {
-    // Every count on this row says "fine". Only the server's verdict says
-    // otherwise, and it is the one that must win — the numbers a client can
-    // see are not the whole basis for the call (rows awaiting review are
-    // counted, an unimported entity is not a row at all).
     reconciliation.mockResolvedValue(
       REPORT({ verdict: 'in_progress', may_sign: false, blocked_because: 'Leads have not been imported yet.' }),
     );
@@ -96,8 +70,6 @@ describe('MigrationReconciliationPanel', () => {
   });
 
   it('names WHY a sign-off is blocked, in the server\'s own words', async () => {
-    // "Not ready" would leave the reader unable to tell whether to chase a
-    // discrepancy or finish an import — opposite actions.
     reconciliation.mockResolvedValue(REPORT({
       verdict: 'discrepancy',
       may_sign: false,
@@ -119,8 +91,6 @@ describe('MigrationReconciliationPanel', () => {
     }));
     render(<MigrationReconciliationPanel />);
 
-    // A column of "0"s trains the eye to skip it, and these are the two
-    // numbers that must not be skipped.
     await waitFor(() => expect(screen.getByText('2')).toBeInTheDocument());
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
@@ -141,8 +111,6 @@ describe('MigrationReconciliationPanel', () => {
     }));
     render(<MigrationReconciliationPanel />);
 
-    // "4 refused" is the START of a reconciliation, not one: the org has to
-    // see WHICH four before it can decide to fix the sheet or accept the loss.
     const toggle = await screen.findByRole('button', { name: /opportunity/i });
     fireEvent.click(toggle);
     expect(await screen.findByText(/D365 Opportunities.xlsx row 45/)).toBeInTheDocument();
@@ -153,17 +121,12 @@ describe('MigrationReconciliationPanel', () => {
     reconciliation.mockResolvedValue(REPORT({ verdict: 'reconciled_with_refusals' }));
     render(<MigrationReconciliationPanel />);
 
-    // Refusals that the org has looked at and accepted are a finished
-    // migration. Rendering them as a failure state is how a cutover stalls on
-    // a verdict that was never blocking.
     expect(await screen.findByText('Reconciled, with refusals')).toBeInTheDocument();
     expect(screen.getByTestId('reconciliation-sign')).toBeEnabled();
   });
 
   it('says what the report does NOT cover, so a clean verdict is not overread', async () => {
     render(<MigrationReconciliationPanel />);
-    // 006 §6 also wants 24 months of activities, which this importer cannot
-    // carry. Stated on the screen that gets signed, never inferred.
     expect(await screen.findByText('activities')).toBeInTheDocument();
     expect(
       screen.getByText(/does not mean the whole migration is complete/),
@@ -174,7 +137,6 @@ describe('MigrationReconciliationPanel', () => {
     render(<MigrationReconciliationPanel />);
     const button = await screen.findByTestId('reconciliation-sign');
 
-    // A grey button refuses silently. Let the click land and answer it.
     expect(button).toBeEnabled();
     fireEvent.click(button);
 
@@ -201,8 +163,6 @@ describe('MigrationReconciliationPanel', () => {
       expect(signReconciliation).toHaveBeenCalledWith('dynamics', 'Counts match the export.'));
     expect(await screen.findByText(/Signed off/)).toBeInTheDocument();
     expect(screen.getByText(/“Counts match the export.”/)).toBeInTheDocument();
-    // The form is gone: signing is a one-way statement about a moment, not a
-    // field to keep editing.
     expect(screen.queryByTestId('reconciliation-sign')).toBeNull();
   });
 
@@ -221,9 +181,6 @@ describe('MigrationReconciliationPanel', () => {
     }));
     render(<MigrationReconciliationPanel />);
 
-    // Keeping the counts AS SIGNED is what makes this visible: two records
-    // have been deleted since, so the signature now describes a state that no
-    // longer holds — and the screen says so rather than quietly re-reading it.
     expect(await screen.findByText(/Something has changed since it was signed/)).toBeInTheDocument();
     expect(screen.getByText(/Signed as “Clean”/)).toBeInTheDocument();
   });
@@ -232,8 +189,6 @@ describe('MigrationReconciliationPanel', () => {
     render(<MigrationReconciliationPanel />);
     await waitFor(() => expect(reconciliation).toHaveBeenCalledWith('dynamics'));
 
-    // An org that also imported a Salesforce list has a second, separate
-    // reconciliation — mixing them would make either verdict meaningless.
     fireEvent.change(screen.getByLabelText('Source system'), { target: { value: 'salesforce' } });
     fireEvent.click(screen.getByTestId('reconciliation-refresh'));
     await waitFor(() => expect(reconciliation).toHaveBeenCalledWith('salesforce'));
@@ -256,8 +211,6 @@ describe('MigrationReconciliationPanel', () => {
     render(<MigrationReconciliationPanel />);
 
     await waitFor(() => expect(toastError).toHaveBeenCalled());
-    // No table, no verdict, no sign-off: nothing here may imply a state the
-    // server never returned.
     expect(screen.queryByText('Clean')).toBeNull();
     expect(screen.queryByTestId('reconciliation-sign')).toBeNull();
   });

@@ -1,10 +1,3 @@
-/**
- * FR-R-17 — Scheduled email digest preferences.
- *
- * Per-user toggle for the weekly sales-leader digest. Captures day-of-week
- * + local hour + IANA timezone; the backend beat task fires at the right
- * time in the user's local clock.
- */
 
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
@@ -26,8 +19,6 @@ import { useAuth } from '@/contexts/AuthContext';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-// Curated short list — the backend accepts any IANA TZ; this is just the
-// pick-list. Users in other zones can be added later.
 const TZ_OPTIONS = [
   'UTC',
   'America/New_York',
@@ -41,8 +32,6 @@ const TZ_OPTIONS = [
   'Australia/Sydney',
 ];
 
-// Renders inside the Settings → Email Digests tab (System Settings owns the
-// page-level header; this is the panel content only — no title of its own).
 export const EmailDigestsPanel = () => {
   const { user } = useAuth();
   const isAdmin = !!user && [
@@ -55,9 +44,8 @@ export const EmailDigestsPanel = () => {
   const [sending, setSending] = useState(false);
   const [lastPreview, setLastPreview] = useState<{ subject: string; smtp_status: string; to: string } | null>(null);
 
-  // Working copy for the sales_leader_weekly subscription.
   const [enabled, setEnabled] = useState(true);
-  const [dayOfWeek, setDayOfWeek] = useState(0);  // Monday
+  const [dayOfWeek, setDayOfWeek] = useState(0);
   const [localHour, setLocalHour] = useState(8);
   const [tz, setTz] = useState(
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
@@ -68,7 +56,6 @@ export const EmailDigestsPanel = () => {
     try {
       const list = await DigestsApi.listMine();
       setSubs(list);
-      // Pre-fill from existing subscription if any.
       const existing = list.find((s) => s.digest_type === 'sales_leader_weekly');
       if (existing) {
         setEnabled(existing.is_active);
@@ -130,7 +117,6 @@ export const EmailDigestsPanel = () => {
     }
   };
 
-  // Unsubscribe confirmation — in-app ConfirmDialog (no native browser chrome).
   const [showUnsubscribeConfirm, setShowUnsubscribeConfirm] = useState(false);
   const [unsubscribing, setUnsubscribing] = useState(false);
   const doUnsubscribe = async () => {
@@ -277,7 +263,6 @@ export const EmailDigestsPanel = () => {
         </motion.div>
       )}
 
-      {/* Last preview / status */}
       {lastPreview && (
         <div className="rounded-md border border-border bg-card p-4 text-xs">
           <p className="font-medium">{lastPreview.subject}</p>
@@ -298,8 +283,6 @@ export const EmailDigestsPanel = () => {
         </div>
       )}
 
-      {/* Admin-only: bulk subscribe / org overview. Hidden for sales_rep,
-          pre_sales, etc. The backend enforces the same role gate. */}
       {isAdmin && <AdminSubscribePanel />}
 
       <ConfirmDialog
@@ -316,12 +299,6 @@ export const EmailDigestsPanel = () => {
   );
 };
 
-// ─── Admin subscribe panel ──────────────────────────────────────────────
-//
-// Sales_manager+ can subscribe many users at once (e.g., the whole team to
-// the Monday digest). Each selected user receives the digest at the same
-// time + timezone — for per-user schedules they'd self-serve via this page.
-// Existing subscriptions are surfaced so admins know who's already opted-in.
 
 const ADMIN_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const ADMIN_TZ_OPTIONS = [
@@ -392,10 +369,6 @@ const AdminSubscribePanel = () => {
     });
   };
 
-  /** Subscriptions of the currently-selected users, so the card can undo what
-   *  it just did. Subscribing a team without being able to unsubscribe them is
-   *  a one-way door: the only escape was each user removing their own, and a
-   *  digest nobody can stop is what teaches people to filter the sender. */
   const selectedSubs = useMemo(
     () => orgSubs.filter((sub) => selectedIds.has(sub.user_id)),
     [orgSubs, selectedIds],
@@ -405,8 +378,6 @@ const AdminSubscribePanel = () => {
     if (selectedSubs.length === 0) return;
     setSubmitting(true);
     try {
-      // No bulk endpoint: DELETE per subscription, and a failure part-way
-      // through must not be reported as a clean sweep.
       const results = await Promise.allSettled(
         selectedSubs.map((sub) => DigestsApi.unsubscribe(sub.id)),
       );
@@ -484,7 +455,6 @@ const AdminSubscribePanel = () => {
         </div>
       </div>
 
-      {/* Schedule controls — applied to every selected user */}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label className="mb-1 block text-xs font-medium text-muted-foreground">
@@ -524,7 +494,6 @@ const AdminSubscribePanel = () => {
         </div>
       </div>
 
-      {/* User picker */}
       <div className="mt-4">
         <div className="mb-2 flex items-center gap-2">
           <div className="relative flex-1">
@@ -588,9 +557,6 @@ const AdminSubscribePanel = () => {
             {selectedIds.size} selected · {subbedUserIds.size} currently subscribed in org
           </p>
           <div className="flex items-center gap-2">
-            {/* Only offered when the selection actually contains someone to
-                remove — a disabled button that is always there reads as
-                broken. */}
             {selectedSubs.length > 0 && (
               <button
                 onClick={handleUnsubscribe}
@@ -615,16 +581,11 @@ const AdminSubscribePanel = () => {
         </div>
       </div>
 
-      {/* Admin verify controls — separate from the bulk-subscribe form so
-          admins can prove "did this user actually receive the digest?"
-          without logging in as them, and "will the scheduler dispatch
-          tonight?" without waiting for the next beat tick. */}
       <AdminVerifyControls users={users} subscriptions={orgSubs} />
     </motion.div>
   );
 };
 
-// ─── Admin verify controls (Send-to-user + Dispatch-all-due-now) ────────
 
 const AdminVerifyControls = ({
   users,
@@ -633,7 +594,6 @@ const AdminVerifyControls = ({
   users: UserDirectoryItem[];
   subscriptions: DigestSubscription[];
 }) => {
-  // "Send digest to user" — admin-only test send to any user in the org.
   const subscribedIds = useMemo(
     () => new Set(subscriptions.map((s) => s.user_id)),
     [subscriptions],
@@ -677,7 +637,6 @@ const AdminVerifyControls = ({
     }
   };
 
-  // "Dispatch all due now" — runs the same logic the beat task does.
   const [dispatching, setDispatching] = useState(false);
   const [lastDispatch, setLastDispatch] = useState<{
     considered: number; sent: number; skipped: number; errors: number;
@@ -705,7 +664,6 @@ const AdminVerifyControls = ({
 
   return (
     <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {/* Card A — Send to specific user */}
       <div className="rounded-md border border-border bg-muted/20 p-4">
         <h3 className="text-sm font-semibold">Send digest to user</h3>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -746,7 +704,6 @@ const AdminVerifyControls = ({
         )}
       </div>
 
-      {/* Card B — Dispatch all due now */}
       <div className="rounded-md border border-border bg-muted/20 p-4">
         <h3 className="text-sm font-semibold">Dispatch all due now</h3>
         <p className="mt-1 text-xs text-muted-foreground">

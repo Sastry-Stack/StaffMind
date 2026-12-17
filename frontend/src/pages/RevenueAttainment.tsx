@@ -1,31 +1,3 @@
-/**
- * Revenue Attainment — Target vs Won vs Forecast vs Recognized vs Gap.
- *
- * Renamed from "Book of Business" (page rename, 2026-07-12): the PAGE is the
- * attainment lens; "Book of Business" remains the DOMAIN (the four ledgers,
- * RD §H / constitution). This page reads the Book-of-Business cockpit feed and
- * frames it as attainment.
- *
- * Naming boundary (deliberate, not half-done): page-identity + UI-state names
- * are "Attainment" (RevenueAttainment, AttainmentBody, AttainmentFilterBar,
- * AttainmentGroupBy/…). Anything that mirrors the backend FEED keeps `bob`,
- * because renaming it would desync the name from the wire: the endpoint
- * `/reports/bob-cockpit`, `BobCockpitPayload`/`BobAxisRow`, the fields
- * (`bob_total`, the `'bob'` column/sort key, `bob-*` DOM ids), and the
- * `['reports','bob-cockpit']` query key (shared with Forecasting's cache).
- * Rule of thumb: `bob` = the feed/field/ledger quantity; `Attainment` = this
- * page's concept. Do NOT rename the `bob` feed names.
- *
- * Spec: V&R §8.1, FR-T-01..FR-T-11, Table 9.
- *
- * Backend feed: GET /api/v1/reports/bob-cockpit
- *   — headline totals + per-salesperson / per-service-offering /
- *     per-region breakdowns, all scope-aware (Iron Rule 4).
- *
- * This page replaces the prior goal-rollup-driven layout (which was the
- * wrong concept — goal-rollup is per-aspiration-tag aggregation). All
- * fields here are live; there is zero `?? demoData` fallback.
- */
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -104,8 +76,6 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast as sonnerToast } from 'sonner';
 
-// ─── Backend payload shape (matches src/routers/reports.py bob_cockpit) ──────
-
 type BobAxisRow = {
   salesperson_user_id?: string;
   service_offering_id?: string;
@@ -115,14 +85,9 @@ type BobAxisRow = {
   bob: string;
   forecast: string;
   won: string;
-  // H-8 — verbal wins labeled apart, never inside "won".
   won_provisional?: string;
   gap: string;
-  // Per-row currency (by-salesperson rows — a rep's numbers are in the
-  // rep's selected-level currency, which can differ from the page's).
   currency?: string;
-  // V&R Closure #2 (FR-T-03) — read-only shadow attribution for the
-  // by-salesperson axis. Null/undefined for service-offering and region rows.
   pre_sales_pair_name?: string | null;
 };
 
@@ -131,16 +96,8 @@ type MonthlyRunratePoint = { month: string; won: string };
 type BobCockpitPayload = {
   fiscal_year: number;
   currency: string;
-  // The fiscal window these figures were computed over, relayed from the
-  // server so a drill-through lands on exactly the deals behind them and no
-  // fiscal math is re-derived in the browser (rule 5). `period_end` is
-  // EXCLUSIVE. Optional: an older cached payload carries neither, and the
-  // href builder must then degrade to a windowless link, not a broken one.
   period_start?: string | null;
   period_end?: string | null;
-  // NULL when the viewer is region-scoped and no target exists at their
-  // scope: a company-wide plan cannot be divided by region (RD §F.2), so
-  // the server sends an absence rather than a number of a different scope.
   target_total: string | null;
   bob_total: string;
   forecast_total: string;
@@ -149,19 +106,12 @@ type BobCockpitPayload = {
   actuals_variance: string;
   actuals_attainment_pct: number | null;
   actuals_is_indicative: boolean;
-  /** Why the plan figures are absent, in words. Null when they are present. */
   target_scope_note?: string | null;
   gap: string | null;
-  // §I #11 — firm bookings ÷ target. Null when no target (honest absence).
   attainment_pct: number | null;
-  // §I #8 — the REAL coverage: weighted pipeline ÷ remaining gap ("0.06").
-  // Null when no target or target already met.
   coverage_x: string | null;
-  // H-8 — the verbal (provisional) book, labeled apart from won.
   won_provisional_total: string;
-  // §G.5 honesty — what the weighted pipeline actually rides on.
   forecast_basis: string;
-  // True when any sum on the page used stale/mock FX rates.
   fx_indicative: boolean;
   is_indicative: boolean;
   bob_snapshot_at: string | null;
@@ -197,37 +147,14 @@ const fmtMoneyShort = (raw: string | number, currency: string): string => {
 
 const currentFY = new Date().getFullYear();
 
-// Decision-of-Record Step 1 (2026-07-12): the Delivery "BoB snapshot" number
-// (bob_amount) has no defined metric contract — StaffMind cannot say whether it is
-// contracted, delivered, or billed value — so it is hidden from executive
-// reporting (headline card, detail column, and the "not yet published" banner)
-// until Delivery publishes an explicit definition. Flip to `true` to restore;
-// no backend, API, formula, or data change is involved — the value is still
-// computed and returned, just not displayed.
-
-// ─── Page entry point ────────────────────────────────────────────────────────
-
 const RevenueAttainment = () => {
   const [fiscalYear, setFiscalYear] = useState<number>(currentFY);
-  // Region NARROWING (distinct from the Region group-by): null = the whole
-  // org, a uuid = one region, 'unassigned' = the deals that carry none.
   const [regionId, setRegionId] = useState<string | null>(null);
-  // The options come from the payload itself, so the filter can never offer a
-  // region with no data on this page. They are REMEMBERED from the unfiltered
-  // payload, because a filtered one knows about exactly one region -- reading
-  // the options off it would collapse the dropdown to the current choice the
-  // moment you made it, with no way back except Reset.
   const [regionOptions, setRegionOptions] = useState<{ id: string; name: string }[]>([]);
-  // Service offering narrows the same way region does. Both are server-side,
-  // so the KPI cards, the month chart, the export and the drill-through links
-  // all follow one mechanism instead of a client-side match on the row name.
   const [offeringId, setOfferingId] = useState<string | null>(null);
   const [offeringOptions, setOfferingOptions] = useState<{ id: string; name: string }[]>([]);
   const { user } = useAuth();
 
-  // Role gate for "Set Targets" — backend allows sales_manager / exec /
-  // org_admin / super_admin to upsert. Role identifiers MUST match the
-  // backend `UserRole` enum (src/models/user.py).
   const canSetTargets = !!user && (
     ['sales_manager', 'exec', 'org_admin', 'super_admin']
       .includes(user.role)
@@ -240,16 +167,7 @@ const RevenueAttainment = () => {
         fiscalYear, regionId ?? undefined, offeringId ?? undefined,
       )) as unknown as BobCockpitPayload,
     {
-      // The fiscal year, region and offering narrowings are all part of the
-      // query key, so every one of them used to drop this page to a skeleton:
-      // the body collapsed, the document shrank, and the browser clamped
-      // scroll to the top — which meant clicking a region or offering row in
-      // the table threw you back up the page, away from the result of your
-      // own click. Keeping the previous payload holds the layout steady.
-      // The stale window is DIMMED below; it must never be silent.
       keepPrevious: true,
-      // Empty = no targets AND no BoB AND no forecast. If any of the three
-      // is non-zero we still want to render so the user can see the gap.
       isEmpty: (d) =>
         !d ||
         (num(d.target_total) === 0 &&
@@ -259,37 +177,14 @@ const RevenueAttainment = () => {
           d.by_salesperson.length === 0 &&
           d.by_service_offering.length === 0 &&
           d.by_region.length === 0),
-      // `is_indicative` flags an INDICATIVE Book-of-Business snapshot (no real
-      // Delivery-PMO feed yet). The Annual Target and the pipeline-weighted
-      // Sales Forecast are NOT BoB-sourced, so a missing snapshot does not make
-      // them "partial / out of date" — warning about it there is pure noise
-      // (and it's ALWAYS true on a fresh org or in dev without the feed). Only
-      // surface the banner when a genuinely BoB-/actuals-derived figure is
-      // actually shown, i.e. it could really be indicative/stale.
       isPartial: (d) => {
         if (!d) return null;
-        // Only Ledger 4 (Actuals) can make this cockpit indicative now — the
-        // Delivery snapshot column was removed, so bob_total must not raise a
-        // banner about a column that is no longer on screen.
         const fxBackedShown = num(d.actuals_total) > 0;
         return d.is_indicative && fxBackedShown ? 'indicative values' : null;
       },
     },
   );
 
-  // Changing the fiscal year CLEARS both narrowings.
-  //
-  // The option lists are rebuilt only from an UNFILTERED payload, so a
-  // filter that survived the year change would keep last year's options on
-  // screen — offering a region that has no data in the year now being
-  // viewed, which is the one thing deriving options from the payload was
-  // supposed to prevent. Clearing the option lists instead would be worse:
-  // with a filter still active the payload stays filtered, so they would
-  // never repopulate and the dropdown would be permanently empty.
-  //
-  // Done HERE rather than in an effect on `fiscalYear`: an effect would
-  // leave the query key at [newFY, oldRegion] for one render and fire a
-  // fetch for a combination nobody asked for before correcting itself.
   const handleFiscalYearChange = (fy: number) => {
     setFiscalYear(fy);
     setRegionId(null);
@@ -321,14 +216,6 @@ const RevenueAttainment = () => {
         canSetTargets={canSetTargets}
       />
 
-      {/* AI executive briefing (MVP-3) now lives in an on-demand AI drawer
-          (opened from the header) so the numbers + tables lead the page
-          instead of being pushed below a wall of prose. */}
-      {/* While `keepPrevious` holds the last payload on screen, those figures
-          belong to the filter you just LEFT. Dimming says so, and blocking
-          pointer events stops a click landing on a row that is about to be
-          replaced. Without this the page would state one filter's numbers
-          under another filter's label with nothing admitting it. */}
       <div
         className={
           state.refreshing
@@ -361,16 +248,10 @@ const RevenueAttainment = () => {
         )}
       </RemoteBoundary>
       </div>
-      {/* Target administration moved to its own page (/revenue-attainment/targets),
-          reached via the header's "Manage Targets" — it must not compete with the
-          executive dashboard. `canSetTargets` still gates the link + that route. */}
     </div>
   );
 };
 
-// ─── Target management section — mode toggle between Manage + Plan ──────────
-// Exported: the dedicated ManageTargets page composes this + the Set/Clone
-// dialogs. It is no longer rendered on Revenue Attainment itself.
 export const TargetManagementSection = ({ fiscalYear }: { fiscalYear: number }) => {
   const [mode, setMode] = useState<'manage' | 'plan'>('manage');
   return (
@@ -411,11 +292,6 @@ export const TargetManagementSection = ({ fiscalYear }: { fiscalYear: number }) 
 
 export default RevenueAttainment;
 
-// ─── Header (FY selector + Set Targets CTA) ─────────────────────────────────
-
-// Book-of-Business header — page-specific props (FY selector + target dialogs)
-// wrapped around the shared DS <PageHeader>, so the header markup is no longer
-// duplicated (Enterprise Experience 1.0 Wave B — one PageHeader everywhere).
 const RevenueAttainmentHeader = ({
   fiscalYear,
   onFiscalYearChange,
@@ -439,9 +315,6 @@ const RevenueAttainmentHeader = ({
         >
           <RevenueBriefingPanel />
         </AiInsightsDrawer>
-        {/* Target administration is a separate workflow — it does not belong on
-            the executive dashboard. One compact action links to its own page;
-            clone + set-targets live there. */}
         {canSetTargets && (
           <Link
             to="/revenue-attainment/targets"
@@ -455,11 +328,6 @@ const RevenueAttainmentHeader = ({
   />
 );
 
-// ─── Revenue Intelligence briefing (MVP-3) ───────────────────────────────────
-// Surfaces the EXISTING /revenue-intelligence/briefing (the CRO exec layer,
-// previously no UI). Composition only — the Revenue Controller/Formula Library
-// already computed everything; this renders health + summary + recommendations
-// on the shared DS. Leadership-gated server-side; hidden on 403.
 const RevenueBriefingPanel = () => {
   const qc = useQueryClient();
   const state = useRemoteData<RevenueBriefing>(
@@ -468,16 +336,9 @@ const RevenueBriefingPanel = () => {
     { isEmpty: () => false },
   );
 
-  // Regenerate — recompute the underlying revenue review, then show the
-  // briefing built on it. The GET reuses the last review (cheap, nightly
-  // cadence); this is the "give me the latest now" door, which the panel
-  // previously lacked entirely: it rendered six-day-old numbers beside live
-  // KPIs with no way to ask for current ones.
   const regenerate = useMutation({
     mutationFn: RevenueIntelligence.refreshBriefing,
     onSuccess: (fresh: RevenueBriefing) => {
-      // Seed the cache with the response so the panel updates without a
-      // second round trip, then invalidate so any other reader refetches.
       qc.setQueryData(['revenue-intelligence', 'briefing'], fresh);
       qc.invalidateQueries({ queryKey: ['revenue-controller'] });
       sonnerToast.success('Briefing regenerated', {
@@ -510,10 +371,6 @@ const RevenueBriefingPanel = () => {
         const busy = regenerate.isPending;
         return (
           <div className="space-y-4">
-            {/* Freshness bar. The old version printed two raw timestamps and
-                left the reader to subtract them, so a six-day-old briefing
-                read as current. State the AGE, and put the fix next to it.
-                Every generation is tracked server-side (audit). */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -550,10 +407,6 @@ const RevenueBriefingPanel = () => {
                 Re-reading the book and rewriting the narrative — this takes a few seconds.
               </p>
             )}
-            {/* Each headline number drills to the records BEHIND it. Attainment
-                deliberately has no href — it is this page's own subject, and a
-                link back to where you already are is a control that does
-                nothing (the same defect as the old "View deal" link). */}
             <div className="grid gap-3 sm:grid-cols-4">
               <MetricCard label="Attainment" icon={Target} tone="primary"
                 value={pct(h.attainment)} sublabel={b.fiscal_year ? `FY${b.fiscal_year}` : undefined}
@@ -568,10 +421,6 @@ const RevenueBriefingPanel = () => {
                 info="Sum of deal value for opportunities Closed-Won this fiscal year — firm bookings only." />
               <MetricCard label="Gap to target" icon={AlertTriangle}
                 tone={(h.gap ?? 0) > 0 ? 'warning' : 'success'}
-                // `filter=closing` was the Closing STAGE — a far narrower set
-                // than "the open pipeline that closes the gap", and a different
-                // population from the identically-labelled KPI card on this
-                // same page.
                 href={opportunitiesHref({
                   open: true,
                   closeFrom: b.period_start,
@@ -580,8 +429,6 @@ const RevenueBriefingPanel = () => {
                 value={formatCurrencyShort(h.gap ?? 0, cur)}
                 info="Target − Won to date (firm bookings only), floored at 0." />
               <MetricCard label="Coverage" icon={BarChart3} tone="neutral"
-                // Coverage’s numerator is the weighted open pipeline, so it
-                // lands on the same population as the Sales Forecast card.
                 href={opportunitiesHref({
                   open: true,
                   hasPromise: true,
@@ -642,8 +489,6 @@ const RevenueBriefingPanel = () => {
     </RemoteBoundary>
   );
 };
-
-// ─── Clone from prior FY (FR-T-11) ──────────────────────────────────────────
 
 export const CloneFromPriorFiscalDialog = ({ fiscalYear }: { fiscalYear: number }) => {
   const priorFy = fiscalYear - 1;
@@ -738,12 +583,6 @@ export const CloneFromPriorFiscalDialog = ({ fiscalYear }: { fiscalYear: number 
   );
 };
 
-// ─── Attainment body (KPI cards + breakdown + month chart) ──────────────────
-
-// ─── Analytics view types ────────────────────────────────────────────────────
-// `groupBy` replaces the old top-level 3-tab structure. Everything on the
-// page (KPIs, charts, table) reacts to the same filter state so the user
-// can slice + view in one place.
 type AttainmentGroupBy = 'salesperson' | 'service' | 'region';
 type AttainmentCoverageBand = 'all' | 'under' | 'ontrack' | 'over';
 type AttainmentSortKey = 'name' | 'target' | 'forecast' | 'won' | 'gap' | 'coverage';
@@ -754,31 +593,18 @@ const GROUP_META: Record<AttainmentGroupBy, { label: string; header: string; idK
   region:      { label: 'Region',            header: 'Region',            idKey: 'region_id',              icon: Globe },
 };
 
-// Attainment = Won / Target (§I #11) — how much of the target is actually
-// BOOKED. It ties directly to the Won and Gap columns: since Gap = Target −
-// Won, Attainment% + (Gap as % of Target) always sums to 100%. Forecast and
-// BoB are shown as their own columns/tiles but are NOT in this ratio.
-// (This used to be mislabeled "coverage" — real §I #8 coverage is weighted
-// pipeline ÷ gap and is served by the cockpit as `coverage_x`.)
 export const attainmentOf = (r: BobAxisRow): number => {
   const t = num(r.target);
   if (t === 0) return 0;
   return (num(r.won) / t) * 100;
 };
 
-// Revenue Risk & Performance — ONE decision-useful section that replaces the
-// three analytical cards. Status (from the existing attainment thresholds),
-// the most material gaps to intervene on, and the top 3 contributors. Composes
-// existing row data only; no new metric, no new API.
 export const RevenueRiskPanel = ({
   rows, currency, groupLabel, orgAttainment, onRowClick,
 }: {
   rows: BobAxisRow[];
   currency: string;
   groupLabel: string;
-  // The org attainment headline — the SAME value the Gap KPI card renders
-  // (server-authoritative & level-selected when unfiltered). Never recomputed
-  // here, so the status pill can never disagree with the KPI strip above it.
   orgAttainment: number | null;
   onRowClick?: (row: BobAxisRow) => void;
 }) => {
@@ -868,11 +694,6 @@ export const RevenueRiskPanel = ({
   );
 };
 
-// ─── On-demand multi-currency view ─────────────────────────────────────────
-// The page's roll-up is in the reporting (target) currency. This compact panel
-// lets a leader convert total OPEN pipeline (opportunity TCV) into ANY currency
-// on demand, with a per-source-currency breakdown. Read-only; consumes
-// GET /reports/multi-currency-rollup (no backend/FX-logic change).
 type MultiCurrencyRollup = {
   base_currency: string;
   cumulative: string;
@@ -890,8 +711,6 @@ const MultiCurrencyPanel = ({ defaultCurrency }: { defaultCurrency: string }) =>
   const state = useRemoteData<MultiCurrencyRollup>(
     ['reports', 'multi-currency-rollup', base],
     async () => (await ReportsApi.multiCurrencyRollup(base)) as unknown as MultiCurrencyRollup,
-    // Indicative FX is expected and shown inline below; don't raise the shared
-    // "Data is partial" banner for it.
     { isEmpty: () => false, isPartial: () => null },
   );
   return (
@@ -943,42 +762,24 @@ export const AttainmentBody = ({
   offeringId = null, onOfferingChange, offeringOptions = [],
 }: {
   payload: BobCockpitPayload;
-  /** SERVER-side region narrowing. Unlike the search / band / top-N
-   *  controls below, this one is already reflected in `payload` -- the
-   *  headline was computed for the same region -- so it must NOT join
-   *  `filterActive`, which switches the KPI cards over to summing the
-   *  visible rows instead of trusting the payload. */
   regionId?: string | null;
   onRegionChange?: (id: string | null) => void;
   regionOptions?: { id: string; name: string }[];
-  /** Service-offering narrowing — same server-side mechanism as region. */
   offeringId?: string | null;
   onOfferingChange?: (id: string | null) => void;
   offeringOptions?: { id: string; name: string }[];
-  /** Whether the viewer can reach /revenue-attainment/targets (manager+). Passed
-   *  in rather than read from useAuth here: this component is rendered
-   *  standalone in tests, and reaching for a context would make it untestable
-   *  without an AuthProvider for the sake of one link. */
   canManageTargets?: boolean;
 }) => {
   const currency = payload.currency || 'USD';
 
-  // ─── Filter state ─────────────────────────────────────────────────────────
   const [groupBy, setGroupBy]               = useState<AttainmentGroupBy>('salesperson');
   const [coverageBand, setCoverageBand]     = useState<AttainmentCoverageBand>('all');
   const [search, setSearch]                 = useState('');
   const [topN, setTopN]                     = useState<number | 'all'>('all');
   const [sortKey, setSortKey]               = useState<AttainmentSortKey>('coverage');
   const [sortDesc, setSortDesc]             = useState<boolean>(true);
-  // Rep-detail drawer, opened by clicking a salesperson row in the analytics
-  // cards or the detail table. Lives here so every child can trigger it.
   const [selectedRep, setSelectedRep] = useState<RepDrawerMember | null>(null);
 
-  // Clicking an axis row: a salesperson opens the rep drawer; a service /
-  // region row drills the detail table to that entity (sets the search).
-  // The SERVER-computed row travels with the click so the drawer renders
-  // the cockpit's numbers (level-selected, FX-converted, firm/provisional
-  // split) instead of re-deriving revenue math client-side.
   const handleAxisRowClick = (row: BobAxisRow) => {
     if (row.salesperson_user_id) {
       setSelectedRep({
@@ -992,23 +793,10 @@ export const AttainmentBody = ({
         currency: row.currency,
       });
     } else if (groupBy === 'service' && row.service_offering_id && onOfferingChange) {
-      // Was `setSearch(row.name)`, which trimmed the table to the single row
-      // you had just clicked — the reward for clicking a row was that row.
-      // It narrows the page now, the same verb a region row uses.
       onOfferingChange(row.service_offering_id);
     } else if (groupBy === 'region' && row.region_id && onRegionChange) {
-      // The REAL server-side filter, not a text match on the row name. Typing
-      // the name into the search box narrowed the table (and, via
-      // `filterActive`, the KPI cards) while the month chart, the export and
-      // every drill-through link stayed org-wide — and it was a second way to
-      // narrow by region alongside the dropdown (rule 12). The sentinel rides
-      // through unchanged, so the Unassigned row is selectable like any other.
       onRegionChange(row.region_id);
     } else {
-      // Service offerings have no server-side filter (the opportunities router
-      // does not expose `service_offering_id`), and this component is rendered
-      // without `onRegionChange` in tests — a dead click is the defect class
-      // being fixed, so the search fallback stays.
       setSearch(row.name);
     }
   };
@@ -1018,7 +806,6 @@ export const AttainmentBody = ({
     : groupBy === 'service'   ? payload.by_service_offering
     :                           payload.by_region;
 
-  // ─── Apply filters ────────────────────────────────────────────────────────
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
     const bandMatch = (cov: number, t: number): boolean => {
@@ -1034,7 +821,6 @@ export const AttainmentBody = ({
     });
   }, [rawRows, search, coverageBand]);
 
-  // ─── Sort + Top-N ─────────────────────────────────────────────────────────
   const displayRows = useMemo(() => {
     const keyOf = (r: BobAxisRow): number | string => {
       switch (sortKey) {
@@ -1056,13 +842,7 @@ export const AttainmentBody = ({
     return topN === 'all' ? sorted : sorted.slice(0, topN);
   }, [filteredRows, sortKey, sortDesc, topN]);
 
-  // ─── Filtered totals — KPIs recompute when a filter is on ────────────────
   const filterActive = search !== '' || coverageBand !== 'all' || topN !== 'all';
-  // Search / attainment band / Top-N are CLIENT-side row trims; no URL can
-  // reproduce them, and Top-N and the band have no server filter at all. The
-  // cards still link (a superset beats a dead control) but they say so,
-  // rather than quietly handing over a different population — the same
-  // choice the month chart makes one block down.
   const drillCaveat = filterActive
     ? ' Note: the list opens the whole fiscal year for the selected region — '
       + 'the table’s search / attainment / Top-N filters cannot be applied '
@@ -1083,36 +863,11 @@ export const AttainmentBody = ({
   const shownTarget   = filterActive ? filteredTotals.target   : num(payload.target_total);
   const shownForecast = filterActive ? filteredTotals.forecast : num(payload.forecast_total);
   const shownWon      = filterActive ? filteredTotals.won      : num(payload.won_to_date_total);
-  // Filtered gap = Σ per-row (floored) gaps — "remaining across the selected
-  // rows", labeled as such below. Unfiltered = the SERVER's headline gap.
   const shownGap      = filterActive ? filteredTotals.gap      : num(payload.gap);
-  // Attainment (§I #11): unfiltered comes VERBATIM from the server — null
-  // when no target, rendered as an honest "—", never coerced to 0. Filtered
-  // is the simple ratio of the two shown (server-computed) sums.
   const shownAttainment: number | null = filterActive
     ? (shownTarget > 0 ? (shownWon / shownTarget) * 100 : null)
     : payload.attainment_pct;
 
-  // OVER-ATTAINMENT. `gap` is floored at 0 server-side — a negative gap is
-  // not a gap — so beating the plan turned the biggest text on the Gap tile
-  // into "$0", the least informative thing it could say. The amount you
-  // cleared plan by was recoverable only by doing mental arithmetic against
-  // the percentage in the sub-label. Show it.
-  //
-  // Unfiltered ONLY: while `filterActive`, `shownGap` is the SUM of per-row
-  // floored gaps (one rep's overage deliberately does not cancel another's
-  // shortfall), so a single target-minus-won subtraction would be a
-  // different number from the one the "Σ Row Gaps" label promises.
-  //
-  // NO TARGET is its own state, not a met one. `gap(0, won)` also floors to
-  // 0, so an org with no plan read "Target Met · No target set" — a claim to
-  // have cleared a bar nobody set. It now shows an em-dash, the same honest
-  // absence `attainment_pct` already uses rather than coercing null to 0.
-  // THE page narrowings, in one object. Each KPI card below used to repeat
-  // `regionId` and `serviceOfferingId` in its own href call. When the
-  // offering filter was added, the Gap card was missed — it shipped a
-  // half-applied filter that only a test caught. A fourth narrowing now gets
-  // wired here once instead of in three places that must be kept in step.
   const narrowing = { regionId, serviceOfferingId: offeringId };
 
   const scopeNote = payload.target_scope_note ?? null;
@@ -1122,41 +877,11 @@ export const AttainmentBody = ({
 
   return (
     <div className="space-y-4">
-      {/* Reporting-currency caption — every figure on this page is expressed in
-          the reporting currency (driven by the target/quota currency). Deals in
-          other currencies (AUD/INR/…) are FX-converted into it before roll-up;
-          flagged "indicative" when the FX snapshot is stale/mock. Reads the
-          live payload, so it follows whatever currency the targets are set in. */}
       <p className="text-xs text-muted-foreground">
         All amounts in <span className="font-semibold text-foreground">{currency}</span> — deals in other currencies are FX-converted into {currency}
         {payload.fx_indicative ? <span className="font-medium text-warning"> (indicative rates)</span> : null}.
       </p>
 
-      {/* On-demand multi-currency pipeline view — TEMPORARILY HIDDEN (WIP).
-          Re-enable by uncommenting the next line (MultiCurrencyPanel is kept
-          defined above). */}
-      {/* <MultiCurrencyPanel defaultCurrency={currency} /> */}
-
-      {/* The "Book of Business not yet published" banner was removed on 2026-07-28.
-          It told the reader the Delivery column "will fill in once the next weekly
-          snapshot lands" — but Delivery never defined what that metric means, so the
-          column is switched off and the promise could not be kept. A banner
-          apologising for an absent feature keeps the feature present in the user's
-          head; saying nothing is the honest state. The ingest plumbing
-          (admin_bob.py + bob_snapshots) is untouched and still works. */}
-
-      {/* ─── Filters ─── ABOVE the KPI strip on purpose. Every control in
-          this bar rewrites those four cards: the region narrowing re-reads
-          the payload server-side, and search / band / top-N flip
-          `filterActive`, which swaps all four from the server headline to
-          sums of the visible rows. Sitting BELOW them, it was a set of
-          controls that silently rewrote the numbers printed above it — the
-          labels already said "(filtered)" to apologise for the layout. The
-          bar is `sticky top-0`, so the group-by slicer stays pinned and
-          reachable once you scroll down to the table it regroups. The
-          fiscal-year picker deliberately stays in the page header: it is
-          the shared FiscalPeriodPicker and Forecast / Manage Targets keep
-          it there too. */}
       <AttainmentFilterBar
         groupBy={groupBy}       onGroupByChange={setGroupBy}
         coverageBand={coverageBand} onCoverageBandChange={setCoverageBand}
@@ -1178,50 +903,23 @@ export const AttainmentBody = ({
         }}
       />
 
-      {/* ─── KPI strip (denser, reactive to filter) ─────────────────────── */}
-      {/* Four cards — the numbers StaffMind actually owns and keeps current: Target,
-          Forecast, Won, Gap. Two things deliberately do NOT get a headline slot:
-          the Delivery "Book of Business" snapshot (removed entirely 2026-07-28 —
-          Delivery never defined the metric, so there was no feature to show) and
-          Revenue Recognized (Ledger 4),
-          which moved to its own section below. Recognized revenue is sourced
-          from Delivery/PMO, and until that feed is connected a "% of plan"
-          figure beside "95.6% attained" reads as catastrophic under-delivery
-          when it actually means "this ledger is empty". An empty ledger belongs
-          somewhere an absence reads as expected, not in the headline. */}
       <div className={`grid grid-cols-2 gap-3 lg:grid-cols-4`}>
         <KpiCard
           label={filterActive ? 'Target (filtered)' : 'Annual Target'}
-          // An absent target renders as an absence. `num()` coerces null to
-          // 0, so without this the card would read a confident "$0" for a
-          // scope whose target is simply unknown — the exact misreading the
-          // server stopped sending a number to avoid.
           value={scopeNote && !filterActive ? '—' : fmtMoney(shownTarget, currency)}
           icon={Target}
           tone="primary"
           sub={`FY ${payload.fiscal_year} · ${currency}`}
-          // Where the number comes FROM and can be changed. /reports was wrong:
-          // it is win/loss + trend analytics, not targets. Route-gated to
-          // manager+, so a report-viewer who cannot reach it gets no link rather
-          // than a 403.
           href={canManageTargets ? '/revenue-attainment/targets' : undefined}
           delay={0}
           info={scopeNote && !filterActive ? scopeNote : `The FY${payload.fiscal_year} target — company-level plus any per-salesperson/region/offering targets, level-selected (never summed across levels). While a filter or search is active, this becomes the sum of Target across only the matching rows below.`}
         />
-        {/* The Delivery "Book of Business" KPI card lived here behind a
-            permanently-false flag. Removed 2026-07-28: Delivery never defined the
-            metric, so there was nothing to switch on. */}
         <KpiCard
           label="Sales Forecast"
           value={fmtMoney(shownForecast, currency)}
           icon={TrendingUp}
           tone="warning"
           sub="Probability-weighted open pipeline"
-          // The deals BEHIND the number. This pointed at /forecasting, whose
-          // Annual tab re-reads this very payload and reshapes it by
-          // salesperson — an aggregate linking to a copy of itself, never to
-          // the opportunities. The predicate below is exactly
-          // cumulative_forecast's pipeline leg: open, promised, closing in FY.
           href={opportunitiesHref({
             open: true,
             hasPromise: true,
@@ -1248,10 +946,6 @@ export const AttainmentBody = ({
               ? `Firm · + ${fmtMoneyShort(num(payload.won_provisional_total), currency)} provisional`
               : 'Firm Closed-Won value'
           }
-          // `filter` is the param Opportunities reads (searchParams.get('filter'));
-          // `stage` was never honoured, so this landed on the UNFILTERED list.
-          // Windowed on the DECISION date and narrowed to the selected region,
-          // so the list is the deals this figure counted — not every win ever.
           href={opportunitiesHref({
             filter: 'closed_won',
             outcomeFrom: payload.period_start,
@@ -1274,9 +968,6 @@ export const AttainmentBody = ({
                 ? 'Gap to Target'
                 : isOver ? 'Target Exceeded' : 'Target Met'
           }
-          // `Math.abs` was dead: gap is floored at 0 on both paths, so it
-          // could never be negative — which is exactly why the overage had
-          // to be computed separately rather than recovered from it.
           value={
             noTarget ? '—'
               : isOver ? `+${fmtMoney(overage, currency)}`
@@ -1291,11 +982,6 @@ export const AttainmentBody = ({
               ? `${shownAttainment.toFixed(1)}% attained`
               : 'No target set'
           }
-          // The gap is closed by OPEN pipeline, so send the reader there rather
-          // than to every opportunity ever. Deliberately NO `hasPromise`: a gap
-          // is closed by any open deal in the year, not only the promised ones,
-          // so this list is a superset of the Sales Forecast card's and each
-          // tooltip names its own population.
           href={opportunitiesHref({
             open: true,
             closeFrom: payload.period_start,
@@ -1319,13 +1005,6 @@ export const AttainmentBody = ({
         />
       </div>
 
-      {/* ─── Breakdown leads (group-by driven) ──────────────────────────────
-          The Salesperson / Service offering / Region slicer in the FILTERS bar
-          re-groups THESE two blocks. They sit directly under the KPI strip so
-          the effect of clicking a slicer lands adjacent to the control — the
-          user sees the breakdown change without scrolling past a chart. (Prior
-          layout put the group-agnostic month chart here, so switching the
-          slicer changed only content below the fold — the visibility bug.) */}
       <RevenueRiskPanel
         rows={filteredRows}
         currency={currency}
@@ -1334,7 +1013,6 @@ export const AttainmentBody = ({
         onRowClick={handleAxisRowClick}
       />
 
-      {/* ─── Sales Performance — the detailed drill-down (supporting info) ──── */}
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
           <h3 className="text-sm font-semibold flex items-center gap-1.5">
@@ -1357,12 +1035,6 @@ export const AttainmentBody = ({
           </h3>
           <div className="flex items-center gap-2">
             <SortToggle sortKey={sortKey} sortDesc={sortDesc} onChange={(k, d) => { setSortKey(k); setSortDesc(d); }} />
-            {/* Export what this table shows. The server re-reads the SAME
-                cockpit payload and re-applies these exact controls, so the
-                file carries the cockpit's own numbers (level-selected targets,
-                FX-converted, firm/provisional split) rather than anything
-                re-derived in the browser. PDF is offered here — unlike a
-                20-column entity list, this table fits a page. */}
             <ExportMenu
               dataset="revenue-attainment"
               formats={['csv', 'xlsx', 'pdf']}
@@ -1376,8 +1048,6 @@ export const AttainmentBody = ({
                 top_n: topN === 'all' ? undefined : topN,
                 sort: sortKey,
                 order: sortDesc ? 'desc' : 'asc',
-                // The server re-reads the cockpit with this same narrowing,
-                // so an exported file matches the screen it was taken from.
                 region_id: regionId ?? undefined,
                 service_offering_id: offeringId ?? undefined,
               }}
@@ -1401,9 +1071,6 @@ export const AttainmentBody = ({
         )}
       </div>
 
-      {/* ─── Bookings by month — time-series, group-agnostic. Supporting
-              context below the breakdown; it does not react to the slicer,
-              so it must not sit between the slicer and what the slicer drives. */}
       <RunrateChart
         points={payload.monthly_runrate}
         currency={currency}
@@ -1417,11 +1084,6 @@ export const AttainmentBody = ({
         tableFiltersActive={filterActive}
       />
 
-      {/* ─── Ledger 4 · Revenue Recognized ───────────────────────────────────
-          Moved off the KPI strip deliberately. This is Delivery/PMO's number,
-          not StaffMind's, and until that feed is connected the ledger is empty —
-          which is a different fact from "we delivered nothing". Down here an
-          absence reads as expected; in the headline it read as a crisis. */}
       <ActualsSection
         total={num(payload.actuals_total)}
         attainmentPct={payload.actuals_attainment_pct ?? null}
@@ -1429,8 +1091,6 @@ export const AttainmentBody = ({
         indicative={payload.actuals_is_indicative === true}
       />
 
-      {/* Rep-detail drawer — opened by clicking a salesperson anywhere in the
-          cockpit (achievement bars, top-contributor rows, detail table). */}
       {selectedRep && (
         <RepDetailDrawer
           member={selectedRep}
@@ -1442,11 +1102,6 @@ export const AttainmentBody = ({
   );
 };
 
-// ─── Ledger 4 · Revenue Recognized ───────────────────────────────────────────
-// Realized revenue back-flowing from Delivery/PMO — a SEPARATE ledger from
-// bookings (RD §H), read-only in StaffMind. Renders an honest absence when nothing
-// has ever been recorded, rather than a "% of plan" that implies a measurement
-// nobody is taking. See describeActuals for why absence ≠ zero.
 const ActualsSection = ({
   total,
   attainmentPct,
@@ -1489,13 +1144,6 @@ const ActualsSection = ({
   );
 };
 
-// ─── FilterBar (slicer) ──────────────────────────────────────────────────────
-// One sticky row that drives every downstream widget. Kept intentionally
-// dense — modern analytics tools (Salesforce Analytics Studio, Clari,
-// Gong) put the filters above the fold so the user never scrolls to
-// re-slice.
-
-// Bands are ATTAINMENT bands (Won ÷ Target — §I #11), not §I #8 coverage.
 const COVERAGE_BAND_OPTIONS: { key: AttainmentCoverageBand; label: string; hint: string }[] = [
   { key: 'all',     label: 'All',        hint: 'No attainment filter' },
   { key: 'under',   label: '< 70%',      hint: 'Behind plan — needs pipeline' },
@@ -1540,21 +1188,13 @@ const AttainmentFilterBar = ({
   offeringOptions?: { id: string; name: string }[];
 }) => {
   const [showMore, setShowMore] = useState(false);
-  // "More filters" are the secondary slicers (Attainment band, Top-N). Surface
-  // the panel automatically whenever one of them is active so a filtered view
-  // never hides why the row set is trimmed.
   const secondaryActive = coverageBand !== 'all' || topN !== 'all';
   const moreOpen = showMore || secondaryActive;
-  // The region narrowing is applied on the SERVER, so it is not part of
-  // `filterActive` (which swaps the KPI cards to row sums). It still has to
-  // make Reset reachable, or a region-only narrowing would have no way out.
   const anyActive = filterActive || regionId !== null || offeringId !== null;
 
   return (
     <div className="sticky top-0 z-20 rounded-xl border border-border bg-card/95 p-3 shadow-card backdrop-blur">
-      {/* Primary row — grouping + search, always visible */}
       <div className="flex flex-wrap items-center gap-2 lg:gap-3">
-        {/* Search input */}
         <div className="relative flex-1 min-w-[160px] lg:max-w-[260px]">
           <SearchIcon className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -1575,7 +1215,6 @@ const AttainmentFilterBar = ({
           )}
         </div>
 
-        {/* Group by */}
         <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
           {(Object.keys(GROUP_META) as AttainmentGroupBy[]).map((k) => {
             const Icon = GROUP_META[k].icon;
@@ -1596,10 +1235,6 @@ const AttainmentFilterBar = ({
           })}
         </div>
 
-        {/* Region NARROWING -- not the Region group-by beside it. Grouping
-            splits the page into region rows; this one asks the server for
-            one region and moves the headline with it. Options come from the
-            payload, so a region with no data is never offered. */}
         {onRegionChange && regionOptions.length > 1 && (
           <select
             aria-label="Filter by region"
@@ -1620,8 +1255,6 @@ const AttainmentFilterBar = ({
           </select>
         )}
 
-        {/* Service offering narrowing — same server-side mechanism as the
-            region select beside it, so the two behave identically. */}
         {onOfferingChange && offeringOptions.length > 1 && (
           <select
             aria-label="Filter by service offering"
@@ -1642,7 +1275,6 @@ const AttainmentFilterBar = ({
           </select>
         )}
 
-        {/* More filters toggle */}
         <button
           onClick={() => setShowMore((v) => !v)}
           aria-expanded={moreOpen}
@@ -1656,7 +1288,6 @@ const AttainmentFilterBar = ({
           {secondaryActive && <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-primary" />}
         </button>
 
-        {/* Match count + reset */}
         <div className="ml-auto flex items-center gap-2">
           <span className="text-xs text-muted-foreground">
             {filterActive ? (
@@ -1676,7 +1307,6 @@ const AttainmentFilterBar = ({
         </div>
       </div>
 
-      {/* Secondary row — attainment band + Top-N, revealed on demand */}
       {moreOpen && (
         <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 lg:gap-3">
           <span className="text-xs font-medium text-muted-foreground">Attainment</span>
@@ -1721,7 +1351,6 @@ const AttainmentFilterBar = ({
   );
 };
 
-// ─── Sort toggle above the detail table ─────────────────────────────────────
 const SortToggle = ({
   sortKey, sortDesc, onChange,
 }: {
@@ -1760,13 +1389,6 @@ const SortToggle = ({
   );
 };
 
-// ─── AchievementStackChart ──────────────────────────────────────────────────
-// Horizontal stacked bars — one per row (top 8) — showing Won + Forecast +
-// BoB filling toward Target. Reads like a burn-up: how much of the quota
-// has already been won (green) vs. still forecast (yellow) vs. carried in
-// the Delivery-owned Book of Business (blue). The Target caps the bar so
-// over-coverage clearly bulges past the 100% marker.
-
 const AchievementStackChart = ({
   rows, currency, groupLabel, onRowClick,
 }: {
@@ -1785,9 +1407,6 @@ const AchievementStackChart = ({
       </div>
     );
   }
-  // Anchor everyone to a single scale: the largest Target OR sales-position
-  // (Won + Forecast). BoB is excluded — this chart measures progress toward
-  // the sales target; the existing book is a separate KPI tile.
   const maxScale = Math.max(
     1,
     ...rows.map(r => Math.max(num(r.target), num(r.won) + num(r.forecast))),
@@ -1812,9 +1431,6 @@ const AchievementStackChart = ({
           const w = num(r.won);
           const f = num(r.forecast);
           const total = w + f;
-          // % shown = attainment (Won / Target), consistent with the table
-          // and headline. The stacked bar still visualises Won + Forecast
-          // reach against the target marker.
           const cov = t > 0 ? (w / t) * 100 : 0;
           const pct = (v: number) => (v / maxScale) * 100;
           const targetPct = pct(t);
@@ -1833,9 +1449,6 @@ const AchievementStackChart = ({
             >
               <div className="truncate font-medium" title={r.name}>{r.name}</div>
               <div className="relative h-4 rounded-full bg-accent/50">
-                {/* Stacked position — each segment's absolute width is
-                    a percentage of `maxScale`, so a row that under-shoots
-                    the biggest one renders visibly shorter. */}
                 <div
                   className="absolute inset-y-0 left-0 flex overflow-hidden rounded-full"
                   style={{ width: `${Math.min(pct(w) + pct(f), 100)}%` }}
@@ -1843,7 +1456,6 @@ const AchievementStackChart = ({
                   <div className="h-4 bg-success"  style={{ width: `${total > 0 ? (w / total) * 100 : 0}%` }} />
                   <div className="h-4 bg-warning"  style={{ width: `${total > 0 ? (f / total) * 100 : 0}%` }} />
                 </div>
-                {/* Target marker (vertical rule at the target's position). */}
                 {t > 0 && (
                   <div
                     className="absolute top-0 h-4 w-0.5 bg-foreground/70"
@@ -1867,11 +1479,6 @@ const AchievementStackChart = ({
     </div>
   );
 };
-
-// ─── TopContributorsChart ────────────────────────────────────────────────────
-// Pareto view: sorted bars of TOTAL contribution (Won + Forecast + BoB)
-// with a cumulative % line. Answers "who owns 80% of our position?" —
-// the classic concentration lens Salesforce dashboards surface.
 
 const TopContributorsChart = ({
   rows, currency, groupLabel, onRowClick,
@@ -1942,11 +1549,6 @@ const TopContributorsChart = ({
   );
 };
 
-// ─── CoverageDistributionCard ───────────────────────────────────────────────
-// A histogram-style split: how many rows fall into Under (<70) / On-track
-// (70-100) / Over (>100) / Untargeted. Clarifies "how healthy is my BoB"
-// at a glance without asking the user to open each row.
-
 const CoverageDistributionCard = ({
   rows, onSelectBand,
 }: {
@@ -2006,9 +1608,6 @@ const CoverageDistributionCard = ({
           {bar('Untargeted',      stats.untargeted, 'bg-muted-foreground/40', 'No target set — activity is unmeasured')}
         </div>
       )}
-      {/* Footer summary — keeps the card visually balanced when other
-          rows have more content, and gives the reader a one-line
-          takeaway. */}
       <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2 text-xs text-muted-foreground">
         <span>Total groups</span>
         <span className="font-semibold text-foreground">{stats.total}</span>
@@ -2024,10 +1623,6 @@ const CoverageDistributionCard = ({
     </div>
   );
 };
-
-// ─── KPI card ────────────────────────────────────────────────────────────────
-// Deck-style KPI tile — gradient + tinted border + faded icon decoration in
-// the bottom-right, matching the dashboard quick-action reference look.
 
 type KpiTone = 'primary' | 'info' | 'warning' | 'success' | 'destructive';
 const TONE_WRAP: Record<KpiTone, string> = {
@@ -2063,10 +1658,7 @@ const KpiCard = ({
   sub: string;
   badge?: string;
   delay: number;
-  /** Drill-through. Omit for a figure with nowhere honest to go — the card then
-   *  renders as plain content rather than as a dead affordance. */
   href?: string;
-  /** Hover explanation of how `value` is calculated. */
   info?: React.ReactNode;
 }) => {
   const card = (
@@ -2095,17 +1687,11 @@ const KpiCard = ({
     <div className="pointer-events-none absolute right-1.5 bottom-1.5 opacity-[0.10] transition-opacity group-hover:opacity-[0.18]">
       <Icon className="h-9 w-9" />
     </div>
-    {/* Only a linked card advertises itself as one. */}
     {href && (
       <ArrowUpRight className="absolute right-2 top-2 h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
     )}
   </motion.div>
   );
-  // `href` used to be passed by every call site and silently DISCARDED — the
-  // props type never declared it and the body rendered a plain div, so the
-  // headline figures looked clickable to whoever wrote the call sites and were
-  // inert to every user. Verified in a browser: all four cards were DIVs with
-  // cursor:auto and no anchor.
   return href ? (
     <Link to={href} className="block h-full" aria-label={`${label} — open details`}>
       {card}
@@ -2115,11 +1701,6 @@ const KpiCard = ({
   );
 };
 
-// ─── Runrate bar chart (FR-T-08) ────────────────────────────────────────────
-
-// Preset period chips for the run-rate chart. Each preset resolves to a
-// [startMonth, endMonth] inclusive pair (1-based month index) within the
-// currently-selected fiscal year.
 type ChartPreset = {
   id: string;
   label: string;
@@ -2128,8 +1709,6 @@ type ChartPreset = {
 const CHART_PRESETS: ChartPreset[] = [
   { id: 'full',  label: 'Full year', resolve: () => [1, 12] },
   { id: 'ytd',   label: 'YTD',
-    // YTD only makes sense for the current FY; for past/future FYs we just
-    // fall back to the full year so the chip is never misleading.
     resolve: (_fy, todayMonth, isCurrent) => isCurrent ? [1, todayMonth] : [1, 12] },
   { id: 'q1',    label: 'Q1', resolve: () => [1, 3] },
   { id: 'q2',    label: 'Q2', resolve: () => [4, 6] },
@@ -2149,21 +1728,9 @@ const RunrateChart = ({
   points: MonthlyRunratePoint[];
   currency: string;
   fiscalYear: number;
-  /** The region narrowing this chart HAS been built for, so the scope line
-   *  names it rather than leaving the reader to assume "everything". */
   regionLabel?: string | null;
-  /** Whether a table filter is on that this chart canNOT honour (search /
-   *  attainment band / Top-N). Those flip the KPI cards over to sums of the
-   *  visible rows while this chart keeps plotting the whole population, so
-   *  it says so. An unannounced divergence between the cards and the bars
-   *  under them is the same defect as the region one, and saying nothing is
-   *  how it stays invisible. */
   tableFiltersActive?: boolean;
 }) => {
-  // Pad to all 12 months of the FY so the chart always renders a full-year
-  // context. Backend `booked_revenue_runrate` only emits months that have a
-  // close-won deal, so a Jan-only org would otherwise see a single mystery
-  // bar with no axis to compare against.
   const wonByMonth: Map<string, number> = new Map(
     points.map((p) => [p.month, num(p.won)]),
   );
@@ -2174,27 +1741,12 @@ const RunrateChart = ({
   });
   const totalWon = allMonths.reduce((s, m) => s + m.won, 0);
 
-  // ─── Date filter state (FR-T-08 enhancement) ─────────────────────────
-  // Two `<input type="month">` controls + a row of quick-preset chips
-  // (Full year / YTD / Q1-Q4 / H1-H2). The two inputs are clamped to the
-  // currently-selected fiscal year so the user can't accidentally pick a
-  // range outside the data we hold.
   const today = new Date();
   const isCurrentFy = today.getFullYear() === fiscalYear;
   const defaultFrom = `${fiscalYear}-01`;
   const defaultTo = `${fiscalYear}-12`;
   const [fromMonth, setFromMonth] = useState(defaultFrom);
   const [toMonth, setToMonth] = useState(defaultTo);
-  // Reset the inputs whenever the fiscal year flips.
-  //
-  // This effect used to be deliberately OMITTED, on the reasoning that the
-  // parent's queryKey busts the cache and remounts the chart anyway. It does
-  // not: `useRemoteData` holds a 30s staleTime, so switching BACK to an
-  // already-fetched year re-renders from cache without unmounting anything.
-  // The inputs then still held the old year, and `parseMonth` answers 12 for
-  // any out-of-FY value -- so both ends collapsed onto December and the chart
-  // read "Dec-Dec · $0 in range" until you touched a control. Initial state
-  // is not a substitute for a value that has to follow a prop.
   useEffect(() => {
     setFromMonth(`${fiscalYear}-01`);
     setToMonth(`${fiscalYear}-12`);
@@ -2207,7 +1759,6 @@ const RunrateChart = ({
   };
   const fromIdx = parseMonth(fromMonth);
   const toIdx = parseMonth(toMonth);
-  // Guard against an inverted range — surface a swap rather than erroring.
   const [lo, hi] = fromIdx <= toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
   const filteredMonths = allMonths.filter((m) => m.monthIdx >= lo && m.monthIdx <= hi);
   const filteredTotal = filteredMonths.reduce((s, m) => s + m.won, 0);
@@ -2236,11 +1787,6 @@ const RunrateChart = ({
   }
 
   const max = Math.max(...filteredMonths.map((m) => m.won), 1);
-  // Explicit pixel heights — the previous version used `height: X%` against
-  // a parent column whose height was auto (sized to its content), so the
-  // percentage never resolved and the bars collapsed to 0px. The chart
-  // plot area is fixed at 128px (h-32) and the bar floor stays at 4px so
-  // a single dollar still produces a visible chip.
   const PLOT_HEIGHT_PX = 128;
   const BAR_FLOOR_PX = 4;
 
@@ -2271,7 +1817,6 @@ const RunrateChart = ({
         <BarChart3 className="h-4 w-4 text-muted-foreground sm:ml-auto" />
       </div>
 
-      {/* Date filter row — preset chips + custom month-range pickers */}
       <div className="mb-4 flex flex-col gap-2 rounded-lg border border-border bg-background/40 p-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1">
           {CHART_PRESETS.map((p) => {
@@ -2373,8 +1918,6 @@ const RunrateChart = ({
   );
 };
 
-// ─── Salesperson tab (cockpit table + hidden leaderboard subtab) ────────────
-
 const SalespersonTab = ({
   rows,
   currency,
@@ -2413,8 +1956,6 @@ const SalespersonTab = ({
   );
 };
 
-// ─── Axis table (Salesperson / Service / Region all use this) ───────────────
-
 export const AxisTable = ({
   rows,
   currency,
@@ -2430,18 +1971,9 @@ export const AxisTable = ({
   idKey: 'salesperson_user_id' | 'service_offering_id' | 'region_id';
   showPresalesPair?: boolean;
   onRowClick?: (row: BobAxisRow) => void;
-  /** Drop the card + empty-state card so the CALLER owns them. Sales
-   *  Performance uses this to keep its heading and its Sort / Export
-   *  controls INSIDE the same box as the table -- the page's other two
-   *  blocks (Revenue Risk, Bookings by month) put their heading inside
-   *  their own card, and this one had it floating above a separate
-   *  bordered table. The bare usage inside Tabs passes nothing and is
-   *  unchanged. */
   bare?: boolean;
 }) => {
   if (rows.length === 0) {
-    // Bare: a plain message, because the caller's card is already drawn
-    // around this and a second bordered card inside it reads as a mistake.
     return bare ? (
       <p className="px-4 py-8 text-center text-sm text-muted-foreground">
         {`No ${axisHeader.toLowerCase()} matches the current filters.`}
@@ -2467,8 +1999,6 @@ export const AxisTable = ({
                             <th className="px-4 py-2.5 text-right">Forecast</th>
               <th className="px-4 py-2.5 text-right">Won</th>
               <th className="px-4 py-2.5 text-right">Gap</th>
-              {/* Won ÷ Target — this is Attainment, not Coverage (coverage =
-                  weighted pipeline ÷ gap, shown as the headline "Coverage" card). */}
               <th className="px-4 py-2.5">Attainment</th>
             </tr>
           </thead>
@@ -2536,8 +2066,6 @@ export const AxisTable = ({
   );
 };
 
-// ─── Person leaderboard subtab — wired to /reports/leaderboard ──────────────
-
 type LeaderboardRow = {
   id: string;
   name: string;
@@ -2560,8 +2088,6 @@ const PersonLeaderboardPanel = ({ fiscalYear }: { fiscalYear: number }) => {
     async () => (await ReportsApi.leaderboard()) as LeaderboardPayload,
     { isEmpty: (d) => !d?.leaderboard || d.leaderboard.length === 0 },
   );
-  // Clicking a card opens a right-side canvas drawer with the rep's full
-  // breakdown (targets + attainment + their won deals + open pipeline).
   const [selected, setSelected] = useState<LeaderboardRow | null>(null);
   return (
     <RemoteBoundary
@@ -2655,16 +2181,6 @@ const PersonLeaderboardPanel = ({ fiscalYear }: { fiscalYear: number }) => {
   );
 };
 
-// ─── Rep detail drawer — half-canvas, opened from a leaderboard card ────────
-// Pulls the rep's GtmTargets (attainment vs. won) and their opportunities
-// (won + open pipeline) so a leader gets the full per-rep story without
-// leaving the page. Mirrors the Leads/Opportunities canvas-overlay pattern.
-// Lighter prop than a full LeaderboardRow so the drawer can be opened from
-// anywhere with just an id + name (e.g. the cockpit analytics cards, which
-// only carry salesperson_user_id + name). Stat fields are optional overrides:
-// when the leaderboard passes its FY-scoped revenue/win-rate we use them;
-// otherwise we derive Won / Wins / Losses / Win-rate from the rep's fetched
-// opportunities.
 type RepDrawerMember = {
   id: string;
   name: string;
@@ -2674,10 +2190,6 @@ type RepDrawerMember = {
   closed_lost_count?: number;
   win_rate?: number;
   avatar?: string;
-  // Server-computed cockpit row (by_salesperson) — when present these are
-  // the drawer's stats verbatim: level-selected target, FX-converted firm
-  // won, floored gap, weighted forecast, and the row's own currency. The
-  // drawer must never re-derive what the server already computed.
   target?: string;
   won?: string;
   won_provisional?: string;
@@ -2695,8 +2207,6 @@ const RepDetailDrawer = ({
   fiscalYear: number;
   onClose: () => void;
 }) => {
-  // Rep's targets for the FY (collapsed annual-equivalent rows via the API's
-  // raw list; we sum them for the headline target + coverage).
   const targetsState = useRemoteData<RemoteRecord[]>(
     ['bob-rep-targets', member.id, fiscalYear],
     async () =>
@@ -2706,9 +2216,6 @@ const RepDetailDrawer = ({
       })) as RemoteRecord[],
   );
 
-  // Rep's opportunities — SERVER-filtered by owner (owner_user_id landed on
-  // the list endpoint), used only for the deal LISTS below. Header stats
-  // come from server-computed numbers, never from these rows.
   const oppsState = useRemoteData(
     ['bob-rep-opps', member.id],
     async () => {
@@ -2723,8 +2230,6 @@ const RepDetailDrawer = ({
   const cur = member.currency ?? 'USD';
   const opps =
     oppsState.status === 'ok' || oppsState.status === 'partial' ? oppsState.data : [];
-  // H-8 — the Won list is FIRM wins only; provisional (verbal) wins are
-  // their own labeled list, never silently inside "Won".
   const wonDeals = opps
     .filter((o) => o.stage === 'closed_won' && !o.wonProvisional)
     .sort((a, b) => b.value - a.value);
@@ -2736,10 +2241,6 @@ const RepDetailDrawer = ({
     .sort((a, b) => b.value - a.value);
   const lostCount = opps.filter((o) => o.stage === 'closed_lost').length;
 
-  // Header stats — server-computed, in priority order: the cockpit's
-  // by_salesperson row (level-selected / FX-converted / firm-only), then
-  // the leaderboard's FY-scoped numbers, then a last-resort derivation
-  // from the FIRM listed deals.
   const wonTcv =
     member.won != null ? num(member.won)
     : member.revenue != null ? num(member.revenue)
@@ -2752,16 +2253,12 @@ const RepDetailDrawer = ({
     targetsState.status === 'ok' || targetsState.status === 'partial'
       ? targetsState.data
       : [];
-  // Sum only ANNUAL rows (quarter == null) so we don't double-count a rep who
-  // has both an annual plan and its quarterly breakdown.
   const annualTargetRows = targetRows.filter((t) => t.quarter == null);
   const targetTotal =
     member.target != null
       ? num(member.target)
       : annualTargetRows.reduce((s, t) => s + Number(t.target_amount ?? 0), 0);
   const attainment = targetTotal > 0 ? (wonTcv / targetTotal) * 100 : null;
-  // Server gap when provided (Library-floored); floored fallback so the
-  // drawer can never disagree in SIGN with the cockpit's axis.
   const gap =
     member.gap != null ? num(member.gap) : Math.max(targetTotal - wonTcv, 0);
   const overTarget = targetTotal > 0 && wonTcv >= targetTotal;
@@ -2806,7 +2303,6 @@ const RepDetailDrawer = ({
         className="w-full sm:w-[80vw] md:w-[60vw] lg:w-[48vw] sm:max-w-[760px] gap-0 border-border bg-card p-0 shadow-2xl overflow-hidden"
       >
         <div className="flex h-full flex-col">
-          {/* Header */}
           <div className="flex items-start justify-between gap-3 border-b border-border p-6">
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex h-12 w-12 items-center justify-center rounded-full gradient-primary text-base font-bold text-primary-foreground">
@@ -2824,7 +2320,6 @@ const RepDetailDrawer = ({
           </div>
 
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
-            {/* KPI grid */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {kpis.map((k) => (
                 <div key={k.label} className="rounded-xl border-2 border-foreground/15 dark:border-border bg-card p-3 shadow-md">
@@ -2839,7 +2334,6 @@ const RepDetailDrawer = ({
               ))}
             </div>
 
-            {/* Attainment bar */}
             {attainment !== null && (
               <div className="rounded-xl border border-border bg-card p-4">
                 <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -2859,7 +2353,6 @@ const RepDetailDrawer = ({
               </div>
             )}
 
-            {/* Targets breakdown */}
             <section>
               <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
                 <Target className="h-3 w-3 text-info" /> Targets · FY {fiscalYear}
@@ -2885,7 +2378,6 @@ const RepDetailDrawer = ({
               )}
             </section>
 
-            {/* Won deals — FIRM only (H-8) */}
             <section>
               <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
                 <Trophy className="h-3 w-3 text-success" /> Won Deals ({wonDeals.length})
@@ -2893,7 +2385,6 @@ const RepDetailDrawer = ({
               <RepDealList deals={wonDeals} emptyLabel="No won deals yet." />
             </section>
 
-            {/* Provisional (verbal) wins — labeled apart, never inside Won */}
             {provisionalDeals.length > 0 && (
               <section>
                 <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
@@ -2903,7 +2394,6 @@ const RepDetailDrawer = ({
               </section>
             )}
 
-            {/* Open pipeline */}
             <section>
               <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
                 <TrendingUp className="h-3 w-3 text-primary" /> Open Pipeline ({openDeals.length})
@@ -2956,39 +2446,12 @@ const RepDealList = ({
   );
 };
 
-// ─── Set Targets dialog (FR-T-01, FR-T-02) ──────────────────────────────────
-
-// One control shape for the whole form. Seven fields typed at slightly
-// different sizes is most of what "the alignment looks off" actually is —
-// px-2/py-1.5 here was also tighter than the px-3/py-2 every other form in the
-// app uses, so this dialog read as a different product.
-// `border-input` (218 20% 84%), NOT `border-border` (218 27% 90%). The latter
-// is the hairline used BETWEEN surfaces; on a white field it is so close to the
-// background that the controls read as borderless boxes floating on the dialog.
-// shadcn's own <Input>/<SelectTrigger> use border-input for exactly this
-// reason — a form control has to look like something you can type into.
 const tgtField =
   'h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none '
   + 'transition-colors hover:border-primary/40 focus:border-primary focus:ring-2 focus:ring-ring';
 const tgtLabel = 'block text-xs font-medium text-foreground';
 const tgtHint = 'text-xs text-muted-foreground';
 
-/** A titled group of related fields. The form was a flat stack of seven
- *  controls, which made a two-second toggle look as consequential as the money
- *  field; grouping restores the reading order when → who → what → how much.
- *
- *  Each group is a panel rather than a heading floating over its fields:
- *  spacing alone left the boundaries to be inferred from a gap, which at this
- *  density reads as one long list with occasional headings.
- *
- *  `bg-card` (pure white) + a shadow, NOT a tint. The dialog surface is already
- *  `--background: 222 47% 97%` — a slate wash, not white — so the first attempt
- *  at `bg-muted/20` landed within a couple of percent of the thing it was meant
- *  to sit on and disappeared. This is the theme's own stated pattern for the
- *  same reason: "Cards are pure white on a 97% slate wash + carry a shadow"
- *  (index.css). The fields inside keep `bg-background`, so they read as wells
- *  inset into the white panel and every level of the hierarchy is visible:
- *  wash → white panel → recessed field. */
 const TargetSection = ({
   title, children,
 }: { title: string; children: React.ReactNode }) => (
@@ -3004,45 +2467,28 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
   const [open, setOpen] = useState(false);
   const [serviceOfferingId, setServiceOfferingId] = useState('');
   const [salespersonId, setSalespersonId] = useState('');
-  // Phase-2 dimensions: cadence (Annual vs a single quarter) + region.
   const [cadence, setCadence] = useState<'annual' | 'quarterly'>('annual');
   const [quarter, setQuarter] = useState<number>(1);
   const [regionId, setRegionId] = useState('');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<Currency>('USD');
   const [versionLabel, setVersionLabel] = useState('');
-  // Inline "+ New offering" — the SHARED quick-create (rule 12), the same
-  // component the Opportunity wizard, the deal drawer and Promote-to-
-  // Opportunity open. Planning a target for a service the catalogue is missing
-  // used to mean abandoning a half-filled form to go and add it in Settings.
   const [showNewOffering, setShowNewOffering] = useState(false);
   const { user } = useAuth();
   const qc = useQueryClient();
 
-  // Service offerings + Users for the pickers. We use useRemoteData but
-  // render their state inline (the dialog can't open until they load).
   const offerings = useRemoteData<RemoteRecord[]>(
     ['service-offerings'],
     async () => (await ServiceOfferings.list()) as RemoteRecord[],
     { isEmpty: (d) => !d || (d as unknown[]).length === 0 },
   );
 
-  // Regions for the optional Phase-2 region dimension.
   const regions = useRemoteData<RegionRow[]>(
     ['regions'],
     async () => (await Regions.list()) as RegionRow[],
     { isEmpty: (d) => !d || d.length === 0 },
   );
 
-  // ── Salesperson directory (FR-T-02) ──────────────────────────────────
-  // We need every active rep who can carry a quota — not just the ones
-  // who happen to have closed-won deals. The previous wiring went via
-  // `/reports/leaderboard`, which silently hid:
-  //   • brand-new hires (no wins yet)
-  //   • reps in the new fiscal year before their first close
-  //   • managers / ops who want to capture overlay targets
-  // Switching to the real `/users` directory (gated to sales_manager+)
-  // and filtering to quota-carrying roles client-side fixes that.
   type DirectoryRow = { id: string; name: string; role: string; email: string };
   const QUOTA_ROLES: ReadonlySet<string> = new Set([
     'sales_rep',
@@ -3115,10 +2561,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
     directory.status === 'ok' || directory.status === 'partial'
       ? directory.data
       : [];
-  // Disambiguate same-named people (the directory can legitimately hold two
-  // active users with identical display names — e.g. dev/test accounts, or a
-  // person seeded under two emails). When a "Name — role" label would collide
-  // with another row, append the email so the options are distinguishable.
   const labelCounts = directoryRows.reduce<Record<string, number>>((acc, u) => {
     const key = `${u.name} — ${u.role}`;
     acc[key] = (acc[key] ?? 0) + 1;
@@ -3138,9 +2580,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
           <Settings2 className="h-3.5 w-3.5" /> Set Targets
         </Button>
       </DialogTrigger>
-      {/* `max-h-[90vh] overflow-y-auto` keeps the dialog scrollable when the
-          Current Targets list grows past the viewport — otherwise rows past
-          the fold are clipped with no scroll affordance. */}
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Set GTM Target — FY {fiscalYear}</DialogTitle>
@@ -3156,13 +2595,8 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
           }}
           className="space-y-5"
         >
-          {/* 1 — WHEN. Cadence first: it is the only choice that changes what
-              the rest of the form means (a quarterly number is not an annual
-              one), so picking it last invited re-reading the amount. */}
           <TargetSection title="Period">
           <div className="space-y-1.5">
-            {/* No inner label — the section heading names this group, and the
-                toggle is buttons rather than a labelled control. */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg border border-input bg-background p-0.5">
                 {(['annual', 'quarterly'] as const).map((c) => {
@@ -3190,10 +2624,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
                         key={q}
                         type="button"
                         onClick={() => setQuarter(q)}
-                        // Same active treatment as the Annual/Quarterly toggle
-                        // beside it. `bg-accent` was a pale grey barely apart
-                        // from its own hover state, so which quarter was
-                        // selected read as ambiguous next to a solid blue pill.
                         className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                           active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
                         }`}
@@ -3213,8 +2643,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
           </div>
           </TargetSection>
 
-          {/* 2 — WHO it belongs to. Both optional; both narrow the same plan,
-              so they sit together instead of straddling the amount. */}
           <TargetSection title="Applies to">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -3237,7 +2665,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
               </select>
             </div>
 
-            {/* Region — optional Phase-2 dimension. */}
             <div className="space-y-1.5">
               <label className={tgtLabel} htmlFor="bob-region">
                 Region
@@ -3258,9 +2685,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
               </select>
             </div>
           </div>
-          {/* Hints live BELOW the pair, not inside the labels — "(leave empty
-              for company-wide)" in a label made the field name unreadable at a
-              glance, and the default option already says it. */}
           <p className={tgtHint}>
             Leave either empty to set the target at the wider level.
           </p>
@@ -3285,9 +2709,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
           )}
           </TargetSection>
 
-          {/* 3 — WHAT is being sold. The last of the three dimensions that
-              identify a target (period × owner × offering) and the only
-              required one, so it sits directly above the number it qualifies. */}
           <TargetSection title="Offering">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -3318,9 +2739,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
                 </option>
               ))}
             </select>
-            {/* Only tell someone to go find an admin when they genuinely
-                cannot resolve it themselves — anyone who can add one has the
-                button above instead. */}
             {offerings.status === 'empty' && !canAddCatalogEntry(user?.role) && (
               <p className={tgtHint}>
                 No active service offerings — ask org admin to seed the catalog.
@@ -3335,9 +2753,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
           </div>
           </TargetSection>
 
-          {/* 4 — THE NUMBER. The point of the form, so it gets its own block
-              and the widest control rather than sharing a 50/50 row with a
-              three-letter currency code. */}
           <TargetSection title="Amount">
           <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
             <div className="space-y-1.5">
@@ -3387,8 +2802,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
               placeholder="e.g. Oct GTM v1"
               className={tgtField}
             />
-            {/* "FR-T-10" was an internal requirement id sitting in a label a
-                CRO reads. Say what it's for instead. */}
             <p className={tgtHint}>
               Optional — names this version when you re-plan the target later.
             </p>
@@ -3410,7 +2823,6 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
           </DialogFooter>
         </form>
 
-        {/* FR-T-10 — Current targets list with per-row Re-plan button. */}
         <CurrentTargetsList
           fiscalYear={fiscalYear}
           offerings={offeringRows}
@@ -3418,33 +2830,17 @@ export const SetTargetsDialog = ({ fiscalYear }: { fiscalYear: number }) => {
         />
       </DialogContent>
 
-      {/* Mounted OUTSIDE DialogContent so it portals as its own layer on top
-          rather than nesting inside this dialog's focus trap — the same shape
-          the Leads Promote modal uses for its account/offering quick-creates. */}
       <OfferingQuickCreateModal
         open={showNewOffering}
         onClose={() => setShowNewOffering(false)}
         onCreated={(off) => {
-          // Refetch THIS query directly rather than trusting a cache-key
-          // invalidation to find it. `retry()` is this component's own
-          // observer, so the list behind the <select> cannot be missed —
-          // invalidateQueries only reaches observers whose key matches
-          // exactly, and a silent miss here looks to the user like the create
-          // failed. The invalidate stays for the sibling target grids, which
-          // read the same catalogue under the same key.
           void qc.invalidateQueries({ queryKey: ['service-offerings'] });
-          // Select AFTER the refetch settles: a controlled <select> whose
-          // value matches no <option> yet falls back to the placeholder, so
-          // selecting first makes the new offering look unpicked. `.finally`
-          // so a failed refetch still leaves the intended selection.
           void offerings.retry().finally(() => setServiceOfferingId(off.id));
         }}
       />
     </Dialog>
   );
 };
-
-// ─── Current Targets list with Re-plan (FR-T-10) ────────────────────────────
 
 type CurrentTargetRow = {
   id: string;
@@ -3569,10 +2965,6 @@ const CurrentTargetRowItem = ({
           }}
           className="mt-3 space-y-3"
         >
-          {/* Two inputs share a row (labels above) — replaces the previous
-              `[1fr_1fr_auto]` grid that wrapped the left label onto two
-              lines inside the narrow dialog, knocking the input row out of
-              alignment with the right column. */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <label

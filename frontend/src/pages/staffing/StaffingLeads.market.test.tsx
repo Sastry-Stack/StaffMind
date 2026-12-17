@@ -1,11 +1,3 @@
-/**
- * Staffing Leads — Net-new / MSA (AE ramp, 0113).
- *
- * The server derives each lead's market from its account and filters on it.
- * The list must therefore ASK for the filter (`market=` on Staffing.leads) —
- * never narrow the rows it was given — and show the server's label, which is a
- * different fact from Source (how the lead came in).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -63,7 +55,6 @@ describe('Staffing Leads — Net-new / MSA', () => {
     draw();
     expect(await screen.findByText('Cloud migration')).toBeInTheDocument();
     expect(screen.getByText('Net-new / MSA', { selector: 'th *, th' })).toBeInTheDocument();
-    // "Existing MSA" is also a chip label; the cell is the pill in the row.
     expect(screen.getAllByText('Existing MSA').length).toBeGreaterThan(1);
     expect(screen.getByText('Referral')).toBeInTheDocument();
   });

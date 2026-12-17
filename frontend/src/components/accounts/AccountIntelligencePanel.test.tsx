@@ -1,18 +1,3 @@
-/**
- * The Accounts page crashed with "Objects are not valid as a React child
- * (found: object with keys {revenue, employee_count, domain, country,
- * headquarters})".
- *
- * Cause: enrichment output is free-form JSON from a language model. `notes` is
- * DECLARED `string` and arrived as an object — the model nested its research
- * under it. TypeScript describes the shape we asked for; nothing enforced the
- * shape we got, and one unexpected object took down the whole page.
- *
- * These pin the coercion. The bar is deliberately "render it plainly", not
- * "drop it": the agent put real research in those objects, and silently
- * swallowing them to avoid a crash would discard the thing this panel exists
- * to show.
- */
 import { describe, expect, it } from 'vitest';
 
 import type { Contact } from '@/lib/types';
@@ -30,7 +15,6 @@ describe('asText — model output is a hope, not a contract', () => {
   });
 
   it('treats null and undefined as empty, not as "null"', () => {
-    // A literal "null" on screen is worse than a blank — it looks like data.
     expect(asText(null)).toBe('');
     expect(asText(undefined)).toBe('');
   });
@@ -50,7 +34,6 @@ describe('asText — model output is a hope, not a contract', () => {
   });
 
   it('keeps the research instead of collapsing to [object Object]', () => {
-    // The failure mode a naive String() fix would have shipped.
     expect(asText({ a: 1 })).not.toContain('[object Object]');
   });
 
@@ -67,17 +50,6 @@ describe('asText — model output is a hope, not a contract', () => {
   });
 });
 
-/**
- * The "Already a contact" rule.
- *
- * The two failure modes are NOT symmetric, and these tests exist to keep the
- * asymmetry:
- *   - a missed match shows "Add" for someone already in the StaffMind. The user gets a
- *     duplicate they can SEE and merge.
- *   - a wrong match shows "Contact" for someone who is not one. The only
- *     affordance for adding them disappears, and nothing on screen says why.
- * So every ambiguous case must resolve toward Add (null), never toward a claim.
- */
 const contact = (name: string): Contact => ({ id: name, name } as Contact);
 
 describe('nameTokens', () => {
@@ -115,27 +87,19 @@ describe('matchExistingContact — matches', () => {
 
 describe('matchExistingContact — refuses to claim a match', () => {
   it('never matches on a first name alone', () => {
-    // "David" is not evidence that this is the David we already know.
     expect(matchExistingContact('David', [contact('David Kim')])).toBeNull();
     expect(matchExistingContact('David Kim', [contact('David')])).toBeNull();
   });
 
   it('never matches one mononym against another, even character-for-character', () => {
-    // Both sides say "David" and nothing else. The strings are equal; the PEOPLE
-    // are not established as equal, and this is the case the >=2-token rule
-    // exists for — a first-name-only research hit must not consume the Add.
     expect(matchExistingContact('David', [contact('David')])).toBeNull();
   });
 
   it('does not match initial+surname against itself either', () => {
-    // "J. Smith" both sides is still not a person we can identify: it is
-    // equally Jane and John. Deliberate, not an oversight — the cost is one
-    // visible duplicate, not a hidden missing action.
     expect(matchExistingContact('J. Smith', [contact('J. Smith')])).toBeNull();
   });
 
   it('does not let an initial stand in for a name', () => {
-    // "J. Smith" is equally not "Jane Smith", so it cannot be "John Smith".
     expect(matchExistingContact('J. Smith', [contact('John Smith')])).toBeNull();
   });
 
@@ -152,7 +116,6 @@ describe('matchExistingContact — refuses to claim a match', () => {
   });
 
   it('claims nothing when the contact list is absent or empty', () => {
-    // Contacts still loading, or the fetch failed: the panel must show Add.
     expect(matchExistingContact('Jane Roe', undefined)).toBeNull();
     expect(matchExistingContact('Jane Roe', [])).toBeNull();
   });

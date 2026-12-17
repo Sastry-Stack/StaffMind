@@ -8,12 +8,6 @@ import { FieldError } from '@/components/shared/FieldError';
 import { useFieldGuard } from '@/lib/forms/useFieldGuard';
 import { cn } from '@/lib/utils';
 
-/**
- * OfferingQuickCreateModal — the ONE inline "+ New service offering"
- * (code + name). Reused by every "+ New offering" affordance (Opportunity
- * create, etc.); no per-call-site re-implementation (CLAUDE.md rule 12). Saves
- * to the shared Service-Offering catalog (also visible in Settings).
- */
 const inp = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary';
 const lbl = 'text-xs font-medium text-muted-foreground mb-1 block';
 
@@ -22,7 +16,6 @@ export const OfferingQuickCreateModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** Fires with the new offering id (+ code/name) so the caller can select it. */
   onCreated: (offering: { id: string; code: string; name: string }) => void;
 }) => {
   const [code, setCode] = useState('');

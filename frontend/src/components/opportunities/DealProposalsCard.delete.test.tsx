@@ -1,17 +1,3 @@
-/**
- * Deleting a proposal drafted by mistake.
- *
- * Reported 2026-07-28: a rep who created a proposal in error had no way to
- * remove it — the card offered View / Edit / Send and nothing else, so a wrong
- * draft sat on the deal permanently.
- *
- * The rule mirrored here is the SERVER's (QuoteService.discard_draft): only a
- * DRAFT may go, because the quote version chain IS the negotiation history
- * (RD §D) and a sent proposal is what the customer was actually told. These
- * tests pin that the affordance appears on a draft and NEVER on a sent,
- * accepted or declined row — a UI that offered it would produce a confusing
- * server rejection instead of an honest absence.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
@@ -93,10 +79,8 @@ describe('DealProposalsCard — deleting a mistaken draft', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /delete/i }));
 
-    // A destructive verb never fires straight off the row click.
     const dialog = await screen.findByRole('dialog');
     expect(api.remove).not.toHaveBeenCalled();
-    // The reassurance a reviewer needs before a red button.
     expect(dialog).toHaveTextContent(/never been sent/i);
     expect(dialog).toHaveTextContent(/recoverable/i);
 

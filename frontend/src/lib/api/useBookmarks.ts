@@ -1,9 +1,3 @@
-/**
- * useBookmarks — the ONE bookmark data hook (CLAUDE.md rule 12). Wraps the
- * self-scoped /bookmarks feed in react-query so the top-nav menu and every
- * BookmarkToggle share one cache: toggling on a record updates the nav menu
- * instantly, and vice-versa.
- */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmarks, type BookmarkRecord } from './endpoints';
 
@@ -32,7 +26,7 @@ export const useBookmarks = () => {
     if (on) await Bookmarks.remove(entityType, entityId);
     else await Bookmarks.add({ entity_type: entityType, entity_id: entityId, label });
     await qc.invalidateQueries({ queryKey: ['bookmarks'] });
-    return !on; // new state
+    return !on;
   };
 
   return { items, loading: query.status === 'pending', isBookmarked, toggle };

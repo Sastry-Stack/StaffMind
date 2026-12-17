@@ -64,12 +64,6 @@ import { Reports as ReportsApi } from '@/lib/api/endpoints';
 import { canViewLeaderReports } from '@/lib/api/reportPermissions';
 import { useAuth } from '@/contexts/AuthContext';
 
-// MVP-2 (CTO-REVIEW-V1 duplication / "delete duplicate logic"): the
-// client-side deal-health heuristic was DELETED. Deal health is now the
-// backend-computed, EXPLAINED score from GET /opportunities/{id}/workspace —
-// score + band + the factor list (each factor carries its evidence). No number
-// is displayed without its factors (005 §: never a bare score). Colour is keyed
-// off the backend's band, never off a re-derived client threshold.
 
 type HealthBand = 'healthy' | 'watch' | 'at_risk';
 
@@ -106,37 +100,17 @@ const stageColors: Record<string, string> = {
 
 const stageSteps = ['qualifying', 'developing', 'proposing', 'closing'];
 
-/**
- * The readiness rung that gates leaving each stage — where one exists.
- *
- * The stage machine (qualifying -> developing -> proposing -> closing -> won)
- * and the readiness ladder (proposal / negotiation / contract_request /
- * closed_won) are DIFFERENT ladders. The first attempt at the stage panel
- * scanned every rung and took the first unmet one, which put "Mark the deal
- * won — Contract not yet executed" in front of a deal sitting in Qualifying
- * (found 2026-08-31). A rung only speaks to the transition it actually gates.
- *
- * `qualifying` maps to nothing on purpose: no readiness rung describes
- * qualifying a deal, and inventing one would be the fabrication this file
- * spends its comments avoiding. Those stages advance with no warning and no
- * alternate call-to-action — which is correct, because we have nothing true to
- * say about them.
- */
 const STAGE_EXIT_RUNG: Record<string, keyof WorkspaceReadiness | undefined> = {
-  qualifying: undefined,        // nothing in the readiness ladder covers this
-  developing: 'proposal',       // to Proposing: is there a proposal to put up?
-  proposing: 'negotiation',     // to Closing: has the proposal actually gone out?
-  closing: 'contract_request',  // to Won: has the customer accepted?
+  qualifying: undefined,
+  developing: 'proposal',
+  proposing: 'negotiation',
+  closing: 'contract_request',
 };
 const stageLabels: Record<string, string> = {
   qualifying: 'Qualifying', developing: 'Developing', proposing: 'Proposing', closing: 'Closing',
   closed_won: 'Closed Won', closed_lost: 'Closed Lost',
 };
 
-// Per-stage education for the Next Steps card — what the stage means, what
-// happens once the primary action is done, and what "done" looks like. Kept
-// as data (not hardcoded per-stage JSX) so every open/terminal stage renders
-// through the one card below; add a stage, add a row here.
 type StageGuidance = { meaning: string; whatHappensNext: string; successCriteria: string[] };
 const STAGE_GUIDANCE: Record<string, StageGuidance> = {
   qualifying: {
@@ -208,29 +182,13 @@ const DealDetail = () => {
 const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetch: () => void }) => {
   const { user } = useAuth();
   const [opp, setOpp] = useState<Opportunity>(remoteOpp);
-  // Keep local state in sync when the deal query refetches (C-7: replaces
-  // the old window.location.reload() "state management").
   useEffect(() => { setOpp(remoteOpp); }, [remoteOpp]);
 
-  // Browser tab title — the deal's own name, not the generic "Deal
-  // Workspace" the shared AppLayout nav-map falls back to (it has no way to
-  // know the record's name at that level; this runs later and overrides it,
-  // per AppLayout's own documented convention).
   useDocumentTitle(opp.name ? `Deal · ${opp.name}` : 'Deal Workspace');
 
-  // MVP-2 — the living opportunity workspace: ONE composed backend read
-  // (health + readiness + buying committee + relationship intelligence + next
-  // best action + memory + timeline). Uses the shared 4-state machine; each
-  // consuming section renders its own RemoteBoundary so a slow/failed workspace
-  // never blocks the rest of the deal page.
-  // Invalidate the Opportunities list cache after a mutation here so the grid
-  // (useRemoteData → react-query, 30s staleTime) reflects heat/stage changes
-  // instead of serving stale rows when the user navigates back.
   const qc = useQueryClient();
   const refreshLists = () => {
     qc.invalidateQueries({ queryKey: ['opportunities'] });
-    // Stage / won / lost / value changes move the weighted forecast + BoB, so
-    // refresh the revenue reads (Revenue Attainment, Forecasting, dashboards).
     qc.invalidateQueries({ queryKey: ['reports'] });
   };
 
@@ -240,34 +198,21 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     { enabled: !!opp.id },
   );
 
-  // Log-Activity modal. On a successful log we refetch the workspace so the
-  // Living Timeline picks up the new entry immediately.
   const [dealTab, setDealTab] = useState<'overview' | 'activity'>('overview');
   const [showLogActivity, setShowLogActivity] = useState(false);
 
-  // The Deal Coach drawer's own trigger button is hidden on this page — the
-  // Health score card (its "small report on the score") is the door into it
-  // instead, so this ref opens the SAME drawer from that card's CTA.
   const coachDrawerRef = useRef<AiInsightsDrawerHandle>(null);
 
-  // Calendar deep-links (`/deals/<id>#activity-history`) want to land
-  // directly on the timeline. The browser's built-in hash scroll fires too
-  // early — before the timeline block has rendered — so we re-run the scroll
-  // once on mount after two animation frames (lets framer-motion's `delay`
-  // commit so the section is in the DOM and at its final position).
   useEffect(() => {
     if (window.location.hash !== '#activity-history') return;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const el = document.getElementById('activity-history');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      // Strip the hash so refresh doesn't keep re-scrolling.
       history.replaceState(null, '', window.location.pathname + window.location.search);
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // FR-T-09 — Down-Size dialog (visible only when opp is closed_won, which
-  // the adapter derives from close_outcome ∈ {won, won_provisional}).
   const [showDownSizeModal, setShowDownSizeModal] = useState(false);
   const [downSizeNewTcv, setDownSizeNewTcv] = useState('');
   const downSizeGuard = useFieldGuard<'tcv'>();
@@ -276,26 +221,11 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
   const [downSizeEmailRef, setDownSizeEmailRef] = useState('');
   const isClosedWon = opp.stage === 'closed_won';
   const isClosedLost = opp.stage === 'closed_lost';
-  // A provisional win is closed_won but NOT yet booked (rep-marked; a manager or
-  // a CLM-executed contract finalizes it). Surface it apart from a booked win so
-  // "won" never overstates the number.
   const isProvisionalWon = isClosedWon && !!opp.wonProvisional;
 
-  // ─── Owner reassignment (UAT 2026-08-25) ─────────────────────────────────
-  // `isClosed` covers provisional wins too: the adapter derives stage from
-  // close_outcome, and OpportunityService.reassign refuses ANY close_outcome —
-  // the two must agree or the button would open a dialog the server rejects.
   const isClosed = isClosedWon || isClosedLost;
-  // Mirrors OpportunityService.reassign's require_role. Reassignment has no
-  // owner exception: the owner cannot hand their own deal on.
   const canReassign = isManagerPlus(user?.role);
 
-  // RENAME. Mirrors `OpportunityService.update_details`: a pipeline-write
-  // role, owner-or-manager+, and nothing at all once the deal is closed.
-  //
-  // Gated explicitly rather than reusing the "Edit" button's condition — that
-  // one checks closed-state ONLY, not role, so inheriting it would offer the
-  // pencil wider than the server allows.
   const canRename =
     canWritePipeline(user?.role) &&
     !isClosed &&
@@ -314,24 +244,17 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
       toast.success('Deal renamed');
     } catch (err) {
       toast.error(formatApiError(err, 'Rename failed'));
-      // Rethrow so InlineEditCell keeps the editor open and red with what was
-      // typed still in it, rather than reverting behind a toast.
       throw err;
     }
   };
   const [showReassign, setShowReassign] = useState(false);
 
-  // FR-OC-09 — re-open a closed-lost opportunity. Service enforces role
-  // (sales_manager+) and 90-day window; this UI captures the rationale via
-  // an in-app PromptDialog (replaces the prior window.prompt).
   const [showReopenModal, setShowReopenModal] = useState(false);
   const [reopening, setReopening] = useState(false);
   const submitReopen = async (reason: string) => {
     setReopening(true);
     try {
       const saved = await OpportunitiesApi.reopen(opp.id, reason);
-      // Fresh record from the reopen response + a query refetch to sync the
-      // cache — no full page reload (CTO-REVIEW-V1 C-7 / M-13).
       setOpp(toOpportunity(saved as Record<string, unknown>));
       refetch();
       setShowReopenModal(false);
@@ -343,10 +266,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     }
   };
 
-  // Governed Won-correction — mirror of the re-open flow. Hard revert is
-  // manager+; a rep may revert their OWN provisional mark. Contract-backed
-  // and actuals-recorded wins are refused by the server with an honest
-  // message (surfaced via toast).
   const [showRevertWonModal, setShowRevertWonModal] = useState(false);
   const [revertingWon, setRevertingWon] = useState(false);
   const submitRevertWon = async (reason: string) => {
@@ -376,7 +295,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     }
     downSizeGuard.clear();
     const prevOpp = opp;
-    // Optimistic — flip value locally; rollback on error.
     setOpp(o => ({
       ...o,
       value: newTcv,
@@ -405,16 +323,7 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     }
   };
 
-  // MVP-2: the buying committee (formerly the "Key Stakeholders" account-
-  // contacts list here) now comes from the composed workspace read — with
-  // per-deal engagement + persona flags — so this separate contacts fetch is
-  // gone. The workspace is the single source for committee/relationship data.
 
-  // Slice H — pull the at-risk list from the leadership dashboard so we
-  // can stamp a real "agent" badge on this opp's insight strip when the
-  // AT-RISK agent has flagged it. Failure is silent (the strip just
-  // skips the agent-attribution; the live-field signals still fire).
-  // Only fetched for leadership-viewing roles so IC's don't get the 403 toast.
   const atRiskState = useRemoteData<{ id: string; heat?: string }[]>(
     ['reports', 'at-risk-list'],
     async () => {
@@ -429,29 +338,14 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     return match?.heat ?? null;
   })();
 
-  // C-7 — closing and editing live HERE, on the canonical Deal Workspace.
-  // Shared components (also used by the Opportunities peek panel) so there
-  // is exactly one close flow and one edit flow (005 §5).
   const [closeDialogOutcome, setCloseDialogOutcome] = useState<CloseOutcome | null>(null);
-  // Advancing OUT of a stage whose requirements are not met. Holds the reason
-  // it is unmet, so the dialog can say which one — null means "nothing to
-  // confirm", and the advance happens straight away.
-  // Lets the stage panel's call-to-action open the proposal flows directly.
   const proposalsRef = useRef<DealProposalsHandle>(null);
   const [confirmAdvance, setConfirmAdvance] = useState<
     { stage: string; nextStage: string; blocker: string } | null
   >(null);
-  // Finalize a provisional win (book the revenue) — manager-only, opens the
-  // shared close dialog in finalize mode. RD §C.2.
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const canFinalize = !!user && ['sales_manager', 'exec', 'org_admin', 'super_admin'].includes(user.role);
-  // CRUD lifecycle — soft-delete (recoverable), admin-only (matches the service
-  // gate). Deactivate/reactivate is Accounts-only; a deal is won/lost, not
-  // "inactive". Uses the shared ConfirmActionDialog.
   const navigate = useNavigate();
-  // The filtered/searched list this deal was opened from, when it was opened
-  // from one; otherwise the plain list. Used by the breadcrumb, the Back pill
-  // AND the post-delete redirect, so all three agree.
   const backToList = useReturnTo('/opportunities');
   const canDeleteOpp = !!user && ['org_admin', 'super_admin'].includes(user.role);
   const [showDeleteOpp, setShowDeleteOpp] = useState(false);
@@ -459,9 +353,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     try {
       await OpportunitiesApi.delete(opp.id);
       toast.success('Opportunity deleted (recoverable)');
-      // Back to the view they came from, not a bare list — same reason as the
-      // breadcrumb. (The deleted row is gone from it either way: the list
-      // refetches on mount and soft-deleted records are dropped from reads.)
       navigate(backToList);
     } catch (err) {
       toast.error(formatApiError(err, 'Delete failed'));
@@ -472,20 +363,16 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
   const handleAdvanceStage = async () => {
     const idx = stageSteps.indexOf(opp.stage);
     if (idx === -1 || idx >= stageSteps.length - 1) {
-      // Past the last open stage the only "advance" is closing the deal —
-      // open the governed close dialog (C-7: no more dead-end toast).
       setCloseDialogOutcome('won');
       return;
     }
     const nextBackendStage = stageSteps[idx + 1];
     const prevOpp = opp;
-    // Optimistic flip.
     setOpp(o => ({ ...o, stage: nextBackendStage as Opportunity['stage'], daysInStage: 0 }));
     try {
       const saved = await OpportunitiesApi.changeStage(opp.id, nextBackendStage);
       const fresh = toOpportunity(saved as Record<string, unknown>);
       setOpp(fresh);
-      // Sync the Living Timeline so the stage-change entry appears at once.
       refetch();
       workspaceState.retry();
       refreshLists();
@@ -496,21 +383,15 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     }
   };
 
-  // Backward stage move needs a reason (governed, audited) — captured via a
-  // PromptDialog. `stageBackTarget` holds the stage the user is moving back to.
   const [stageBackTarget, setStageBackTarget] = useState<string | null>(null);
   const [stageBackBusy, setStageBackBusy] = useState(false);
 
-  // Shared commit path for a stage change (forward = no reason; backward passes
-  // the captured reason). Optimistic flip; revert + toast on rejection.
   const commitStageChange = async (stage: string, reason?: string): Promise<boolean> => {
     const prevOpp = opp;
     setOpp(o => ({ ...o, stage: stage as Opportunity['stage'], daysInStage: 0 }));
     try {
       const saved = await OpportunitiesApi.changeStage(opp.id, stage, reason);
       setOpp(toOpportunity(saved as Record<string, unknown>));
-      // Refetch the workspace so the stage-change audit entry (with reason)
-      // appears in the Living Timeline / Activity right away; refresh the list.
       refetch();
       workspaceState.retry();
       refreshLists();
@@ -523,16 +404,12 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     }
   };
 
-  // Click any stage in the Deal Flow stepper to move directly to it (mirrors
-  // the Leads lifecycle stepper). Moving to an EARLIER stage is governed — the
-  // backend requires a reason — so we prompt for it first; forward moves commit
-  // straight away. The backend stage machine still governs validity.
   const handleSetStage = async (stage: string) => {
     if (opp.stage === stage) return;
     const fromIdx = stageSteps.indexOf(opp.stage);
     const toIdx = stageSteps.indexOf(stage);
     if (fromIdx !== -1 && toIdx !== -1 && toIdx < fromIdx) {
-      setStageBackTarget(stage); // open the reason prompt
+      setStageBackTarget(stage);
       return;
     }
     await commitStageChange(stage);
@@ -546,8 +423,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     if (ok) setStageBackTarget(null);
   };
 
-  // Deal heat — mirrors the lead flow: optimistic flip, persist via the
-  // existing POST /opportunities/{id}/heat, revert on failure.
   const handleSetHeat = async (heat: string) => {
     if ((opp.heat ?? '').toLowerCase() === heat) return;
     const prevOpp = opp;
@@ -555,8 +430,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     try {
       const saved = await OpportunitiesApi.changeHeat(opp.id, heat);
       setOpp(toOpportunity(saved as Record<string, unknown>));
-      // Refresh the deal query cache too, so navigating away and back to this
-      // page shows the new heat instead of the 30s-stale cached record.
       refetch();
       refreshLists();
       toast.success(`Deal heat set to ${heat}`);
@@ -566,10 +439,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
     }
   };
 
-  // Inline quick-edit for the Probability / Expected Close metric tiles —
-  // mirrors the Lead header's Score/Value inline edit so a rep can fill in
-  // the two fields the forecast needs right on the tile that flags them
-  // missing, instead of detouring through the full Edit drawer.
   const [inlineEdit, setInlineEdit] = useState<'probability' | 'expectedClose' | null>(null);
   const [probabilityDraft, setProbabilityDraft] = useState('');
   const [expectedCloseDraft, setExpectedCloseDraft] = useState('');
@@ -619,7 +488,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
 
   return (
     <div className="space-y-4">
-      {/* Breadcrumb + Back pill (Leads style guide §2). */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
           <Link to={backToList} className="shrink-0 font-medium text-muted-foreground transition-colors hover:text-foreground">Opportunities</Link>
@@ -631,41 +499,14 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         </Link>
       </div>
 
-      {/* Compact Deal Header — same template as the Lead's Compact Lead Header
-          (white card, initial avatar, name + account/region subtitle, a pills
-          row for stage/owner/tags, an Account+Primary-contact mini-row, and a
-          right-side action row) so the two record pages read consistently
-          instead of one being a gradient hero and the other a plain card. */}
       <div className="rounded-xl border border-border bg-card p-4 shadow-card">
-        {/* items-START, not items-center: the identity block is four lines
-            tall (name · account/region · pills · Account/Created), so centring
-            the action row parked it halfway down the card, level with the
-            pills rather than with anything it relates to. Top alignment puts
-            Bookmark→Advance Stage on the same line as the deal name, which is
-            the standard record-header arrangement. The Lead header is changed
-            to match in the same pass — it had the identical problem. */}
-        {/* flex-wrap only below `sm`. Above it the two columns must stay on ONE
-            row: with wrapping on, browser zoom past ~90% widened the identity
-            block enough to push the whole action row onto its own line, so the
-            buttons moved every time someone zoomed. `sm:flex-nowrap` pins the
-            arrangement; the identity column carries `min-w-0` so it truncates
-            instead, and `shrink-0` keeps the actions at their natural width.
-            Wrapping is preserved on genuinely narrow (phone) viewports, where
-            side-by-side would squash both columns. */}
         <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
-          {/* Identity */}
           <div className="flex min-w-0 items-center gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-base font-bold text-primary-foreground">
               {opp.name.trim().charAt(0).toUpperCase() || '?'}
             </div>
             <div className="min-w-0">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {/* The WHOLE name. It was capped at `max-w-[26ch] truncate`,
-                    on the page whose entire job is to show this one record —
-                    so "Proseware Analytics - Managed Services Renewal" read as
-                    "Proseware Analytics - Man…" with a row of empty space
-                    beside it. `break-words` lets a very long name wrap to a
-                    second line rather than being cut. */}
                 {canRename ? (
                   <InlineEditCell
                     ariaLabel="deal name"
@@ -680,12 +521,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                   <h2 title={opp.name} className="min-w-0 break-words text-lg font-bold leading-tight tracking-tight text-foreground">{opp.name}</h2>
                 )}
               </div>
-              {/* The ONE account line. There used to be two: an unlabelled
-                  subtitle ("Oil-Dri Corporation of America · United States")
-                  directly under the name, and this labelled row three lines
-                  lower repeating the same account name. The subtitle is gone
-                  and its region moved here, so the account is stated once,
-                  labelled, beside the other facts about the record. */}
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs">
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <span className="font-semibold uppercase tracking-wide text-muted-foreground/70">Account</span>
@@ -708,12 +543,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                     )}
                   </span>
                 )}
-                {/* When the deal was raised — the same row as Account and
-                    Primary contact, and the same treatment the Lead header
-                    uses, so the two record pages read alike. Date on screen,
-                    full timestamp on hover; rendered only when the value is
-                    real, since every deal HAS a created_at and a "—" here
-                    would misrepresent a missing field as an undated deal. */}
                 {opp.createdAt && (
                   <span className="inline-flex items-center gap-1.5" title={`Created ${formatDateTime(opp.createdAt)}`}>
                     <span className="font-semibold uppercase tracking-wide text-muted-foreground/70">Created</span>
@@ -749,8 +578,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
               </div>
             </div>
           </div>
-          {/* Actions — tinted-card buttons (matches Deal Heat / Next Steps on
-              this same page), not the gradient hero's glass-on-blue style. */}
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
             <BookmarkToggle entityType="opportunity" entityId={opp.id} label={opp.name} className="rounded-lg border-border bg-card text-warning hover:bg-accent" />
             {isClosedWon ? (
@@ -791,16 +618,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/15">
                   <XCircle className="h-3.5 w-3.5" /> Mark Lost
                 </button>
-                {/* NO "Advance Stage" here (org, 2026-08-24). It called the
-                    same `handleAdvanceStage` as the Current-stage panel below,
-                    so the page offered one operation twice — and the terse
-                    header version was the worse of the two: it never named the
-                    stage it would move to, and showed none of the entry
-                    criteria the panel lists. One canonical affordance
-                    (CLAUDE.md rule 12); the panel is it. Its visibility
-                    condition is identical to this branch's
-                    (`terminal === isClosedWon || isClosedLost`), so no deal
-                    state lost the ability to advance. */}
               </>
             )}
             {canDeleteOpp && (
@@ -813,7 +630,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         </div>
       </div>
 
-      {/* CRUD lifecycle confirm — the shared dialog (no per-page copy). */}
       <ConfirmActionDialog
         open={showDeleteOpp}
         onClose={() => setShowDeleteOpp(false)}
@@ -824,35 +640,14 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         message={<><span className="font-medium text-foreground">{opp.name}</span> will be removed from the pipeline and reports. This is a soft delete — recoverable by an admin; nothing is permanently erased.</>}
       />
 
-      {/* ── KEY METRICS + DEAL TEAM STRIP ───────────────────────────
-          Sits directly below the header and ABOVE the Deal Flow / Next-Steps
-          row, so the reader gets the deal's core numbers (value / probability
-          / expected close / days-in-stage) plus its owner AT A GLANCE first.
-          Grid uses `sm:grid-cols-5` so the four metric tiles + the compact
-          owner tile fit one row on desktop; wraps to 2×3 on smaller screens. */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {(() => {
           const editable = !isClosedWon && !isClosedLost;
-          // A live deal sitting at 0% almost always means nobody has set it
-          // yet, not a deliberate zero-chance assessment (a rep who truly
-          // believed 0% would mark the deal Lost instead of leaving it open)
-          // — flag it so the field doesn't get missed. Won/Lost legitimately
-          // land on 100%/0%, so the closed states are exempt.
           const probabilityNeedsInput = editable && opp.probability === 0;
           const expectedCloseNeedsInput = editable && !opp.expectedClose;
           const tileClass = 'rounded-xl border-2 border-foreground/15 dark:border-border p-3 shadow-md';
           return (
             <>
-              {/* RD §H — a WON deal leads with what it actually BOOKED, not
-                  what it was pursued at. Until migration 0071 there was only
-                  one number and every revenue surface reused the estimate as
-                  the outcome; showing the estimate here on a closed deal would
-                  keep that confusion alive on the page a seller looks at most.
-
-                  `wonAmount === undefined` means NOT CAPTURED (every deal won
-                  before 0071, and any close where the seller did not state a
-                  figure). The tile then shows the estimate and SAYS it is an
-                  estimate — an honest absence, never a blank or a zero. */}
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 }}>
                 <MetricCard icon={DollarSign} tone="primary"
                   label={isClosedWon ? 'Closed Amount' : 'Deal Value'}
@@ -864,8 +659,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                   sublabel={
                     isClosedWon
                       ? opp.wonAmount !== undefined
-                        // The estimate is kept, not overwritten — say so, so
-                        // the two numbers are never mistaken for a discrepancy.
                         ? `Pursued at ${formatCurrency(opp.value, opp.currency)}`
                         : 'Estimate — no closed amount captured'
                       : undefined
@@ -873,10 +666,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                   valueClassName="text-xl whitespace-nowrap" className={tileClass} />
               </motion.div>
 
-              {/* Probability — inline-editable in place, same pattern as the
-                  Lead header's Score/Value quick-edit: click the value (or
-                  the "Needs input" prompt) to swap in an input, Enter/check
-                  to save, Escape/X to cancel. */}
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
                 <MetricCard icon={Target} tone="success" label="Probability"
                   valueClassName="text-xl whitespace-nowrap" className={tileClass}
@@ -907,8 +696,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                   ) : undefined} />
               </motion.div>
 
-              {/* Expected Close — same inline pattern, native date input (the
-                  tile is too narrow for the drawer's full CalendarPicker). */}
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
                 <MetricCard icon={Calendar} tone="info" label="Expected Close"
                   valueClassName="text-xl whitespace-nowrap" className={tileClass}
@@ -947,8 +734,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
             </>
           );
         })()}
-        {/* Deal Team — compact owner tile. Full team list still lives
-            in the right column further down. */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -966,23 +751,10 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                 Owner{opp.team.length > 0 ? ` · +${opp.team.length} team` : ''}
               </p>
             </div>
-            {/* Reassign lives HERE, on the block labelled Owner, because that is
-                where someone looking to change the owner looks — the reported
-                UAT gap was that the deal page showed an owner three times and
-                offered no way to change any of them.
-                Deliberately NOT a field in the Edit drawer: reassignment is its
-                own governed endpoint with its own audit row, which the API
-                comment and Leads ("Owner has its own Reassign") both already
-                say. Manager+ only, mirroring the server's require_role, so a rep
-                never gets a button that is guaranteed to 403. */}
             {canReassign && (
               isClosed ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    {/* A legitimate `disabled`: state this form cannot change,
-                        not a value the user could fill in. Rendered rather than
-                        hidden so a missing control never reads as a bug — which
-                        is how this whole item was reported. */}
                     <button
                       type="button"
                       disabled
@@ -1017,25 +789,16 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         </motion.div>
       </div>
 
-      {/* Deal Flow stepper (left) + Next Steps / Deal Heat (right) — one row so
-          the seller can advance / log / set heat right beside the pipeline
-          (mirrors the Leads Lifecycle + Next-Steps layout). */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
-      {/* Deal Flow — a stage stepper (matches the Lead lifecycle stepper for
-          consistency). Open deals show progress through the four pipeline
-          stages; closed deals append a terminal Won (green ★) or Lost (red ✕)
-          so the flow always agrees with the status badge — no more "Stage 0 of
-          4" on a Closed-Won deal. */}
       {(() => {
         const isWon = opp.stage === 'closed_won';
         const isLost = opp.stage === 'closed_lost';
-        const openIdx = stageSteps.indexOf(opp.stage); // -1 when closed
+        const openIdx = stageSteps.indexOf(opp.stage);
         const steps: Array<{ key: string; label: string; kind: 'stage' | 'won' | 'lost' }> = [
           ...stageSteps.map((s) => ({ key: s, label: stageLabels[s], kind: 'stage' as const })),
           ...(isWon ? [{ key: 'closed_won', label: 'Won', kind: 'won' as const }] : []),
           ...(isLost ? [{ key: 'closed_lost', label: 'Lost', kind: 'lost' as const }] : []),
         ];
-        // Current index: open → the live stage; closed → the terminal step.
         const curIdx = isWon || isLost ? steps.length - 1 : openIdx;
         const statusText = isWon
           ? (isProvisionalWon ? 'Won · provisional' : 'Won')
@@ -1058,16 +821,8 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
             )}
             <div className="flex items-start">
               {steps.map((s, i) => {
-                // Lost is honest: we don't know how far it got, so the pipeline
-                // stages stay neutral and only the Lost cap is red.
                 const done = !isLost && i < curIdx;
                 const active = i === curIdx;
-                // Forward, one stage at a time — matches the Lead Lifecycle
-                // stepper (no skip-ahead: Qualifying straight to Closing would
-                // skip the work Developing/Proposing exist to force). A past
-                // stage stays clickable to correct a mis-advance, gated by the
-                // existing audit-reason prompt in handleSetStage. Terminal
-                // Won/Lost caps and the active stage itself are never clickable.
                 const clickable = s.kind === 'stage' && !active && !isWon && !isLost
                   && (i < curIdx || i === curIdx + 1);
                 const circle =
@@ -1101,7 +856,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                 );
               })}
             </div>
-            {/* Deal Heat — set your read on the deal, right beside the pipeline. */}
             <div className="mt-5 border-t border-border/60 pt-4">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
@@ -1134,12 +888,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         );
       })()}
 
-      {/* Next Steps — mirrors the Leads Next-Steps card but doubles as an
-          in-context guide: current stage, the primary CTA, what the stage
-          means, what happens once the action is done, and the success
-          criteria to clear before moving on. Content is keyed off opp.stage
-          (STAGE_GUIDANCE above) so it updates automatically for every stage —
-          no separate card per stage. */}
       <div className="flex h-full flex-col justify-center rounded-xl border border-border border-l-2 border-l-primary/40 bg-card p-5 shadow-card">
         {(() => {
           const openIdx = stageSteps.indexOf(opp.stage);
@@ -1147,24 +895,13 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
           const nextLabel = nextStage ? stageLabels[nextStage] : null;
           const terminal = isClosedWon || isClosedLost;
           const guidance = STAGE_GUIDANCE[opp.stage];
-          // Manual evidence for the closed_won readiness rung (a signed
-          // "contract"-category document uploaded to this deal, with no CLM
-          // sync) — a nudge toward Mark Won, never an auto-close (that stays
-          // a deliberate human action through the governed evidence gate).
           const wsData = workspaceState.status === 'ok' || workspaceState.status === 'partial' ? workspaceState.data : null;
           const closedWonRung = wsData?.readiness?.closed_won;
           const contractOnFile = !terminal && !!closedWonRung?.ready
             && closedWonRung.reasons?.[0]?.toLowerCase().includes('document');
 
-          // WHAT TO DO NOW: the first readiness rung this deal has not met.
-          // Read straight off the backend's readiness — the panel decides
-          // nothing, it just puts a verb on the rung and says why, so a rep in
-          // Proposing is told "Send the proposal" rather than only what
-          // advancing would mean (2026-08-31).
           const blockingAction = (() => {
             if (terminal || !wsData?.readiness) return null;
-            // ONLY the rung that gates THIS stage's exit. Scanning the whole
-            // ladder told a deal in Qualifying to mark itself won.
             const key = STAGE_EXIT_RUNG[opp.stage];
             if (key) {
               const rung = wsData.readiness[key];
@@ -1173,20 +910,10 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                 return {
                   label: a.label,
                   hint: a.hint,
-                  // The backend's own blocker sentence — never reworded here.
                   why: rung.blockers?.[0] ?? 'This step is not done yet.',
                   run: () => {
-                    // OPEN the thing, do not merely scroll near it. Scrolling
-                    // did nothing at all before a first proposal existed (the
-                    // scroll target is the list, which does not render until
-                    // one does) and left the user to find the button even when
-                    // it worked. Each flow is still owned by the component
-                    // that implements it — this only asks (rule 12).
                     if (key === 'closed_won') { setCloseDialogOutcome('won'); return; }
                     if (key === 'contract_request') { setShowLogActivity(true); return; }
-                    // Bring the card into view as well, so the dialog closes
-                    // onto the section it belongs to rather than back to the
-                    // top of the page.
                     document.getElementById('deal-proposals')
                       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     if (key === 'proposal') proposalsRef.current?.openDraft();
@@ -1232,16 +959,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                 </div>
                 {!terminal && (
                   <div className="flex shrink-0 items-center gap-2">
-                    {/* PRIMARY = the thing to do now. It used to be "Advance to
-                        <next>" unconditionally, which is the one action a deal
-                        that is not ready cannot take — the panel told a rep
-                        what advancing would MEAN while the actual work (send
-                        the proposal) had no button at all (2026-08-31). */}
-                    {/* The blocking action, when there is one. It leads because
-                        it is the thing that can actually be done now — the panel
-                        used to lead with Advance unconditionally, which is the
-                        one action a deal that is not ready cannot take
-                        (2026-08-31). */}
                     {blockingAction && (
                       <button
                         onClick={blockingAction.run}
@@ -1252,21 +969,8 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                         <ArrowRight className="h-4 w-4" /> {blockingAction.label}
                       </button>
                     )}
-                    {/* ONE advance control (the `advanceStage` tombstone from
-                        2026-08-24 — two of them was the defect). It is not
-                        duplicated for the two cases: the SAME button changes
-                        emphasis, primary when the stage is ready and secondary
-                        when something else comes first.
-
-                        Never disabled: stage rules refuse an invalid move
-                        server-side, the readiness strip is guidance rather than
-                        a lock, and a rep who knows the proposal went out by
-                        other means must not be stopped by a greyed button. */}
                     <button
                       onClick={() => {
-                        // Requirements unmet -> confirm first. Met -> straight
-                        // through: friction on a deal that IS ready is friction
-                        // for its own sake.
                         if (blockingAction) {
                           setConfirmAdvance({
                             stage: stageLabels[opp.stage] ?? opp.stage,
@@ -1308,14 +1012,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
                     {guidance.whatHappensNext}
                   </p>
                   {guidance.successCriteria.length > 0 && (
-                    /* These are what the stage REQUIRES, not what is done.
-                       They were rendered with a tick each — a hardcoded list
-                       per stage, so a deal with no proposal sent still showed
-                       "Proposal delivered to the customer" ticked (found
-                       2026-08-31). Real per-criterion state lives in the
-                       readiness rungs, and those already render as their own
-                       card; claiming it twice, once falsely, is worse than
-                       stating plainly that these are the requirements. */
                     <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-0.5"
                          data-testid="stage-criteria">
                       <span className="text-muted-foreground/80">Needs:</span>
@@ -1333,16 +1029,8 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
           );
         })()}
       </div>
-      </div>{/* end Deal Flow | Next-Steps row */}
+      </div>
 
-      {/* Advancing past unmet requirements. The shared ConfirmActionDialog
-          (rule 12), not a bespoke modal — same component every destructive or
-          consequential verb in the product routes through.
-
-          It CONFIRMS, it does not refuse: the readiness strip is guidance
-          rather than a lock, the stage rules still refuse a genuinely invalid
-          move server-side, and a rep who knows the proposal went out by other
-          means needs a way through. What it removes is doing it by accident. */}
       <ConfirmActionDialog
         open={!!confirmAdvance}
         onClose={() => setConfirmAdvance(null)}
@@ -1363,10 +1051,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         }
       />
 
-      {/* Provisional-win banner — a rep-marked win is NOT booked revenue until a
-          sales manager finalizes it (executed contract or approved exception),
-          or a CLM-executed contract does it automatically. Makes the governance
-          visible instead of implicit. */}
       {isProvisionalWon && (
         <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-3 text-sm">
           <Shield className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
@@ -1378,10 +1062,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         </div>
       )}
 
-      {/* Tabbed grand view (matches Account/Lead) — header + KPIs stay above;
-          the rest is grouped so the page opens calm instead of a long scroll:
-          Overview = next-best-action · readiness · health/goals/partners;
-          Intelligence = the Deal Coach; Activity = the working column + people. */}
       <div className="flex items-center gap-1 border-b border-border">
         {([['overview', 'Overview'], ['activity', 'Activity']] as const).map(([key, label]) => (
           <button
@@ -1397,10 +1077,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         ))}
       </div>
 
-      {/* Deal Coach (MISSION-004) opens on demand in the shared AI drawer
-          (platform-wide pattern), triggered from the Health score card's
-          "AI coach" CTA below rather than a button of its own — hideTrigger
-          + the ref keep this the ONE drawer instance (no parallel copy). */}
       <AiInsightsDrawer
         ref={coachDrawerRef}
         hideTrigger
@@ -1411,48 +1087,20 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
       </AiInsightsDrawer>
 
       {dealTab === 'overview' && (<>
-      {/* Next best action | Health score — side by side, same equal-height
-          pairing pattern as Deal Flow | Next Steps above. Swapped with the
-          readiness strip at the org's request (2026-08-31): the score is the
-          one-glance verdict and belongs beside the recommendation it explains,
-          while "what this deal still needs" is a four-item checklist that reads
-          better across the full width. */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
-        {/* ── NEXT BEST ACTION (MVP-2) ──────────────────────────────
-            The single composed recommendation from the living workspace —
-            action + why + source pill (deal_coach / readiness / cadence).
-            One brain: it relays the Coach's top-priority risk action or the
-            earliest blocked rung, never a parallel recommendation engine. */}
         <WorkspaceNextBestActionCallout state={workspaceState} />
 
-        {/* ── HEALTH SCORE (MVP-2) ──────────────────────────────────
-            The deterministic, evidence-carrying score (Opportunity
-            Intelligence, not an LLM call), so it costs nothing to show up
-            front. Its footer CTA opens the Deal Coach drawer for the deeper
-            LLM-narrated read — the on-demand AI, one click further in, never
-            stapled above the data (rule 10). */}
         <WorkspaceHealthCard
           state={workspaceState}
           onExpandCoach={() => coachDrawerRef.current?.open()}
         />
       </div>
 
-      {/* ── READINESS LADDER (MVP-2) ──────────────────────────────────
-          Full-width: the four rungs (proposal → negotiation → contract request
-          → closed won), each ready/blocked with the first reason/blocker.
-          Deterministic backend readiness; closed-won is CLM-owned. */}
       <WorkspaceReadinessStrip state={workspaceState} />
 
-      {/* ── TOP HERO ROW ────────────────────────────────────────────
-          Attached Goals + Deal Partners + Proposals so the reader sees the
-          deal's story-at-a-glance before scrolling into details. */}
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Attached Goals + Partners — reused as-is from their own
-            components so the cards continue to auto-fit their host. */}
         <DealGoalsCard opportunityId={opp.id} accountId={opp.accountId ?? null} />
         <DealPartnersCard opportunityId={opp.id} />
-        {/* Y-C — the proposal lifecycle finally has a UI: draft (AI
-            narrative) → L1-approved send → reply → accept (CLM request). */}
         <DealProposalsCard
           ref={proposalsRef}
           opportunityId={opp.id}
@@ -1464,22 +1112,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         />
       </div>
 
-      {/* History + Documents, side by side — the same pairing the Lead record
-          uses, so the two pages read alike (one design, all entities).
-          BOTH live on Overview, not behind the Activity tab: Documents was
-          moved here for discoverability long ago, and the History card joined
-          it on 2026-08-26 at the org's request. It is here ONLY — one card,
-          one place (rule 12); a second copy on the Activity tab would drift
-          and would double the audit fetches for one record.
-          `lg:items-stretch` + `fill` keep the two cards the same height when
-          the History card's two segments hold different amounts of content.
-
-          The Changes segment overlaps the Timeline on three fields (amount,
-          currency, close date), which the Timeline narrates as milestones.
-          Deliberate: the two are different products of the same events (a
-          sentence vs. exact before/after), in different segments. They are NOT
-          deduped — the payloads share no ids, so dedupe would be a timestamp
-          heuristic silently dropping rows on a revenue record. */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -1507,7 +1139,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
           />
         </motion.div>
 
-        {/* Documents — first-class StaffMind documents for this opportunity. */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -1521,32 +1152,12 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
 
       {dealTab === 'activity' && (
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left Column */}
         <div className="space-y-6 lg:col-span-2">
-          {/* Key Metrics moved up to the top row (right below the
-              stage-flow bar) so users see Deal Value / Probability /
-              Expected Close / Days in Stage + Owner as the first
-              thing after the header. */}
 
-          {/* Slice H — AI insight strip. Surfaces real backend signals
-              (at-risk agent flag, stale daysInStage, close-date math,
-              empty-notes nudge) plus transparently-labeled client
-              heuristics (low-probability × high-TCV, lonely big deal).
-              Each card carries a source pill — agent / live field /
-              heuristic — so the user can tell agent-emitted signals
-              apart from derivations. */}
           <AIInsightStrip opp={opp} atRiskHeat={atRiskHeat} />
 
-          {/* AGT-04 — Pre-meeting Call Prep brief. Click the button to ask
-              the LLM for a structured brief: who's involved, where the
-              deal stands, open items, talk-track, risks. Output is markdown
-              (rendered as preformatted text below). One agent call ≈ 5-15s. */}
           <CallPrepPanel opportunityId={opp.id} />
 
-          {/* Next steps — deal-scoped tasks. The Scribe auto-creates these
-              from meeting commitments; the rep works them here (complete /
-              reschedule) and adds new next-steps on the fly. Refetches the
-              workspace so the Living Timeline stays in sync. */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1558,12 +1169,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
             />
           </motion.div>
 
-          {/* Deal Notes — wired to PATCH /opportunities/{id}/details (C-7:
-              the old textarea had no state binding and wrote nothing; fake
-              controls are forbidden). Notes are a single field server-side,
-              so the editor edits the full text rather than pretending to
-              append. Closed deals are read-only (audit integrity — same
-              rule as the Edit drawer). */}
           <DealNotesCard
             opp={opp}
             editable={!isClosedWon && !isClosedLost}
@@ -1571,15 +1176,7 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
           />
         </div>
 
-        {/* Right Column — reduced to Owner/Team + Next Action.
-            Health Score, Attached Goals, and Deal Partners moved to
-            the top hero row (rendered above, right after the stage
-            progress bar). */}
         <div className="space-y-6">
-          {/* Team Members — supporting team only (Owner lives in
-              the compact Deal Team tile in the top metrics strip).
-              Hidden when the deal has no additional team members
-              since the header already tells us who owns it. */}
           {opp.team.length > 0 && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -1604,25 +1201,14 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
             </motion.div>
           )}
 
-          {/* Buying Committee (MVP-2) — the account's contacts annotated
-              with per-deal engagement + persona flags, silent stakeholders,
-              and the honest "champion/blocker/economic-buyer not tracked yet"
-              note. Consumes the workspace read (supersedes the old account-
-              contacts "Key Stakeholders" list). */}
           <WorkspaceBuyingCommitteeCard state={workspaceState} />
 
-          {/* Relationship Intelligence (MVP-2) — the composed relationship
-              signals (single-threaded, executive gap, silent stakeholder),
-              each with evidence + a concrete action. */}
           <WorkspaceRelationshipIntelligenceCard state={workspaceState} />
 
         </div>
       </div>
       )}
 
-      {/* FR-T-09 — Down-Size dialog. Currency is auto-derived from the
-          opportunity; backend (apply_down_size) pushes a delta-adjustment
-          to Delivery PMO so BoB + run-rate retrofit automatically. */}
       <Dialog open={showDownSizeModal} onOpenChange={(o) => { if (!o) setShowDownSizeModal(false); }}>
         <DialogContent
           className="max-w-md gap-0 rounded-xl sm:rounded-xl border-border bg-card"
@@ -1717,22 +1303,16 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         </DialogContent>
       </Dialog>
 
-      {/* Log Activity — shared modal, anchored to this deal. Bumps the
-          inline timeline's refreshKey on success so the new entry shows
-          immediately without a page refresh. */}
       <LogActivityModal
         open={showLogActivity}
         onClose={() => setShowLogActivity(false)}
         onLogged={() => {
-          // The Living Timeline is composed from the workspace read — refetch
-          // it so the just-logged activity appears immediately.
           workspaceState.retry();
         }}
         opportunityId={opp.id}
         anchorLabel={opp.name}
       />
 
-      {/* FR-OC-09 — Re-open closed-lost rationale capture */}
       <PromptDialog
         open={showReopenModal}
         title="Re-open deal"
@@ -1754,7 +1334,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         onClose={() => setShowReopenModal(false)}
       />
 
-      {/* Backward stage move — reason required (governed, audit trail). */}
       <PromptDialog
         open={!!stageBackTarget}
         title="Move to an earlier stage"
@@ -1770,7 +1349,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         onClose={() => setStageBackTarget(null)}
       />
 
-      {/* Governed Won-correction rationale capture — mirror of re-open. */}
       <PromptDialog
         open={showRevertWonModal}
         title="Revert win"
@@ -1792,8 +1370,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         onClose={() => setShowRevertWonModal(false)}
       />
 
-      {/* C-7 — the ONE close flow (shared with the Opportunities peek panel).
-          Provisional-only from the UI; reason/notes captured for audit. */}
       <CloseDealDialog
         open={closeDialogOutcome !== null || finalizeOpen}
         outcome={finalizeOpen ? 'won' : (closeDialogOutcome ?? 'won')}
@@ -1803,7 +1379,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         onClosed={(fresh) => { setOpp(fresh); refetch(); }}
       />
 
-      {/* C-7 — the ONE edit flow (shared with the Opportunities peek panel). */}
       <EditDealDrawer
         open={showEditDrawer}
         opportunity={opp}
@@ -1811,10 +1386,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
         onSaved={(fresh) => { setOpp(fresh); refetch(); }}
       />
 
-      {/* Owner reassignment — the SHARED modal (also used by Leads), never a
-          second copy. Refresh follows the same pattern as every other mutation
-          on this page: take the fresh record from the response, then refetch to
-          sync the query cache. */}
       <ReassignOwnerModal
         open={showReassign}
         onClose={() => setShowReassign(false)}
@@ -1832,10 +1403,6 @@ const DealDetailInner = ({ opp: remoteOpp, refetch }: { opp: Opportunity; refetc
   );
 };
 
-// ─── Deal Notes card (C-7) ──────────────────────────────────────────────────
-// Real notes editing on the canonical workspace. One field server-side
-// (opportunities.notes via PATCH /details) — the editor loads the current
-// text and saves the full value; omitting other keys leaves them untouched.
 
 const DealNotesCard = ({
   opp,
@@ -1846,10 +1413,8 @@ const DealNotesCard = ({
   editable: boolean;
   onSaved: (fresh: Opportunity) => void;
 }) => {
-  // null = read mode; string = edit mode with the in-progress draft.
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  // Leaving edit mode when the deal changes prevents stale drafts.
   useEffect(() => { setDraft(null); }, [opp.id]);
 
   const handleSave = async () => {
@@ -1933,27 +1498,13 @@ const DealNotesCard = ({
   );
 };
 
-// ─── Deal Coach card (MISSION-004) ─────────────────────────────────────────
-// Renders the latest Deal Coach assessment for this opportunity. The GET
-// computes a fresh assessment when none exists (slow — LLM narration), so
-// both the initial fetch and Reassess show the honest "Coach is thinking…"
-// state. Fetch failure shows the error + a retry — never a fake healthy
-// state. The card is agent-sourced: the pill carries the assessment id so
-// every AI-labeled element traces to a real decision/assessment record.
 
 
-// Sort: coaching.priority first (1 = most urgent), high severity before
-// medium on ties so the reader always meets the worst problem first.
 const sortRisks = (risks: CoachRisk[]): CoachRisk[] =>
   [...risks].sort((a, b) =>
     (a.coaching.priority - b.coaching.priority)
     || (a.severity === b.severity ? 0 : a.severity === 'high' ? -1 : 1));
 
-// A risk `code` maps to one structural problem, so it should appear at most
-// once. Defensive de-dupe (OPP-1): if the same code ever arrives twice it was
-// rendered as two identical rows (key was `${code}-${idx}`). Keep the first
-// occurrence — after sortRisks that's the highest-priority instance. No-op
-// when the assessment already has distinct codes.
 const dedupeRisksByCode = (risks: CoachRisk[]): CoachRisk[] => {
   const seen = new Set<string>();
   return risks.filter((r) => (seen.has(r.code) ? false : (seen.add(r.code), true)));
@@ -1966,10 +1517,9 @@ const riskSeverityBadge: Record<CoachRisk['severity'], string> = {
 
 const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string; onReassessed?: () => void }) => {
   const [assessment, setAssessment] = useState<CoachAssessment | null>(null);
-  const [loading, setLoading] = useState(true);        // initial GET (may compute fresh)
+  const [loading, setLoading] = useState(true);
   const [reassessing, setReassessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Per-risk expander for the coaching detail (impact + expected outcome).
   const [openRisks, setOpenRisks] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
@@ -1997,14 +1547,9 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
     try {
       setAssessment(await CoachApi.reassess(opportunityId));
       setOpenRisks({});
-      // The workspace (Health score, readiness, next best action) consumes this
-      // SAME assessment via coach.latest(). Tell the parent to refetch it so the
-      // Health card's "Coach risk" can't lag behind a fresh reassessment.
       onReassessed?.();
       toast.success('Deal Coach reassessed this deal from fresh evidence.');
     } catch (err) {
-      // Keep the previous assessment visible (it's still real); surface the
-      // failure honestly instead of pretending the refresh happened.
       toast.error(formatApiError(err, 'Reassessment failed'));
     } finally {
       setReassessing(false);
@@ -2022,7 +1567,6 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
       className="rounded-xl border border-primary/25 bg-card dark:bg-primary/5 p-5 shadow-card"
       data-testid="deal-coach-card"
     >
-      {/* Header — title + agent source pill + assessed-at + Reassess */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Shield className="h-5 w-5 text-primary" />
         <h3 className="text-sm font-semibold">Deal Coach</h3>
@@ -2051,7 +1595,6 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
         </button>
       </div>
 
-      {/* Initial load — the GET may be computing a fresh assessment. */}
       {loading && (
         <p className="inline-flex items-center gap-1.5 text-xs italic text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2059,7 +1602,6 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
         </p>
       )}
 
-      {/* Fetch failure — error + retry. Never a fake healthy state. */}
       {!loading && !assessment && error && (
         <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-card dark:bg-destructive/5 p-3">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
@@ -2078,9 +1620,6 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
 
       {!loading && assessment && (
         <div className="space-y-4">
-          {/* The director's read — LLM narration over deterministic
-              conclusions. Rendered via the safe subset Markdown component
-              (no HTML injection path). */}
           {assessment.narrative && (
             <Markdown
               text={assessment.narrative}
@@ -2089,8 +1628,6 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
           )}
 
           {risks.length === 0 ? (
-            // Honest positive — the API returned an assessment with zero
-            // risks (this branch never renders on fetch failure).
             <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-card dark:bg-success/5 p-3">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
               <p className="text-xs text-foreground/90">
@@ -2117,7 +1654,6 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
                       </span>
                       <p className="text-xs font-semibold leading-snug">{r.label}</p>
                     </div>
-                    {/* Evidence lines — these carry the actual numbers. */}
                     {r.evidence.length > 0 && (
                       <ul className="mt-1.5 space-y-0.5">
                         {r.evidence.map((line, i) => (
@@ -2130,7 +1666,6 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
                     <p className="mt-1.5 text-xs font-medium text-foreground/90">
                       Do: <span className="font-normal">{r.coaching.action}</span>
                     </p>
-                    {/* Collapsed coaching detail — impact + expected outcome. */}
                     <button
                       type="button"
                       onClick={() => setOpenRisks((s) => ({ ...s, [key]: !s[key] }))}
@@ -2156,8 +1691,6 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
             </div>
           )}
 
-          {/* Provenance footer — risk score + evidence backing so the card
-              is auditable at a glance. */}
           <p className="text-xs text-muted-foreground/80">
             Risk score {assessment.risk_score} (high = 3, medium = 1)
             {' · '}{assessment.evidence_refs.length} evidence ref{assessment.evidence_refs.length === 1 ? '' : 's'}
@@ -2169,24 +1702,13 @@ const DealCoachCard = ({ opportunityId, onReassessed }: { opportunityId: string;
   );
 };
 
-// ─── AGT-04 Call Prep panel ────────────────────────────────────────────────
-// Self-contained card with a "Generate brief" button that calls POST
-// /agents/call-prep with the opportunity_id. The agent returns a single
-// `brief_markdown` field (no JSON parsing required); rendered below the
-// button as preformatted text so headings + bullets carry through.
 
 const CallPrepPanel = ({ opportunityId }: { opportunityId: string }) => {
   const [loading, setLoading] = useState(false);
   const [brief, setBrief] = useState<string | null>(null);
   const [briefAt, setBriefAt] = useState<string | null>(null);
   const [loadingCached, setLoadingCached] = useState(false);
-  // Collapse-by-default. The brief can run to several screens of markdown;
-  // showing only ~4 lines initially keeps the deal page navigable, and the
-  // user expands when they actually want to read the brief.
   const [expanded, setExpanded] = useState(false);
-  // On every deal change, fetch the most-recent AGT-04 decision for the
-  // opportunity so the saved brief auto-loads — no re-run cost. If no
-  // prior run exists, the empty state shows the Generate-brief CTA.
   useEffect(() => {
     let cancelled = false;
     setBrief(null);
@@ -2204,7 +1726,6 @@ const CallPrepPanel = ({ opportunityId }: { opportunityId: string }) => {
           setBriefAt(dec.created_at ?? null);
         }
       } catch {
-        // No prior run → empty state remains.
       } finally {
         if (!cancelled) setLoadingCached(false);
       }
@@ -2266,9 +1787,6 @@ const CallPrepPanel = ({ opportunityId }: { opportunityId: string }) => {
       {brief && (
         <div className="space-y-2">
           <div className="relative rounded-lg border border-border bg-card overflow-hidden">
-            {/* Collapsed: clamp to ~4 lines (≈ 5rem at text-xs/leading-relaxed)
-                with a fade-to-bg gradient at the bottom so it's visually
-                obvious there's more content. Expanded: full text. */}
             <div
               className={`p-3 text-xs leading-relaxed text-foreground/90 transition-[max-height] duration-200 ${
                 expanded ? 'max-h-none' : 'max-h-[5rem] overflow-hidden'
@@ -2298,13 +1816,7 @@ const CallPrepPanel = ({ opportunityId }: { opportunityId: string }) => {
   );
 };
 
-// ─── MVP-2 Opportunity Workspace surfaces ───────────────────────────────────
-// Each consumes the ONE composed backend read (GET /opportunities/{id}/workspace)
-// via the shared 4-state RemoteBoundary. NO client-side health/risk math lives
-// here — these render backend conclusions and carry their evidence. The
-// workspace IS the AI source, so every AI-labeled element traces to it.
 
-// 'single_threaded' → 'Single threaded'.
 const humanizeCode = (code: string): string => {
   const words = code.replace(/_/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -2312,9 +1824,6 @@ const humanizeCode = (code: string): string => {
 
 type WorkspaceState = RemoteState<OpportunityWorkspaceRecord>;
 
-// "How is this scored?" — the scoring MODEL, so a user understands the number,
-// not just this deal's factors. Values come from the backend rubric (same
-// constants the score sums), never hard-coded here, so it can't drift.
 const HealthScoreRubric = ({ rubric }: { rubric: WorkspaceHealthRubric }) => (
   <Popover>
     <PopoverTrigger asChild>
@@ -2391,12 +1900,6 @@ const HealthScoreRubric = ({ rubric }: { rubric: WorkspaceHealthRubric }) => (
   </Popover>
 );
 
-// Explained Health card — the deal's "small report on the score and
-// highlighted points" (score + band + the factor list, each factor carrying
-// its points and evidence, so the number is never bare — 005 §). Full-width
-// on the Overview tab now, with a footer CTA into the Deal Coach drawer for
-// the deeper LLM-narrated read (`onExpandCoach`, wired by the parent's ref —
-// this card never fetches or renders the coach's assessment itself).
 const WorkspaceHealthCard = ({ state, onExpandCoach }: { state: WorkspaceState; onExpandCoach?: () => void }) => (
   <RemoteBoundary
     state={state}
@@ -2426,13 +1929,8 @@ const WorkspaceHealthCard = ({ state, onExpandCoach }: { state: WorkspaceState; 
             </span>
             {h.rubric && <HealthScoreRubric rubric={h.rubric} />}
           </div>
-          {/* Stacked, not side-by-side: this card sits in a half-width column
-              now (2026-08-31), where a 12rem score block beside the factors
-              left the evidence about 20 characters wide. */}
           <div className="flex flex-col gap-4">
             <div className="shrink-0">
-              {/* Score, band and bar on one line — stacked they used three
-                  rows of a card that is now half as wide. */}
               <div className="flex items-center gap-3">
                 <span className={`text-4xl font-bold ${bandColor(band)}`}>{h.score}</span>
                 <span className="mb-1 self-end text-sm text-muted-foreground">/100</span>
@@ -2449,8 +1947,6 @@ const WorkspaceHealthCard = ({ state, onExpandCoach }: { state: WorkspaceState; 
                 />
               </div>
             </div>
-            {/* The factors — the explanation, i.e. the "highlighted points".
-                Each carries points + evidence. */}
             <ul className="grid flex-1 gap-1.5 border-t border-border/60 pt-3">
               {h.factors.map((f, i) => (
                 <li key={`${f.label}-${i}`} className="flex items-start gap-2 text-xs">
@@ -2489,7 +1985,6 @@ const WorkspaceHealthCard = ({ state, onExpandCoach }: { state: WorkspaceState; 
   </RemoteBoundary>
 );
 
-// Next Best Action callout — action + why + source pill.
 const NBA_SOURCE_LABEL: Record<WorkspaceNextBestAction['source'], string> = {
   deal_coach: 'deal coach',
   readiness: 'readiness',
@@ -2538,22 +2033,6 @@ const WorkspaceNextBestActionCallout = ({ state }: { state: WorkspaceState }) =>
   </RemoteBoundary>
 );
 
-// The four things that must become TRUE before a deal can close, in order.
-// Each label names the CONDITION, not the destination — "Negotiation" told a
-// reader nothing, whereas "Proposal sent" is self-explanatory and matches the
-// rule behind it (backend keys are unchanged; this is presentation only).
-/**
- * The concrete thing to DO when a rung is not yet met.
- *
- * RELAYS the readiness data — it does not decide anything. The rungs, their
- * ready/blocked state and their blockers all come from the backend; this only
- * puts a verb and a destination on the first unmet one, so the stage panel can
- * answer "what do I do now" instead of only "what would advancing mean".
- *
- * Deliberately NOT a second recommendation engine (rule 12): the Deal Coach's
- * risk-driven advice stays in the Next Best Action card, which answers a
- * different question — this one is purely "what does this stage still require".
- */
 const RUNG_ACTIONS: Record<keyof WorkspaceReadiness, { label: string; hint: string }> = {
   proposal:         { label: 'Draft a proposal',  hint: 'Opens the proposal editor.' },
   negotiation:      { label: 'Send the proposal', hint: 'Queues it for approval, then it goes to the customer.' },
@@ -2590,17 +2069,11 @@ const WorkspaceReadinessStrip = ({ state }: { state: WorkspaceState }) => (
               <Target className="h-5 w-5 text-primary" />
               <h3 className="text-sm font-semibold">What this deal still needs</h3>
             </div>
-            {/* Say plainly what the strip IS, and that it advises rather than
-                refuses — the stage rules do the refusing. */}
             <p className="mt-1 text-xs text-muted-foreground">
               Four things that must be true before it can close. They tick off as the work happens —
               this is guidance, not a lock.
             </p>
           </div>
-          {/* Four across once there is room for it: this card is full-width
-              again (2026-08-31), and four rungs in a row read as the sequence
-              they are. Two-up on narrower viewports. Layout follows the
-              container it is actually rendered in, not the viewport. */}
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
             {READINESS_RUNGS.map(({ key, label }) => {
               const rung: WorkspaceReadinessRung = r[key];
@@ -2624,8 +2097,6 @@ const WorkspaceReadinessStrip = ({ state }: { state: WorkspaceState }) => (
                     <span className={`ml-auto rounded-full px-1.5 text-xs font-medium uppercase tracking-wide ${
                       rung.ready ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'
                     }`}>
-                      {/* NOT "blocked" — nothing here prevents anything. The
-                          stage machine enforces; this strip only advises. */}
                       {rung.ready ? 'done' : 'not yet'}
                     </span>
                   </div>
@@ -2640,16 +2111,6 @@ const WorkspaceReadinessStrip = ({ state }: { state: WorkspaceState }) => (
   </RemoteBoundary>
 );
 
-/** Plain-language engagement badge for a committee member.
- *
- *  The badge used to print the raw domain token — users saw "cold" and could
- *  not tell what it meant. Worse, it flattened two very different situations
- *  into one word: never contacted on this deal at all, versus contacted and
- *  going stale. The first is the alarming one, so it now says so.
- *
- *  Exported for test; the day count stays in the row subtitle rather than
- *  being repeated here.
- */
 export const committeeEngagementBadge = (
   engagement: string | undefined,
   lastTouchDays: number | null | undefined,
@@ -2675,8 +2136,6 @@ export const committeeEngagementBadge = (
   };
 };
 
-// Buying Committee — members with engagement + persona flags, silent
-// stakeholders, and the honest not-tracked note.
 const WorkspaceBuyingCommitteeCard = ({ state }: { state: WorkspaceState }) => (
   <motion.div
     initial={{ opacity: 0, y: 10 }}
@@ -2700,7 +2159,6 @@ const WorkspaceBuyingCommitteeCard = ({ state }: { state: WorkspaceState }) => (
         const c: WorkspaceBuyingCommittee = ws.buying_committee;
         return (
           <div className="space-y-3">
-            {/* Engagement summary + persona presence. */}
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground">
                 {c.engaged_count} engaged
@@ -2725,7 +2183,6 @@ const WorkspaceBuyingCommitteeCard = ({ state }: { state: WorkspaceState }) => (
               ))}
             </div>
 
-            {/* Members list. */}
             {c.members.length === 0 ? (
               <p className="text-xs italic text-muted-foreground">
                 No contacts mapped to this account yet.
@@ -2778,7 +2235,6 @@ const WorkspaceBuyingCommitteeCard = ({ state }: { state: WorkspaceState }) => (
               </div>
             )}
 
-            {/* Silent stakeholders — mapped but gone quiet. */}
             {c.silent_stakeholders.length > 0 && (
               <div className="rounded-lg border border-warning/30 bg-card dark:bg-warning/5 p-2.5">
                 <p className="text-xs font-medium text-warning">
@@ -2790,7 +2246,6 @@ const WorkspaceBuyingCommitteeCard = ({ state }: { state: WorkspaceState }) => (
               </div>
             )}
 
-            {/* Honest absence — personas the schema cannot persist yet. */}
             {c.not_tracked.length > 0 && (
               <p className="border-t border-border/60 pt-2 text-xs italic text-muted-foreground">
                 Not tracked yet: {c.not_tracked.map(humanizeCode).join(', ')}. {c.note}
@@ -2803,8 +2258,6 @@ const WorkspaceBuyingCommitteeCard = ({ state }: { state: WorkspaceState }) => (
   </motion.div>
 );
 
-// Relationship Intelligence — composed relationship signals, each with
-// evidence + a concrete action.
 const WorkspaceRelationshipIntelligenceCard = ({ state }: { state: WorkspaceState }) => (
   <motion.div
     initial={{ opacity: 0, y: 10 }}
@@ -2854,11 +2307,6 @@ const WorkspaceRelationshipIntelligenceCard = ({ state }: { state: WorkspaceStat
   </motion.div>
 );
 
-// ─── MVP-2 Living Timeline ──────────────────────────────────────────────────
-// The ONE composed timeline from the workspace read (activities, proposals, AI
-// actions/approvals/contract events, risk assessments), merged chronologically.
-// Each event carries a clickable ref + a source label. Replaces the
-// activities-only ActivityTimeline so there is exactly one timeline on the deal.
 
 const TIMELINE_KIND_META: Record<string, { icon: typeof Activity; tone: string }> = {
   meeting:        { icon: Users,        tone: 'text-primary' },
@@ -2870,26 +2318,15 @@ const TIMELINE_KIND_META: Record<string, { icon: typeof Activity; tone: string }
   milestone:      { icon: Trophy,       tone: 'text-success' },
 };
 
-// Route a timeline event's ref to an in-app destination where one exists.
-// Refs without a first-class page (activity/quote/audit) render as a plain
-// (non-link) row — honest: no dead links to pages that don't exist.
 const timelineRefLink = (ev: WorkspaceTimelineEvent): string | null => {
   if (ev.ref.type === 'action_intent') return '/approvals';
-  if (ev.ref.type === 'deal_assessment') return '#'; // Coach card lives on this page
+  if (ev.ref.type === 'deal_assessment') return '#';
   return null;
 };
 
-/** Events shown before "Show more". Everything merges into this one stream —
- *  activities, proposal versions, AI actions, approvals, contract events and
- *  risk assessments — so on a busy deal it grew without bound and pushed the
- *  rest of the workspace off the screen. Three answers "what just happened";
- *  the full history is one click away and never truncated silently. */
 const TIMELINE_PREVIEW_COUNT = 3;
 
-// Exported for test: rendering the whole DealDetail page to assert on the
-// timeline's collapse would drag in a dozen endpoint mocks.
 export const WorkspaceTimeline = ({ state }: { state: WorkspaceState }) => {
-  // Hook lives here, NOT inside the RemoteBoundary render callback.
   const [expanded, setExpanded] = useState(false);
   return (
   <RemoteBoundary
@@ -2945,9 +2382,6 @@ export const WorkspaceTimeline = ({ state }: { state: WorkspaceState }) => {
               </div>
             );
           })}
-          {/* Count is explicit both ways: a bare "Show more" hides HOW much is
-              hidden, which is the difference between a collapsed list and a
-              silently truncated one. */}
           {(hidden > 0 || expanded) && (
             <button
               type="button"

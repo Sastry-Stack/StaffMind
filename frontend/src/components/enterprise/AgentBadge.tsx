@@ -1,13 +1,3 @@
-/**
- * AgentBadge — identity chip for an AI employee/agent.
- *
- * Renders the agent's name with an optional live status dot (online / running
- * / idle / paused / failed) and an optional emoji/icon. Presentational — the
- * caller supplies the status from real telemetry; this never invents one.
- *
- * Used across the AI Operations Center (agent explorer, live activity) and
- * anywhere an agent authored something (AgentDecision attributions).
- */
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Tone, toneClasses } from './tone';
@@ -33,14 +23,10 @@ const STATUS_LABEL: Record<AgentStatus, string> = {
 };
 
 export interface AgentBadgeProps {
-  /** Human name / display label of the agent. */
   name: string;
-  /** Optional agent code (e.g. "AGT-05") shown as a muted mono suffix. */
   code?: string;
-  /** Optional emoji or single glyph. */
   glyph?: string;
   status?: AgentStatus;
-  /** Pulse the status dot when running/online. */
   pulse?: boolean;
   size?: 'sm' | 'md';
   className?: string;

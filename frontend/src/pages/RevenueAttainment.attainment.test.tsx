@@ -1,13 +1,3 @@
-/**
- * Decision-of-Record Step 1 (2026-07-12): the Revenue Attainment cockpit's
- * per-axis detail column labeled "Coverage" actually computed Attainment
- * (Won ÷ Target). This test pins the fix so the two can never be mislabeled
- * again, and pins that the undefined Delivery "BoB" column is hidden from the
- * executive table.
- *
- * Coverage  = weighted open pipeline ÷ gap   (a ratio, e.g. 0.06×)
- * Attainment = firm Won ÷ Target             (a percent, e.g. 20%)
- */
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { AxisTable, attainmentOf } from './RevenueAttainment';
@@ -43,10 +33,8 @@ describe('Revenue Attainment — Coverage vs Attainment cannot be mislabeled', (
         idKey="salesperson_user_id"
       />,
     );
-    // The Won/Target column header must read Attainment.
     expect(screen.getByRole('columnheader', { name: /attainment/i })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: /^coverage$/i })).not.toBeInTheDocument();
-    // 50000 / 100000 = 50%
     expect(screen.getByText('50%')).toBeInTheDocument();
   });
 

@@ -1,23 +1,3 @@
-/**
- * EditDealDrawer — THE Edit Details surface for a deal (CTO-REVIEW-V1 C-7).
- *
- * Extracted from the legacy Opportunities.tsx side-panel inline edit
- * (editDraft + DETAILS drafts) so the canonical Deal Workspace
- * (DealDetail.tsx) and the Opportunities peek panel share ONE edit
- * implementation (005 §5 — one canonical deal surface, no divergent copies).
- *
- * Behavior preserved exactly from the panel edit:
- *  - Builds a minimal PATCH /opportunities/{id}/details body — only fields
- *    the user actually changed — so the audit diff stays tight.
- *  - Stage changes go through POST /stage (server-side stage machine, F-02:
- *    adjacency + regression reasons enforced there), probability through
- *    POST /probability. Failures surface honestly; nothing is masked.
- *  - Callers must only offer this for ACTIVE deals — closed deals are
- *    immutable for audit integrity (Down-Size is the closed-won TCV path).
- *
- * Overlay uses the shadcn Sheet primitive (005 §10 — no hand-rolled
- * fixed-inset-0 overlays on new/modified surfaces).
- */
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -41,8 +21,6 @@ import { PromptDialog } from '@/components/ui/PromptDialog';
 import { formatDate } from '@/lib/format';
 import type { Opportunity } from '@/lib/types';
 
-// Open stages only — terminal transitions go through CloseDealDialog
-// (Mark Won / Mark Lost), never a dropdown.
 const OPEN_STAGES: { value: Opportunity['stage']; label: string }[] = [
   { value: 'qualifying', label: 'Qualifying' },
   { value: 'developing', label: 'Developing' },
@@ -52,8 +30,6 @@ const OPEN_STAGES: { value: Opportunity['stage']; label: string }[] = [
 
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'INR'];
 
-// Backend EngagementType enum (src/models/opportunity.py) — optional,
-// nullable: picking "Not set" sends null via PATCH /details to clear it.
 const ENGAGEMENT_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: 't_and_m', label: 'Time & materials' },
   { value: 'fixed_bid', label: 'Fixed bid' },
@@ -62,11 +38,8 @@ const ENGAGEMENT_TYPE_OPTIONS: { value: string; label: string }[] = [
 ];
 
 type Draft = {
-  /** The deal's name. Renameable since 2026-10-28 — it was write-once, so a
-   *  typo caught after save had no correction path anywhere. Goes through the
-   *  same details PATCH as every other scalar here. */
   name: string;
-  value: string;          // TCV as raw string
+  value: string;
   currency: string;
   probability: string;
   stage: Opportunity['stage'];
@@ -74,13 +47,9 @@ type Draft = {
   regionId: string;
   primaryContactId: string;
   serviceOfferingId: string;
-  engagementType: string; // '' = not set
+  engagementType: string;
   notes: string;
   hasPromise: boolean;
-  /** Owner is NOT part of the details PATCH — reassignment is its own governed
-   *  endpoint (manager+, its own audit row). Held here so the drawer can show
-   *  and change it in one place (requested 2026-08-25), then saved through
-   *  POST /opportunities/{id}/reassign alongside the other mutations. */
   ownerUserId: string;
 };
 
@@ -94,8 +63,6 @@ const draftFrom = (opp: Opportunity): Draft => ({
   regionId: opp.regionId ?? '',
   primaryContactId: opp.primaryContactId ?? '',
   serviceOfferingId: opp.serviceOfferingId ?? '',
-  // The adapted Opportunity shape doesn't carry engagement_type — the
-  // drawer fetches the raw record on open to prefill this (see effect).
   engagementType: '',
   notes: opp.notes ?? '',
   hasPromise: opp.hasPromise ?? false,
@@ -111,27 +78,15 @@ export const EditDealDrawer = ({
   open: boolean;
   opportunity: Opportunity | null;
   onClose: () => void;
-  /** Receives the fresh backend record after a successful save. */
   onSaved: (updated: Opportunity) => void;
 }) => {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
-  // Backward stage moves are GOVERNED: the server refuses them without a
-  // recorded reason (stage_transitions) — the old drawer omitted it, so
-  // every demotion 4xx-failed and reps couldn't record why a deal slid.
   const [regressionAsk, setRegressionAsk] = useState(false);
-  // Inline "+ New contact" — the SHARED quick-create (CLAUDE.md rule 12).
   const [showNewContact, setShowNewContact] = useState(false);
   const [contactReloadKey, setContactReloadKey] = useState(0);
-  // Region + offering are ADMIN-managed catalog entities — inline create is
-  // gated to admins (reps pick from the existing catalog).
   const { user } = useAuth();
   const isAdmin = user?.role === 'org_admin' || user?.role === 'super_admin';
-  // Owner reassignment (2026-08-25). Mirrors OpportunityService.reassign:
-  // manager+ only, and never on a closed deal — a won deal's owner carries the
-  // attainment credit, so reassigning it would move that credit after the fact.
-  // `stage` already folds close_outcome in (the adapter derives it), so this
-  // covers provisional wins too, exactly as the server does.
   const isClosedDeal = opportunity?.stage === 'closed_won' || opportunity?.stage === 'closed_lost';
   const canReassign = isManagerPlus(user?.role) && !isClosedDeal;
   const qc = useQueryClient();
@@ -140,17 +95,11 @@ export const EditDealDrawer = ({
   const [regionReloadKey, setRegionReloadKey] = useState(0);
   const [offeringReloadKey, setOfferingReloadKey] = useState(0);
 
-  // Re-seed the draft every time the drawer opens (or the deal changes) so
-  // stale values from one deal never bleed into another.
   useEffect(() => {
     if (open && opportunity) setDraft(draftFrom(opportunity));
     if (!open) setDraft(null);
   }, [open, opportunity]);
 
-  // engagement_type isn't on the adapted Opportunity shape, so fetch the
-  // raw record once per open to prefill the select and diff honestly. On
-  // failure the field just starts blank — untouched means no key is sent,
-  // so a failed prefill can never accidentally clear the value.
   const [savedEngagement, setSavedEngagement] = useState('');
   useEffect(() => {
     setSavedEngagement('');
@@ -162,10 +111,9 @@ export const EditDealDrawer = ({
         const et = (raw as Record<string, unknown>).engagement_type;
         const current = typeof et === 'string' ? et : '';
         setSavedEngagement(current);
-        // Don't stomp a value the user already picked while we loaded.
         setDraft((d) => (d && d.engagementType === '' ? { ...d, engagementType: current } : d));
       })
-      .catch(() => { /* prefill only — see note above */ });
+      .catch(() => { });
     return () => { cancelled = true; };
   }, [open, opportunity]);
 
@@ -174,21 +122,13 @@ export const EditDealDrawer = ({
 
   const handleSave = async (regressionReason?: string) => {
     if (!opportunity || !draft) return;
-    // A deal must keep a name, and the server's min_length is 3. Refuse here
-    // with a sentence rather than letting the API answer 422 for a field the
-    // user can see and fix. The button stays clickable (rule 12) — the click
-    // lands and gets answered.
     if (draft.name.trim().length < 3) {
       toast.error('A deal needs a name of at least 3 characters.');
       return;
     }
     setSaving(true);
     try {
-      // Minimal PATCH body — only fields the user actually changed. The
-      // backend treats missing keys as "leave it alone" (model_fields_set).
       const detailsBody: Record<string, unknown> = {};
-      // Only when it actually changed — a resend is not a rename, and the
-      // server treats it as a no-op either way.
       const newName = draft.name.trim();
       if (newName && newName !== opportunity.name) detailsBody.name = newName;
       const newTcv = draft.value === '' ? null : Number(draft.value);
@@ -208,7 +148,6 @@ export const EditDealDrawer = ({
         detailsBody.service_offering_id = draft.serviceOfferingId;
       }
       if (draft.engagementType !== savedEngagement) {
-        // Nullable on the backend — explicit null clears the field.
         detailsBody.engagement_type = draft.engagementType || null;
       }
 
@@ -227,8 +166,6 @@ export const EditDealDrawer = ({
         latest = toOpportunity(saved as Record<string, unknown>);
       }
       if (draft.hasPromise !== (opportunity.hasPromise ?? false)) {
-        // The forecast-commit seed (H-8) — weighted pipeline only counts
-        // promised deals; this was the flag with zero UI writers.
         const saved = await OpportunitiesApi.promise(opportunity.id, {
           has_promise: draft.hasPromise,
         });
@@ -238,11 +175,6 @@ export const EditDealDrawer = ({
         const saved = await OpportunitiesApi.changeProbability(opportunity.id, Number(draft.probability));
         latest = toOpportunity(saved as Record<string, unknown>);
       }
-      // Owner LAST, and in its own try/catch. Every call above has already
-      // committed by this point, so a refused reassign must not report as
-      // "Failed to save" — that would tell the user nothing landed when most of
-      // it did. The server's sentence explains the refusal (a closed deal keeps
-      // its owner; an owner who cannot work it).
       const ownerChanged = canReassign
         && !!draft.ownerUserId
         && draft.ownerUserId !== (opportunity.ownerUserId ?? '');
@@ -263,10 +195,6 @@ export const EditDealDrawer = ({
       }
       if (latest) {
         onSaved(latest);
-        // Probability / stage / TCV / promise all feed the weighted forecast +
-        // Book of Business — invalidate the revenue reads so Revenue Attainment,
-        // Forecasting and the quota/regional dashboards refresh without a manual
-        // reload (they're react-query cached with a staleTime).
         qc.invalidateQueries({ queryKey: ['reports'] });
         toast.success('Deal updated');
       } else {
@@ -293,10 +221,6 @@ export const EditDealDrawer = ({
 
         {draft && (
           <div className="flex-1 space-y-4 py-4">
-            {/* Name first — it is what the record IS, and this drawer is where
-                the gap was reported (2026-10-28). Required, min 3 to match
-                the server; the Save handler refuses a shorter one rather than
-                letting the API answer 422 for it. */}
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Deal name
@@ -380,18 +304,12 @@ export const EditDealDrawer = ({
                     mode="single"
                     selected={draft.expectedClose ? new Date(draft.expectedClose) : undefined}
                     onSelect={(d) => {
-                      // react-day-picker reports a DESELECT (clicking the
-                      // already-selected day) as undefined. Swallowing that
-                      // made the date one-way — once set it could never be
-                      // cleared, even though the API accepts null.
                       if (!d) { set('expectedClose', ''); return; }
                       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                       set('expectedClose', iso);
                     }}
                     initialFocus
                   />
-                  {/* Explicit clear — deselecting by re-clicking the same day
-                      is not discoverable. */}
                   {draft.expectedClose && (
                     <div className="border-t border-border p-2">
                       <button
@@ -405,12 +323,6 @@ export const EditDealDrawer = ({
                   )}
                 </PopoverContent>
               </Popover>
-              {/* A deal with no close date is silently invisible to the
-                  forecast: the weighted-pipeline query filters on
-                  expected_close_date BETWEEN the fiscal-year bounds, and NULL
-                  fails that comparison (target_forecast_service). Clearing the
-                  date is deliberately allowed, so say what it costs rather
-                  than blocking it. */}
               {!draft.expectedClose && (
                 <p className="mt-1 text-xs text-warning">
                   Without an expected close date this deal is excluded from the
@@ -431,8 +343,6 @@ export const EditDealDrawer = ({
 
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Service Line</label>
-              {/* ADD is open to whoever captures the deal (2026-08-12);
-                  renaming/removing an offering stays admin-only. */}
               <ServiceOfferingPicker
                 value={draft.serviceOfferingId}
                 reloadKey={offeringReloadKey}
@@ -455,14 +365,6 @@ export const EditDealDrawer = ({
               </select>
             </div>
 
-            {/* Owner (2026-08-25 UAT "Opportunity Owner Should Be Editable").
-                Editable here as well as from the Deal Team tile, because this is
-                the drawer people open to change deal fields and its absence read
-                as "the owner cannot be changed".
-                Saved through the reassign endpoint, not the details PATCH — see
-                `submit`. A rep, or anyone on a closed deal, gets the name as
-                plain text: the server would refuse the write, so offering the
-                control would be offering a guaranteed failure. */}
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Owner</label>
               {canReassign ? (
@@ -545,7 +447,7 @@ export const EditDealDrawer = ({
             onClick={() => {
               if (draft && opportunity && draft.stage !== opportunity.stage
                   && isStageRegression(opportunity.stage, draft.stage)) {
-                setRegressionAsk(true);  // governed: backward moves need a reason
+                setRegressionAsk(true);
                 return;
               }
               void handleSave();

@@ -1,10 +1,3 @@
-/**
- * Staffing Account — placement & recency figures (AE ramp, 0113).
- *
- * Every figure is the server's (`Staffing.accountPlacements`); the page only
- * lays it out. A failed read must SAY it failed — zeros would read as
- * "nobody working here", which is a claim, not an absence.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -42,7 +35,6 @@ const DATA = {
   quarter_start: '2026-10-01',
 };
 
-// Braces matter: a value returned from beforeEach is run as a teardown.
 beforeEach(() => { placements.mockReset(); });
 
 const draw = () => {
@@ -63,7 +55,6 @@ describe('Staffing account — placement figures', () => {
     expect(screen.getByText('Last interview')).toBeInTheDocument();
     expect(screen.getByText('Nov 30')).toBeInTheDocument();
     expect(screen.getByText('7 days ago')).toBeInTheDocument();
-    // No deal yet is said, not shown as a date or a zero.
     expect(screen.getByText('None yet')).toBeInTheDocument();
     expect(screen.getByText('Consultants working (T&M + Ent.)')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
@@ -78,7 +69,6 @@ describe('Staffing account — placement figures', () => {
   it('a failed load says so and renders no zeros', { timeout: 10000 }, async () => {
     placements.mockRejectedValue(new Error('boom'));
     draw();
-    // useRemoteData retries once (with react-query's back-off) before giving up.
     expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent("Couldn't load this account's placement figures.");
     expect(screen.queryByTestId('placement-figures')).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();

@@ -1,26 +1,3 @@
-/**
- * Requirements — Staffing's confirmed needs (V1 screens 5a list · 5b detail).
- *
- * A requirement is the ENGAGEMENT ("Mainframe modernization"); the things
- * being filled are its ROLES (0104) — "QA Engineer", "Program Manager",
- * "Mainframe Developer" — and each role carries its OWN stage, type, rates
- * and seats, because a program manager neither costs nor moves like a QA.
- * Srikanth, 2026-11-30: "roles are below requirements… each one may deal with
- * a different level of stages."
- *
- * So the detail page is role-centric: the engagement header says WHO this is
- * for (account, hiring manager, lead, owner) and every number that can differ
- * per role — stage, rates, profit, seats — is rendered inside that role's own
- * block and nowhere else. The requirement's own `stage` is a SUMMARY (the
- * least advanced role still being worked) and is read-only here; moving work
- * along goes through `Staffing.setRoleStage`, never `setStage`, which the
- * server now refuses for anything but a single-role requirement.
- *
- * Each position is still closed Won or Lost on its own because other vendors
- * compete — a win through `DecideSeatDialog` with its placement dates, a loss
- * with a countable reason (0113). Candidates stay in the recruiting system;
- * a role logs only submittal and interview COUNTS (`RoleEventDialog`).
- */
 import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { staffingCanAccess } from '@/lib/division';
 import {
@@ -81,33 +58,13 @@ const Requirements = () => {
 
 const firstName = (n?: string | null) => (n ? n.split(' ')[0] : '—');
 
-/**
- * How many roles a LIST row holds, when it is worth saying.
- *
- * The server sends `roles_total` on every list row for exactly this (one
- * grouped query for the page — see staffing_service._list, "the list is the
- * place an N+1 costs most"), so nothing here fetches a row's detail to count
- * its roles. One role is the old single-role shape and the ordinary case, so
- * it is left unsaid; two or more changes what the row MEANS and is printed.
- *
- */
 const roleCount = (r: StaffingRequirement): number | null =>
   typeof r.roles_total === 'number' && r.roles_total > 1 ? r.roles_total : null;
 
-// ─── List (5a) ───────────────────────────────────────────────────────────────
 
 const RequirementList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   const { user } = useAuth();
   const canDelete = isStaffingManager(user?.role);
-  // Rule 13's record actions, which the Staffing grids never had: a user
-  // could create a requirement and never retire one. Delete is manager+
-  // (STAFFING_MANAGER_ROLES) and SOFT — recoverable from Settings → Deleted
-  // records, which a Staffing Head can now reach.
-  //
-  // There is deliberately no Deactivate/Reactivate pair. A requirement is
-  // ended by CLOSING it (deciding its open seats), which is a real business
-  // act with its own endpoint and its own reason; a second "inactive" flag
-  // beside `status` would be two answers to "is this live".
   const rowActions = (
     r: StaffingRequirement,
     ctx: { refetch: () => void },
@@ -143,10 +100,7 @@ const RequirementList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   const [board, setBoard] = useState(false);
   const [type, setType] = useState(params.get('type') ?? '');
   const [status, setStatus] = useState(params.get('status') ?? '');
-  // Drill from Today's "Pipeline by stage": requirements with an OPEN role at
-  // these stages (comma list, e.g. "open,sourcing") — the roles the row counts.
   const [stage, setStage] = useState(params.get('stage') ?? '');
-  // Drill from Today's "Top by positions won": one person's requirements.
   const [owner, setOwner] = useState(params.get('owner') ?? '');
   const team = useRemoteData(['staffing', 'team', owner], () => Staffing.team(), {
     isEmpty: () => false, enabled: !!owner,
@@ -154,7 +108,6 @@ const RequirementList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   const ownerName = owner && team.status === 'ok'
     ? team.data.find((u) => u.id === owner)?.name ?? 'this person'
     : '';
-  // Drills from an Account or Contact page's money cards.
   const [account, setAccount] = useState(params.get('account') ?? '');
   const [hm, setHm] = useState(params.get('hm') ?? '');
   const acctRec = useRemoteData(['staffing', 'drill-account', account], () => AccountsApi.get(account), {
@@ -166,18 +119,10 @@ const RequirementList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   const accountName = acctRec.status === 'ok' ? String(acctRec.data.name ?? '') : '…';
   const hmName = hmRec.status === 'ok'
     ? `${hmRec.data.first_name ?? ''} ${hmRec.data.last_name ?? ''}`.trim() : '…';
-  // Drill from Today's positions donut or a summary card here: requirements
-  // holding at least one won / lost / open seat.
   const [outcome, setOutcome] = useState<'' | 'won' | 'lost' | 'open'>(() => {
     const o = params.get('outcome') ?? '';
     return o === 'won' || o === 'lost' || o === 'open' ? o : '';
   });
-  // The summary cards count EVERY requirement (no type / status / owner), so
-  // a card replaces those filters — otherwise the list and the card disagree.
-  // "Requirements" and "Positions" both list them all; the seat cards list
-  // the requirements holding a seat of that outcome.
-  // "Monthly profit" lists the same requirements as "Won" (the ones whose
-  // placed seats earn it), but stays its own card so its ring is its own.
   const [allCard, setAllCard] = useState<'' | 'total' | 'positions' | 'profit'>('');
   type CardKey = 'total' | 'positions' | 'open' | 'won' | 'lost' | 'profit';
   const cardActive = (c: string) =>
@@ -234,8 +179,6 @@ const RequirementList = ({ onOpen }: { onOpen: (id: string) => void }) => {
       ) },
     { key: 'account', header: 'Account · Hiring manager',
       cell: (r) => <div><div>{r.account_name}</div><div className="text-xs text-muted-foreground">{r.hiring_manager_name ?? '—'}</div></div> },
-    // Owner sits up front so it is on screen without scrolling sideways —
-    // the leaderboard drills here by owner.
     { key: 'owner', header: 'Owner',
       cell: (r) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><Avatar name={r.owner_name} />{r.owner_name ?? '—'}</span> },
     { key: 'type', header: 'Type', cell: (r) => r.staffing_type_short ?? '—' },
@@ -347,8 +290,6 @@ const RequirementList = ({ onOpen }: { onOpen: (id: string) => void }) => {
           rowKey={(r) => r.id}
           onRowClick={(r) => onOpen(r.id)}
           exportDataset="requirements"
-          // The SAME mapping fetchPage uses, so the file holds the rows on
-          // screen (FILTERED EXPORT law) — it used to drop every page filter.
           exportParams={(f) => ({ q: f.q || undefined, sort: f.sort, order: f.order, ...filters })}
           rowActions={(r, ctx) => <RowActionsMenu actions={rowActions(r, ctx)} />}
           defaultSort={{ key: 'created', order: 'asc' }}
@@ -363,7 +304,6 @@ const RequirementList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   );
 };
 
-/** Board view: one column per status, each a server page of its own. */
 const Board = ({ filters, onOpen, refreshKey }: {
   filters: Record<string, string | undefined>; onOpen: (id: string) => void; refreshKey: number;
 }) => {
@@ -409,55 +349,26 @@ const BoardColumn = ({ status, filters, onOpen, refreshKey }: {
   );
 };
 
-// ─── Stage and rates (V2) ────────────────────────────────────────────────────
 
-/** A role's stages. Each step shows an ICON that names it, never a step
- *  number: on a role tracker "4" read as "4 positions interviewing", and the
- *  only numbers there are the position counts under the steps. */
 const STAGE_STEPS: { key: StaffingStage; label: string; icon: typeof Check }[] = (
   [['open', DoorOpen], ['sourcing', Search], ['submitted', Send], ['interviewing', Users], ['offer', FileText], ['closed', Lock]] as const
 ).map(([key, icon]) => ({ key, label: STAGE_LABEL[key], icon }));
 
-/**
- * Everything a money card needs, named structurally rather than tied to one
- * shape: rates live on the ROLE now (0104), and the requirement row still
- * carries its own legacy copy, so both satisfy this.
- */
 type PricedRow = Pick<StaffingRole,
   'staffing_type' | 'bill_rate' | 'pay_rate' | 'vms_fee_pct' | 'salary' | 'fee_pct' | 'project_value'
   | 'project_cost' | 'has_rates' | 'profit_per_hour' | 'margin' | 'monthly_profit_won' | 'monthly_profit_open'
   | 'hiring_fee' | 'hiring_fees_won' | 'hiring_fees_open' | 'project_profit' | 'profit_per_week'>;
 
-/** Full-Time and SOW carry three money cards; the hourly types (T&M,
- *  Enterprise) a fourth — GP per week per seat (0113). */
 const hasWeeklyCard = (staffingType: string) => staffingType !== 'full_time' && staffingType !== 'sow_package';
 
 const RATE_FIELDS = ['bill_rate', 'pay_rate', 'vms_fee_pct', 'salary', 'fee_pct', 'project_value', 'project_cost'] as const;
 
-/**
- * Is this role priced EXACTLY as its requirement is?
- *
- * Only then may the requirement's server-computed `money_working` be shown as
- * the working behind the role's card. The two carry separate copies of the
- * same rates — the create form seeds both, but editing the requirement writes
- * only its own — so they can drift, and a popup that explains one set of
- * numbers under a card showing another is worse than no popup at all
- * (`MoneyWorking` exists precisely so the two can never disagree).
- *
- * Comparison, not arithmetic: nothing here computes money.
- */
 const pricedAlike = (role: StaffingRole, req: StaffingRequirement): boolean =>
   role.staffing_type === req.staffing_type
   && role.duration_months === req.duration_months
   && RATE_FIELDS.every((f) => role[f] === req[f]);
 
-/** The money cards of one role — which ones depend on its type.
- *
- *  Every figure printed here was computed by the server (the Formula Library);
- *  this picks cards and formats, and does no arithmetic. */
 const RateCards = ({ row, working }: { row: PricedRow; working?: StaffingMoneyWorking | null }) => {
-  // The (i) on the profit / hiring-fee card: click for the working behind the
-  // number (server text). No working ⇒ nothing to explain ⇒ no icon.
   const workingInfo = working
     ? { info: <MoneyWorking working={working} />, infoTrigger: 'click' as const }
     : {};
@@ -492,9 +403,6 @@ const RateCards = ({ row, working }: { row: PricedRow; working?: StaffingMoneyWo
       <MetricCard icon={TrendingUp} tone="success" label="Profit" {...workingInfo}
         value={<>{fmtRate(row.profit_per_hour)} <span className="text-sm font-normal text-muted-foreground">· {fmtPct(row.margin)}</span></>}
         sublabel={row.has_rates ? `${fmtMoney(row.monthly_profit_won)} / mo won · ${fmtMoney(row.monthly_profit_open)} / mo open` : undefined} />
-      {/* GP per week for ONE seat (0113) — the server's figure. Full-Time
-          earns a one-time fee and an SOW a project profit, so neither has a
-          weekly card (they return above). */}
       <MetricCard icon={TrendingUp} tone="success" label="Est. GP / week (per seat)"
         value={row.profit_per_week != null ? fmtMoney(row.profit_per_week) : '—'}
         sublabel={row.profit_per_week != null ? 'gross profit for one placed seat' : 'no rates yet'} />
@@ -502,30 +410,14 @@ const RateCards = ({ row, working }: { row: PricedRow; working?: StaffingMoneyWo
   );
 };
 
-/**
- * Where ONE role is. The owner moves it; Closed follows that role's seats.
- *
- * The stage belongs to the role (0104), so this calls `setRoleStage` and names
- * the role in its toast — on a four-role engagement "Stage: Interviewing" on
- * its own would not say which of the four moved.
- */
 const RoleStage = ({ role, seats = [] }: {
   requirementId?: string; role: StaffingRole; seats?: StaffingPosition[]; canAct?: boolean; onChanged?: () => void;
 }) => {
-  // 2026-12-10: the tracker is READ-ONLY. A role's stage follows its
-  // positions (each moved with Update status: Sourcing / Submitted /
-  // Interview / Offer), forward only, on the server - there is no "Move to"
-  // button and no clickable step, so the role can never claim a stage none
-  // of its positions has reached.
   const cur = STAGE_STEPS.findIndex((s) => s.key === role.stage);
-  // Where the OPEN positions are (positionStages.ts). The role's stage turns
-  // amber when they are not all there: some at another stage, or behind it.
   const spread = positionSpread(seats);
   const behind = seats.filter((p) => p.outcome === 'open'
     && STAGE_STEPS.findIndex((s) => s.key === positionStage(p)) < cur).length;
   const uneven = spread.open > 0 && role.stage !== 'closed' && (spread.mixed || behind > 0);
-  // The furthest-BEHIND open position: every stage from it up to the role's
-  // stage is one that not every position has got beyond.
   const openIdx = seats.filter((p) => p.outcome === 'open')
     .map((p) => STAGE_STEPS.findIndex((s) => s.key === positionStage(p)));
   const behindIdx = openIdx.length ? Math.min(...openIdx) : cur;
@@ -534,16 +426,8 @@ const RoleStage = ({ role, seats = [] }: {
       <ol className="flex items-start">
         {STAGE_STEPS.map((s, i) => {
           const done = i < cur; const here = i === cur;
-          // 2026-12-10: a passed stage gets the blue tick only when EVERY open
-          // position has moved beyond it. A stage some position is still on -
-          // or has not reached yet - is amber: "Sourcing ✓" read as finished
-          // while 9 of 10 positions were sourcing, and "Interviewing ✓" while
-          // one position was still at Submitted and had never interviewed.
           const amber = uneven && i >= behindIdx && i <= cur;
           return (
-            // Each step sizes to its content and the connecting line takes the
-            // rest of the row (a full-width button left the line no room, so
-            // it never showed).
             <li key={s.key} className="flex flex-1 items-start last:flex-none">
               <div aria-current={here ? 'step' : undefined}
                 title={s.key === 'closed'
@@ -561,7 +445,6 @@ const RoleStage = ({ role, seats = [] }: {
                   {done && !amber ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : <s.icon className="h-3.5 w-3.5" />}
                 </span>
                 <span className={cn(here ? 'font-semibold text-foreground' : amber ? 'font-medium text-amber-800 dark:text-amber-300' : 'text-muted-foreground')}>{s.label}</span>
-                {/* How many open positions are at this stage right now. */}
                 {spread.open > 0 && (s.key === 'sourcing' || s.key === 'submitted' || s.key === 'interviewing' || s.key === 'offer')
                   && spread.counts[s.key] > 0 && (
                   <span className={cn('rounded-full px-1.5 text-xs tabular-nums',
@@ -591,17 +474,12 @@ const RoleStage = ({ role, seats = [] }: {
   );
 };
 
-/** One role's seats — each won or lost on its own, because vendors compete. */
-/** A won seat's placement dates (0113). Full-Time is permanent: start only. */
 const placementDates = (p: StaffingPosition, permanent: boolean): string => {
   if (p.outcome !== 'won' || !p.start_date) return '—';
   if (permanent) return `Starts ${shortDate(p.start_date)} · permanent`;
   return p.end_date ? `${shortDate(p.start_date)} → ${shortDate(p.end_date)}` : `${shortDate(p.start_date)} → no end date`;
 };
 
-/** One position's history, oldest first: every submittal and interview step
- *  logged on it, then the decision (won with its start, or lost with its
- *  reason). Built from what the requirement read already carries. */
 const seatHistory = (p: StaffingPosition, events: StaffingRoleEvent[]) => {
   const steps = events
     .filter((e) => e.position_id === p.id)
@@ -610,12 +488,9 @@ const seatHistory = (p: StaffingPosition, events: StaffingRoleEvent[]) => {
     .map((e) => ({
       key: e.id, on: e.occurred_on,
       what: e.progress_label ?? e.kind_label,
-      // Only a submittal carries a head count; an interview step is the seat itself.
       detail: [e.kind === 'submittal' ? `${e.candidates} candidate${e.candidates === 1 ? '' : 's'}` : null, e.note]
         .filter(Boolean).join(' · '),
       by: e.logged_by_name,
-      // 2026-12-10: WHEN it was entered, to the minute - `on` is the day
-      // the step happened (a scheduled interview's day may be ahead).
       at: e.created_at as string | null,
     }));
   if (p.outcome !== 'open' && p.decided_at) {
@@ -635,12 +510,9 @@ const seatHistory = (p: StaffingPosition, events: StaffingRoleEvent[]) => {
 const SeatTable = ({ seats, permanent = false, canAct, manager, busyId, onWon, onLost, onReopen, testid,
   events = [], canLog = false, onUpdate }: {
   seats: StaffingPosition[];
-  /** This role's submittal/interview log (0114) — each position's history. */
   events?: StaffingRoleEvent[];
-  /** May update a position's interview status (owner, manager, or a recruiter on the role). */
   canLog?: boolean;
   onUpdate?: (p: StaffingPosition) => void;
-  /** The role is Full-Time — a placement has a start and no end. */
   permanent?: boolean;
   canAct: boolean;
   manager: boolean;
@@ -648,11 +520,9 @@ const SeatTable = ({ seats, permanent = false, canAct, manager, busyId, onWon, o
   onWon: (p: StaffingPosition) => void;
   onLost: (p: StaffingPosition) => void;
   onReopen: (p: StaffingPosition) => void;
-  /** One board per role now, so the handle has to name which one. */
   testid: string;
 }) => {
   const [openSeat, setOpenSeat] = useState<string | null>(null);
-  // A roll-off or feedback-stall alert outlines the positions it names.
   const focus = useAlertFocus();
   const seatFocus = focus && (focus.kind === 'rolloff' || focus.kind === 'feedback_stall') ? focus : null;
   return (
@@ -684,8 +554,6 @@ const SeatTable = ({ seats, permanent = false, canAct, manager, busyId, onWon, o
           </td>
           <td className="py-2">{positionNo(p)}</td>
           <td className="py-2" data-testid={`position-status-${p.seq}`}>
-            {/* A decided seat names its result beside the last step, so a won
-                seat never reads "Not started". */}
             {(() => {
               const decided = p.outcome === 'won' || p.outcome === 'lost';
               const result = decided && (
@@ -729,9 +597,6 @@ const SeatTable = ({ seats, permanent = false, canAct, manager, busyId, onWon, o
           <td className="py-2 text-muted-foreground" data-testid={`position-note-${p.seq}`}>
             {p.outcome === 'open' ? 'Still open' : (
               <>
-                {/* A lost seat leads with its countable reason (0113), then
-                    the note; then WHO marked it — from the position's
-                    decided_by, never typed text. */}
                 {p.outcome === 'lost' && p.loss_reason_label ? (
                   <>
                     <span className="font-medium text-foreground">{p.loss_reason_label}</span>
@@ -749,7 +614,6 @@ const SeatTable = ({ seats, permanent = false, canAct, manager, busyId, onWon, o
             {p.outcome === 'lost' && <Pill tone="red">Lost</Pill>}
             {p.outcome === 'open' && (canAct ? (
               <span className="inline-flex items-center gap-1.5">
-                {/* Update status sits beside Won / Lost, larger (2026-12-10). */}
                 {canLog && onUpdate && (
                   <button onClick={() => onUpdate(p)} title="Update status"
                     aria-label={`Update the status of position ${positionNo(p)}`}
@@ -821,8 +685,6 @@ const SeatTable = ({ seats, permanent = false, canAct, manager, busyId, onWon, o
   );
 };
 
-/** What a role IS: its stage and type, its seat counts, dates and place, its
- *  skills, and who is working it — the header of the role's own card. */
 const RoleDetails = ({ role, canAct }: { role: StaffingRole; canAct: boolean }) => {
   const skills = (role.skills ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   const team = role.assignees ?? [];
@@ -848,9 +710,6 @@ const RoleDetails = ({ role, canAct }: { role: StaffingRole; canAct: boolean }) 
       {skills.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">{skills.map((sk) => <Pill key={sk}>{sk}</Pill>)}</div>
       )}
-      {/* Who is working this ROLE (0105) — several people is the normal
-          case, not an error. Nobody assigned is a real state (every role
-          starts there) and says so rather than rendering an empty row. */}
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid={`role-team-${role.seq}`}>
         <span className="text-xs text-muted-foreground">Working this requirement:</span>
         {team.length === 0 ? (
@@ -862,8 +721,6 @@ const RoleDetails = ({ role, canAct }: { role: StaffingRole; canAct: boolean }) 
             <Pill key={a.user_id}>{a.name ?? 'Unknown user'}</Pill>
           ))
         )}
-        {/* The day the first recruiter was put on the role (0113) — the
-            handoff from sales to recruiting. */}
         <span className="text-xs text-muted-foreground" data-testid={`role-handoff-${role.seq}`}>
           · {role.handoff_on ? `Handed to recruiting ${shortDate(role.handoff_on)}` : 'Not handed to recruiting yet'}
         </span>
@@ -872,14 +729,11 @@ const RoleDetails = ({ role, canAct }: { role: StaffingRole; canAct: boolean }) 
   );
 };
 
-/** Edit role · Team · Delete role — the role's own actions, wherever its details are shown. */
 const RoleActions = ({ role, onlyRole, onEdit, onTeam, onRemove }: {
   role: StaffingRole; onlyRole: boolean; onEdit: () => void; onTeam: () => void; onRemove?: () => void;
 }) => {
   const team = role.assignees ?? [];
   const decided = role.positions.won > 0 || role.positions.lost > 0;
-  // Why a role may not be deleted, in the SERVER's own words, so the screen
-  // and the refusal it would get cannot say different things.
   const blockedWhy = decided
     ? 'Positions on this requirement are already won or lost. Close the requirement instead — deleting it would erase placements that count on the leaderboard.'
     : onlyRole
@@ -891,14 +745,10 @@ const RoleActions = ({ role, onlyRole, onEdit, onTeam, onRemove }: {
       <button type="button" onClick={onEdit} className={chip} title={`Edit ${role.title} — its type, rates, dates and skills`}>
         <Pencil className="h-3.5 w-3.5" /> Edit requirement
       </button>
-      {/* Never disabled: a role with nobody on it is exactly the role that
-          needs this button. */}
       <button type="button" onClick={onTeam} className={chip} title={`Set who is working ${role.title}`}>
         <Users className="h-3.5 w-3.5" /> Team{team.length > 0 ? ` (${team.length})` : ''}
       </button>
       {onRemove && (
-        // The title sits on a WRAPPER as well: a disabled button takes no
-        // pointer events in several browsers, so its reason would be unreadable.
         <span title={blockedWhy ?? `Delete ${role.title}`}>
           <button type="button" onClick={onRemove} disabled={!!blockedWhy}
             title={blockedWhy ?? `Delete ${role.title}`} className={chip}>
@@ -910,12 +760,6 @@ const RoleActions = ({ role, onlyRole, onEdit, onTeam, onRemove }: {
   );
 };
 
-/**
- * ONE role of the engagement: what it is, where it is, what it earns, and the
- * seats it is made of. This is the unit of work — everything inside it is the
- * role's own, never the requirement's. Every role gets its own card, a
- * requirement's only role included.
- */
 const RolePanel = ({
   requirementId, role, seats, events, canAct, canLog, manager, busyId, onlyRole, working, onWon, onLost, onReopen, onEdit, onRemove,
   onTeam, onChanged, onUpdatePosition,
@@ -923,20 +767,12 @@ const RolePanel = ({
   requirementId: string;
   role: StaffingRole;
   seats: StaffingPosition[];
-  /** This role's submittals and interviews, newest first (0113). */
   events: StaffingRoleEvent[];
   canAct: boolean;
-  /** May log submittals/interviews here — the requirement's owner, a
-   *  staffing manager, or a recruiter assigned to THIS role (mirrors the
-   *  server's check). */
   canLog: boolean;
   manager: boolean;
   busyId: string | null;
-  /** The engagement's single role — it may not be deleted (the server refuses
-   *  the last one), and it alone can share the requirement's own figures. */
   onlyRole: boolean;
-  /** The working behind the profit card, when the caller has established it
-   *  describes THIS role (see `pricedAlike`); null drops the (i). */
   working?: StaffingMoneyWorking | null;
   onWon: (p: StaffingPosition) => void;
   onLost: (p: StaffingPosition) => void;
@@ -945,10 +781,8 @@ const RolePanel = ({
   onRemove: () => void;
   onTeam: () => void;
   onChanged: () => void;
-  /** Update one position's interview status (0114). */
   onUpdatePosition: (p: StaffingPosition) => void;
 }) => {
-  // A role-aging alert outlines the whole role (alertFocus).
   const focus = useAlertFocus();
   const aging = focus?.kind === 'role_aging' && focus.roleId === role.id;
   return (
@@ -1004,22 +838,6 @@ const RolePanel = ({
   );
 };
 
-/**
- * Add a role to an engagement, or edit one.
- *
- * One dialog for both, because they collect the same thing (rule 12) — the
- * only difference is that seats are fixed after creation: the API refuses a
- * position count on an edit, so a role that needs another seat gets it through
- * Reopen, where won and lost seats are never rewritten.
- *
- * The rate boxes are the shared `RateFields` driven by the selected type, so
- * this form cannot drift from the requirement and lead forms about which rates
- * a type uses — and no figure here is computed in the browser: the live profit
- * comes from the server's preview endpoint.
- *
- * It belongs beside the other Staffing dialogs in StaffingForms.tsx; it is
- * here only because that file was being edited elsewhere when this landed.
- */
 const RoleDialog = ({ open, onClose, requirementId, role, onSaved }: {
   open: boolean; onClose: () => void; requirementId: string; role?: StaffingRole | null; onSaved: () => void;
 }) => {
@@ -1178,9 +996,6 @@ const RoleDialog = ({ open, onClose, requirementId, role, onSaved }: {
               className={`${INPUT_CLS} resize-none`} />
           </div>
         </div>
-        {/* The submit never disables itself for an empty field — the click
-            lands and `guard.block` answers it, naming and highlighting the
-            field. `busy` is double-submit protection, nothing else. */}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} disabled={busy}
             className="rounded-lg border border-border bg-card px-3.5 py-1.5 text-sm hover:bg-accent disabled:opacity-50">
@@ -1196,10 +1011,7 @@ const RoleDialog = ({ open, onClose, requirementId, role, onSaved }: {
   );
 };
 
-// ─── Detail (5b) ─────────────────────────────────────────────────────────────
 
-/** A record's name: a link when the viewer may open that page, plain text
- *  otherwise - a link they cannot follow lands on a refusal. */
 const RecordLink = ({ to, role, children }: { to: string; role?: string | null; children: ReactNode }) =>
   staffingCanAccess(to.split('?')[0], role)
     ? <Link to={to} className="text-primary hover:underline">{children}</Link>
@@ -1225,24 +1037,15 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
   const [edit, setEdit] = useState(false);
   const [reopenReq, setReopenReq] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  // The seat being closed Won or Lost (0113 — both go through a dialog now:
-  // a win carries its placement dates, a loss a countable reason).
   const [decide, setDecide] = useState<{ pos: StaffingPosition; outcome: 'won' | 'lost'; role: StaffingRole | null } | null>(null);
   const [undo, setUndo] = useState<StaffingPosition | null>(null);
-  // Submittal / interview logging (0113): which role, which form.
   const [eventFor, setEventFor] = useState<{ role: StaffingRole; mode: RoleEventMode; position?: StaffingPosition } | null>(null);
   const busyId = decide?.pos.id ?? null;
   const roleEvents = req.role_events ?? [];
-  // Who may log on a role — mirrors the server: the requirement's owner, a
-  // staffing manager (both already `canAct`), or a recruiter on THAT role.
   const canLogOn = (role: StaffingRole) =>
     canAct || (!!user?.id && (role.assignees ?? []).some((a) => a.user_id === user.id));
-  // `null` = closed, `{ role: null }` = adding, `{ role }` = editing that one.
   const [roleForm, setRoleForm] = useState<{ role: StaffingRole | null } | null>(null);
   const [removing, setRemoving] = useState<StaffingRole | null>(null);
-  // 2026-12-11: opened from a "Needs your attention" alert - outline the
-  // role / positions it is about and scroll to them. The outline stays until
-  // the next click anywhere, so it is not lost while the user reads.
   const [params] = useSearchParams();
   const focus = readAlertFocus(params);
   const focusKey = params.get('focus') && `${params.get('focus')}|${params.get('role')}|${params.get('positions')}`;
@@ -1255,29 +1058,19 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
     }, 150);
     let off = 0;
     const clear = () => setFocusOn(false);
-    // Armed a beat later, so the click that opened the page does not clear it.
     off = window.setTimeout(() => document.addEventListener('mousedown', clear, { once: true }), 400);
     return () => { window.clearTimeout(t); window.clearTimeout(off); document.removeEventListener('mousedown', clear); };
   }, [focusKey]);
   const activeFocus = focusOn ? focus : null;
-  //: The role whose team is being set (0105). Null = closed.
   const [teamFor, setTeamFor] = useState<StaffingRole | null>(null);
   const positions = req.positions ?? [];
   const roles = req.roles ?? [];
-  // A role names its seats by id (`position_ids`) within the requirement-wide
-  // array, so the seats are looked up rather than re-filtered — and a seat
-  // that belongs to no role still shows up below instead of disappearing.
   const seatById = new Map(positions.map((p) => [p.id, p]));
   const seatsOf = (role: StaffingRole): StaffingPosition[] =>
     role.position_ids.map((pid) => seatById.get(pid)).filter((p): p is StaffingPosition => !!p);
   const claimed = new Set(roles.flatMap((r) => r.position_ids));
   const unattached = positions.filter((p) => !claimed.has(p.id));
-  // Added positions land on the LAST role (staffing_service.add_positions —
-  // "once the UI can name a role this takes it explicitly"), which is a guess
-  // worth saying out loud once an engagement has more than one.
   const lastRole = roles.length ? roles[roles.length - 1] : null;
-  // refreshKey is in the key so every won / lost / reopen on this page re-reads
-  // the lead's requirements — without it the "Lead total" kept its first copy.
   const siblings = useRemoteData(['staffing', 'siblings', req.lead_id ?? 'none', req.id, refreshKey],
     () => (req.lead_id ? Staffing.requirements({ lead_id: req.lead_id, page_size: 50, sort: 'created', order: 'asc' })
       : Promise.resolve({ items: [], total: 0, page: 1, page_size: 50 })), { isEmpty: () => false });
@@ -1300,10 +1093,6 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
             {req.positions_total} position{req.positions_total === 1 ? '' : 's'}
           </h1>
           <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1">
-            {/* A name is a link only when the viewer may open that page -
-                the SAME rule the menu and the route guard use
-                (staffingCanAccess). A recruiter sees plain names: Accounts,
-                Contacts and Leads are not part of their product (2026-12-11). */}
             <MetaItem label="Account">
               <RecordLink to={`/accounts?account_id=${req.account_id}`} role={user?.role}>{req.account_name}</RecordLink>
             </MetaItem>
@@ -1321,9 +1110,6 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <ReqPill status={req.status} />
-            {/* The requirement's stage is a SUMMARY of its roles' — the least
-                advanced one still being worked — so it is shown, never set.
-                Work moves on a role's own stepper below. */}
             {req.status === 'open' && (
               <span title="The least advanced requirement still being worked — move a requirement below to change it">
                 <StagePill stage={req.stage} label={req.stage_label} />
@@ -1332,9 +1118,6 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {/* Edit is the ENGAGEMENT's form — title, hiring manager, dates. A
-              role's own type and rates are edited on the role, so the title
-              says so rather than letting a rate typed here look applied. */}
           {canAct && (
             <button onClick={() => setEdit(true)} className={btn}
               title="Edit the engagement — a requirement's own type and rates are edited on that requirement">
@@ -1367,17 +1150,12 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
           sublabel="the engagement's own dates — a requirement may differ" />
       </div>
 
-      {/* The roles. Money, stage and seats all live inside one of these, never
-          at requirement level, because they can differ per role. */}
       <div className="space-y-3" data-testid="roles">
         {roles.map((role) => (
           <RolePanel key={role.id} requirementId={req.id} role={role} seats={seatsOf(role)}
             events={roleEvents.filter((e) => e.role_id === role.id)} canLog={canLogOn(role)}
             onUpdatePosition={(p) => setEventFor({ role, mode: 'position', position: p })}
             canAct={canAct} manager={manager} busyId={busyId} onlyRole={roles.length === 1}
-            // The requirement's working describes the whole requirement: one
-            // role, priced identically, is the only case where that is also
-            // this role's working.
             working={roles.length === 1 && pricedAlike(role, req) ? req.money_working : null}
             onWon={(p) => setDecide({ pos: p, outcome: 'won', role })}
             onLost={(p) => setDecide({ pos: p, outcome: 'lost', role })} onReopen={setUndo}
@@ -1385,9 +1163,6 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
             onTeam={() => setTeamFor(role)} onChanged={reload} />
         ))}
         {roles.length === 0 && (
-          // Honest absence rather than an empty page: every requirement is
-          // supposed to have at least one role (0104 backfilled them), so this
-          // says what is missing instead of pretending there is no work.
           <Panel title="Requirements" icon={Layers}>
             <p className="py-2 text-sm text-muted-foreground">
               This opportunity has no requirements recorded, so there is nothing to price or move along.
@@ -1403,9 +1178,6 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
       </div>
 
       {unattached.length > 0 && (
-        // Seats the server did not list under any role. Impossible by the data
-        // model — and rendered anyway, because a position that exists but
-        // shows nowhere is a seat nobody can win or lose.
         <Panel title="Positions outside a requirement" icon={ListChecks}>
           <SeatTable seats={unattached} canAct={canAct} manager={manager} busyId={busyId}
             onWon={(p) => setDecide({ pos: p, outcome: 'won', role: null })}
@@ -1420,9 +1192,6 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
       <div className="grid gap-3 lg:grid-cols-2">
         <Panel title="Same lead, other opportunities" icon={GitBranch}>
           {!req.lead_id ? <p className="py-2 text-sm text-muted-foreground">Created directly, not from a lead.</p> : (
-            // A failed or refused fetch must not read as "there are none":
-            // "this is the only requirement from that lead" is a claim, and
-            // an unanswered request cannot support it.
             siblings.status === 'loading' ? <p className="py-2 text-sm text-muted-foreground">Loading…</p>
             : siblings.status === 'forbidden' ? (
               <p className="py-2 text-sm text-muted-foreground">You cannot see this lead's other opportunities.</p>
@@ -1453,8 +1222,6 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
             )
           )}
         </Panel>
-        {/* Calls, meetings and notes logged on THIS requirement, plus its own
-            story — created, each seat won / lost / reopened, closed. */}
         <Panel title="Activity">
           <ActivityFeed kind="requirement" id={req.id} refreshKey={refreshKey} />
         </Panel>
@@ -1475,11 +1242,6 @@ const RequirementBody = ({ req, reload, refreshKey }: { req: StaffingRequirement
             toast.success(`${removing!.title} deleted`);
             reload();
           } catch (err) {
-            // The server refuses a worked role and the last role with a
-            // sentence of its own ("…already won or lost. Close the role
-            // instead…"); formatApiError surfaces THAT, so the screen never
-            // paraphrases the rule it just broke. Rethrown so the dialog
-            // stays open with the reason on screen.
             toast.error(formatApiError(err, 'Could not delete the requirement'));
             throw err;
           }

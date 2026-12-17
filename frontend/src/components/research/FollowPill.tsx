@@ -1,17 +1,3 @@
-/**
- * The small pill after an account's name: **Followed** (someone followed the
- * company by hand) or **Watched** (the 6-hourly news watch checks it because
- * the account has an open requirement, lead or opportunity).
- *
- * The state is the server's (`GET /research/accounts/status`, the same clauses
- * the watch itself uses) — this component never works it out. No status means
- * no pill: an account researched once but not watched is not being checked for
- * news, and saying "watched" about it would be untrue.
- *
- * Callers fetch the status only while `useResearchEnabled()` is true, so a
- * recruiter, a Services user, or an org with research off never sees one.
- * Clicking opens Following; on a list row it does not also open the row.
- */
 import { Link } from 'react-router-dom';
 import { Eye } from 'lucide-react';
 
@@ -28,7 +14,6 @@ const REASON: Record<AccountResearchStatus['reason'], string> = {
   open_opportunity: 'It has an open opportunity',
 };
 
-/** The sentence behind the pill, in one place so the list and page agree. */
 export const followPillWhy = (s: AccountResearchStatus): string => {
   if (s.state === 'followed') {
     const who = s.followed_by ? ` by ${s.followed_by}` : '';
@@ -70,8 +55,6 @@ export const FollowPill = ({ status, className }: { status?: AccountResearchStat
 
 export default FollowPill;
 
-/** The status for a page of accounts, or `{}` — never a thrown error. A pill
- *  is a hint beside a name; a failed request must not take the list with it. */
 export const fetchFollowStatus = async (
   ids: string[], researchOn: boolean,
 ): Promise<AccountResearchStatusMap> => {

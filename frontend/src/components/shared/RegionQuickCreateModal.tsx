@@ -10,12 +10,6 @@ import { useFieldGuard } from '@/lib/forms/useFieldGuard';
 import { REGION_CURRENCY_OPTIONS, formatCurrencyOption, isRegionCurrency } from '@/lib/currencies';
 import { cn } from '@/lib/utils';
 
-/**
- * RegionQuickCreateModal — the ONE inline "+ New region" (name + code +
- * default currency). Reused by every "+ New region" affordance (New Account,
- * Create Lead, Create Opportunity, …); no per-call-site re-implementation
- * (CLAUDE.md rule 12). Saves to the shared Region catalog (also in Settings).
- */
 const inp = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary';
 const lbl = 'text-xs font-medium text-muted-foreground mb-1 block';
 
@@ -24,7 +18,6 @@ export const RegionQuickCreateModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** Fires with the new region so the caller can select it immediately. */
   onCreated: (region: { id: string; code: string; name: string; default_currency: string }) => void;
 }) => {
   const [name, setName] = useState('');
@@ -45,8 +38,6 @@ export const RegionQuickCreateModal = ({
     if (!/^[A-Z0-9][A-Z0-9_-]*$/.test(c)) {
       return guard.block('code', 'Code = uppercase letters/digits/-/_ (e.g. "US" or "IN-AS").');
     }
-    // The server keeps an allow-list, so "any 3 letters" was never the real
-    // rule — say what is actually required instead of letting the save 422.
     if (!isRegionCurrency(cur)) {
       return guard.block('currency', 'Pick a default currency for this region.');
     }
@@ -55,16 +46,6 @@ export const RegionQuickCreateModal = ({
     try {
       const saved = await RegionsApi.create({ code: c, name: nm, default_currency: cur, is_active: true });
       const id = String((saved as { id?: unknown }).id ?? '');
-      // Invalidate BOTH region caches here rather than at each call site.
-      // The two keys are read by different surfaces — `['regions']` by
-      // Forecasting / Revenue Attainment / the target grids, and
-      // `['settings','regions']` by the Settings tab — and the hand-rolled
-      // copies of this form invalidated only the second, so creating a region
-      // from a lead left every revenue screen showing a stale list. The
-      // component that writes the row is the one place that knows it changed.
-      // The imported client, not `useQueryClient()`: this modal is rendered
-      // standalone in several component tests, and the hook would make a
-      // QueryClientProvider a hard requirement for every one of them.
       queryClient.invalidateQueries({ queryKey: ['regions'] });
       queryClient.invalidateQueries({ queryKey: ['settings', 'regions'] });
       toast.success(`Region "${nm} — ${c}" created`);
@@ -100,10 +81,6 @@ export const RegionQuickCreateModal = ({
           </div>
           <div>
             <label className={lbl} htmlFor="rqc-currency">Default currency *</label>
-            {/* A <select> over the codes the API actually accepts — not a free
-                text box. Typing was the old behaviour and it let an admin
-                enter any well-formed code, 126 of which the region endpoint
-                refuses with a 422 (see REGION_CURRENCY_OPTIONS). */}
             <select id="rqc-currency" value={currency}
               onChange={(e) => { setCurrency(e.target.value); guard.clear(); }}
               {...guard.mark('currency')}

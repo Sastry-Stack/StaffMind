@@ -1,11 +1,3 @@
-/**
- * IntegrationStatusBadge — health chip for an external integration
- * (Teams, Graph, Outlook, CLM/Claim, email, ERP…).
- *
- * Shows a health state + optional last-sync timestamp + optional latency. The
- * caller supplies real health from the integration-health source; an unknown
- * state renders honestly as "Unknown", never a fake green.
- */
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Tone, toneClasses } from './tone';
@@ -28,11 +20,8 @@ const HEALTH_LABEL: Record<IntegrationHealth, string> = {
 
 export interface IntegrationStatusBadgeProps {
   health: IntegrationHealth;
-  /** Optional integration name shown before the state. */
   name?: string;
-  /** Humanised last-sync string (e.g. "2m ago"). */
   lastSync?: string;
-  /** Latency in ms. */
   latencyMs?: number;
   size?: 'sm' | 'md';
   className?: string;

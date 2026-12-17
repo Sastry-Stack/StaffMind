@@ -1,9 +1,3 @@
-/**
- * Shared taxonomy + types for the Contact create/edit form and the Contacts
- * page's own display/sort/filter logic. Split out so both pages/Contacts.tsx
- * and components/contacts/CreateContactModal.tsx can import the SAME source
- * (CLAUDE.md rule 12 — one definition, not two copies drifting apart).
- */
 import type { Contact } from '@/lib/types';
 
 export type AccountPickerItem = {
@@ -26,11 +20,6 @@ export const ROLE_LABEL: Record<string, string> = Object.fromEntries(
   ROLE_OPTIONS.map((o) => [o.value, o.label]),
 );
 
-// Lifecycle stages map onto the app's existing taxonomies:
-//   - prospect / active_customer / inactive / lost  → AccountStatus (src/models/account.py)
-//   - lead                                          → LeadStatus workflow
-//   - opportunity                                   → Opportunity workflow (qualifying → closing)
-// "Lost" maps to AccountStatus.LOST / AccountStatus.DO_NOT_PURSUE.
 export const LIFECYCLE_OPTIONS: { value: string; label: string }[] = [
   { value: 'prospect',    label: 'Prospect' },
   { value: 'lead',        label: 'Lead' },
@@ -40,12 +29,6 @@ export const LIFECYCLE_OPTIONS: { value: string; label: string }[] = [
   { value: 'lost',        label: 'Lost' },
 ];
 
-// Lead status options are conditional on the chosen lifecycle stage. The
-// keys here mirror the LIFECYCLE_OPTIONS values above. Statuses inside
-// each bucket map to the app's underlying enums where possible:
-//   - "lead" bucket    → LeadStatus enum (src/models/lead.py)
-//   - "opportunity"    → OpportunityStage (qualifying / developing / proposing / closing)
-//   - "customer"       → post-sale lifecycle (onboarding, active, at-risk, renewal)
 export const LEAD_STATUS_BY_LIFECYCLE: Record<string, { value: string; label: string }[]> = {
   prospect: [
     { value: 'new',              label: 'New' },
@@ -83,8 +66,6 @@ export const LEAD_STATUS_BY_LIFECYCLE: Record<string, { value: string; label: st
   ],
 };
 
-// Flattened union — used by the table column display (labelFor) and the
-// chip-filter dropdown which lists every distinct status across stages.
 export const LEAD_STATUS_OPTIONS: { value: string; label: string }[] = (() => {
   const seen = new Set<string>();
   const out: { value: string; label: string }[] = [];
@@ -112,20 +93,6 @@ export const labelFor = (
   value: string | null | undefined,
 ): string | null => (value ? opts.find((o) => o.value === value)?.label ?? value : null);
 
-/** Make a typed URL storable, accepting the form people actually type.
- *
- *  Nobody types the scheme. "linkedin.com/in/jane" is what comes off a business
- *  card, and the field used to be `type="url"`, so the browser silently refused
- *  to submit the whole form until you went back and added "https://" — with a
- *  tooltip that says "Please enter a URL" over something that plainly is one.
- *
- *  The rule is deliberately "prepend unless it ALREADY starts http(s)://",
- *  not "unless it has some scheme". A stored `javascript:...` reaching an
- *  `href` is an XSS vector, and this way it becomes `https://javascript:...`
- *  — inert, and nothing the person typed is thrown away without telling them.
- *  Leading slashes go first so a protocol-relative "//host/path" does not
- *  become "https:////host/path".
- */
 export const normalizeUrl = (raw: string | null | undefined): string | null => {
   const v = (raw ?? '').trim().replace(/^\/+/, '');
   if (!v) return null;

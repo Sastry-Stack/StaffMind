@@ -1,9 +1,3 @@
-/**
- * The door into a record's brief. Renders nothing unless the org has company
- * research switched on (`useResearchEnabled` is false while loading and when
- * the settings cannot be read), so it never flashes on and never shows for an
- * org that has not turned research on.
- */
 import { Link } from 'react-router-dom';
 import { FileText } from 'lucide-react';
 

@@ -1,9 +1,3 @@
-/**
- * Opened from Today's Meetings cards (2026-12-14): the Activities list asks
- * the server for exactly the meetings the card counted, says so in a chip,
- * and the chip clears back to every activity. An empty answer ("none this
- * week") is shown with its chip, not as "No activities logged".
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';

@@ -1,15 +1,3 @@
-/**
- * Saving a view twice in one keystroke burst.
- *
- * REPORTED 2026-11-18: "backend timeout and then it got saved". The server log
- * showed THREE POSTs 32ms apart — keyboard auto-repeat — one of which came back
- * a 500 from the unique index.
- *
- * `disabled={saving}` was already there and could not help: setState is async,
- * so the second keydown re-enters the handler before React has re-rendered the
- * disabled button. And Enter on the name field calls the handler directly,
- * bypassing the button entirely.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -36,8 +24,6 @@ const payload = (): SavedViewPayload => ({
 beforeEach(() => {
   vi.clearAllMocks();
   api.list.mockResolvedValue({ items: [] });
-  // Never resolves within the test: the window in which a second submit could
-  // slip through is exactly while the first is in flight.
   api.save.mockReturnValue(new Promise(() => {}));
 });
 
@@ -55,8 +41,6 @@ describe('SavedViewPicker — the save dialog cannot double-submit', () => {
     const input = await screen.findByTestId('saved-view-name');
     fireEvent.change(input, { target: { value: 'My view' } });
 
-    // Auto-repeat: three keydowns in the same tick, which is what put three
-    // POSTs on the wire.
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.keyDown(input, { key: 'Enter' });

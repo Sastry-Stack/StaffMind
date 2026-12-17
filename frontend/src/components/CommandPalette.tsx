@@ -18,21 +18,6 @@ interface CommandItem {
   keywords?: string[];
 }
 
-// Route each hit type to the right deep-link.
-//
-// Only the opportunity case ever did (2026-11-23): the other four returned a
-// bare list path, so searching a company by name and pressing Enter dropped
-// you on page 1 of Accounts to find it again by hand. The search had already
-// identified the record; it just threw the id away.
-//
-// Accounts, Contacts and Leads open a record from a QUERY PARAM rather than a
-// `/:id` route — `?account_id=` / `?contact_id=` / `?lead_id=`, the same
-// parameters the KPI drill-downs and the activity calendar already link with.
-// Each detail view fetches by id (`AccountDetailById`, `ContactDetailById`,
-// and Leads fetches on miss), so a record outside the loaded page still opens.
-//
-// Activity has no detail view and the hit carries no parent id, so it stays on
-// the list. That is the honest answer, not an oversight to copy.
 const hitHref = (h: SearchHit): string => {
   const id = encodeURIComponent(h.id);
   switch (h.type) {
@@ -44,11 +29,8 @@ const hitHref = (h: SearchHit): string => {
   }
 };
 
-/** Exported for the test that pins each type to a route that actually opens
- *  the record. Keeping it internal is how the four bare paths survived. */
 export const __hitHref = hitHref;
 
-// Map hit type → category label + icon.
 const HIT_META: Record<SearchHit['type'], { label: string; icon: any }> = {
   opportunity: { label: 'Deals',      icon: Briefcase },
   contact:     { label: 'Contacts',   icon: Users },
@@ -57,7 +39,6 @@ const HIT_META: Record<SearchHit['type'], { label: string; icon: any }> = {
   activity:    { label: 'Activities', icon: CalendarDays },
 };
 
-// ─── Component ──────────────────────────────────────────────────────────────
 
 export const CommandPalette = ({ anchorRef }: { anchorRef?: RefObject<HTMLElement | null> } = {}) => {
   const [open, setOpen] = useState(false);
@@ -69,12 +50,6 @@ export const CommandPalette = ({ anchorRef }: { anchorRef?: RefObject<HTMLElemen
   const navigate = useNavigate();
   const requestSeq = useRef(0);
 
-  // Anchored to the header search box (rather than a centered command-palette
-  // overlay) — it opens from clicking that box OR from Ctrl+K anywhere, and
-  // the box is part of the persistent header, so it's always mounted to
-  // measure regardless of which page fired the shortcut. Recomputed on open
-  // and on resize (the header itself doesn't scroll, so scroll doesn't move
-  // it); a width floor keeps the results column readable on a narrow anchor.
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   useLayoutEffect(() => {
     if (!open) return;
@@ -96,15 +71,11 @@ export const CommandPalette = ({ anchorRef }: { anchorRef?: RefObject<HTMLElemen
     setQuery('');
   }, [navigate]);
 
-  // Debounce 300ms — only kick off remote searches after the user pauses.
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
     return () => clearTimeout(t);
   }, [query]);
 
-  // Live cross-entity search via FR-S-01 /search endpoint. Scope filtering
-  // (region + restricted-partner) is enforced server-side; we just render.
-  // 300ms debounce + sequence guard to avoid out-of-order results.
   useEffect(() => {
     if (!open || debouncedQuery.length < 2) {
       setHits([]);
@@ -129,7 +100,6 @@ export const CommandPalette = ({ anchorRef }: { anchorRef?: RefObject<HTMLElemen
     return () => { cancelled = true; };
   }, [open, debouncedQuery]);
 
-  // Static nav + action items — always available.
   const navItems: CommandItem[] = useMemo(() => [
     { id: 'today', label: 'Today', icon: Sun, action: () => go('/today'), category: 'Pages', keywords: ['queue', 'front door', 'home'] },
     { id: 'mission-control', label: 'Mission Control', icon: Radar, action: () => go('/mission-control'), category: 'Pages', keywords: ['leadership', 'overview', 'exec'] },
@@ -149,8 +119,6 @@ export const CommandPalette = ({ anchorRef }: { anchorRef?: RefObject<HTMLElemen
     { id: 'ask-ai', label: 'Ask StaffMind', icon: Bot, action: () => go('/ai-assistant'), category: 'Actions', keywords: ['chat', 'query', 'assistant', 'ai'] },
   ], [go]);
 
-  // Build CommandItems from /search hits. Server already filtered by
-  // tenancy + region + restricted-partner, so we pass through verbatim.
   const entityItems: CommandItem[] = useMemo(() => {
     if (debouncedQuery.length < 2) return [];
     return hits.map((h): CommandItem => {
@@ -166,7 +134,6 @@ export const CommandPalette = ({ anchorRef }: { anchorRef?: RefObject<HTMLElemen
     });
   }, [debouncedQuery, hits, go]);
 
-  // Filter the nav items by the current (un-debounced) query for snappy feel.
   const filteredNav = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q.length === 0) return navItems.filter(i => i.category === 'Pages' || i.category === 'Actions');
@@ -235,9 +202,6 @@ export const CommandPalette = ({ anchorRef }: { anchorRef?: RefObject<HTMLElemen
     <AnimatePresence>
       {open && pos && (
         <>
-          {/* Click-outside-to-close only — no dimming. A dropdown anchored to
-              the search box shouldn't darken the whole page like the old
-              centered command-palette overlay did. */}
           <div
             className="fixed inset-0 z-[100]"
             onClick={() => { setOpen(false); setQuery(''); }}

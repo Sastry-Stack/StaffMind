@@ -1,11 +1,3 @@
-/**
- * Staffing UI kit — the building blocks of the signed-off V1 screens
- * (StaffMind-for-Staffing-V1-Screens): breadcrumb header, section panel, chip bar,
- * avatar, activity timeline, agreement and status pills.
- *
- * Stat tiles are the app's ONE MetricCard (rule 12); dialogs are shadcn; the
- * timeline reads the ONE composed feed (GET /staffing/timeline).
- */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -17,7 +9,6 @@ import { StaffingScreens, type StaffingTimelineItem } from '@/lib/api/endpoints'
 
 import { cn } from '@/lib/utils';
 
-// ─── Avatar ──────────────────────────────────────────────────────────────────
 
 const AVATAR_TONES = [
   'bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-orange-600', 'bg-rose-600', 'bg-teal-600', 'bg-indigo-600',
@@ -47,9 +38,7 @@ export const OwnerCell = ({ name }: { name?: string | null }) =>
     </span>
   );
 
-// ─── Header + panel ──────────────────────────────────────────────────────────
 
-/** "Accounts › AT&T" with "Back to Accounts" on the right (detail views). */
 export const Crumbs = ({ section, current, onBack }: { section: string; current: string; onBack: () => void }) => (
   <div className="flex items-center gap-3">
     <nav className="text-sm text-muted-foreground" aria-label="Breadcrumb">
@@ -84,7 +73,6 @@ export const Panel = ({
   </section>
 );
 
-/** Small grey pill ("Closed", "T&M / Consulting", "COBOL"). */
 export const Pill = ({ children, tone = 'neutral', className }: {
   children: ReactNode; tone?: 'neutral' | 'green' | 'blue' | 'amber' | 'red' | 'violet'; className?: string;
 }) => {
@@ -99,21 +87,16 @@ export const Pill = ({ children, tone = 'neutral', className }: {
   return <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium', t, className)}>{children}</span>;
 };
 
-// Keyed by the server's emitted lead status (staffingShared.LEAD_STATUSES).
 export const LEAD_PILL: Record<string, 'green' | 'blue' | 'neutral' | 'red'> = {
   closed_won: 'green', working: 'blue', new: 'neutral', closed_lost: 'red',
 };
 export const LeadPill = ({ status, label }: { status: string; label?: string | null }) => (
   <Pill tone={LEAD_PILL[status] ?? 'neutral'}>{label ?? status}</Pill>
 );
-/** An opportunity's or role's STATUS - open or closed. Not a stage: a stage
- *  passed here read "Closed" for every stage but Open (the recruiter's "Your
- *  work" showed Sourcing / Interviewing roles as Closed). Use `StagePill`. */
 export const ReqPill = ({ status }: { status: string }) => (
   <Pill tone={status === 'open' ? 'blue' : 'neutral'}>{status === 'open' ? 'Open' : 'Closed'}</Pill>
 );
 
-/** The ONE wording of a role's / opportunity's stage on screen. */
 export const STAGE_LABEL: Record<string, string> = {
   open: 'Open', sourcing: 'Sourcing', submitted: 'Submitted', interviewing: 'Interviewing',
   offer: 'Offer', closed: 'Closed',
@@ -121,13 +104,11 @@ export const STAGE_LABEL: Record<string, string> = {
 const STAGE_TONE: Record<string, 'neutral' | 'blue' | 'amber' | 'violet' | 'green'> = {
   open: 'neutral', sourcing: 'blue', submitted: 'blue', interviewing: 'amber', offer: 'violet', closed: 'neutral',
 };
-/** A stage, as a coloured pill. `label` when the server sent one. */
 export const StagePill = ({ stage, label }: { stage: string; label?: string | null }) => (
   <Pill tone={STAGE_TONE[stage] ?? 'neutral'}>{label ?? STAGE_LABEL[stage] ?? stage}</Pill>
 );
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "Nov 20" — the screens' short date. */
 export const shortDate = (iso?: string | null) => {
   if (!iso) return '—';
   const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
@@ -143,20 +124,17 @@ export const daysAgo = (iso?: string | null): number | null => {
   const t = Date.parse(iso);
   return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 86_400_000)) : null;
 };
-/** "Today" / "1 day ago" / "5 days ago". */
 export const agoLong = (iso?: string | null) => {
   const d = daysAgo(iso);
   if (d === null) return 'Never';
   return d === 0 ? 'Today' : d === 1 ? '1 day ago' : `${d} days ago`;
 };
-/** "1d ago" — compact, for lines that already carry a lot. */
 export const agoShort = (iso?: string | null) => {
   const d = daysAgo(iso);
   if (d === null) return '';
   return d === 0 ? 'today' : `${d}d ago`;
 };
 
-/** Agreement badge from the server's derived state + the stored dates. */
 export const AgreementPill = ({
   status, state, endDate, long = false,
 }: { status?: string | null; state?: string | null; endDate?: string | null; long?: boolean }) => {
@@ -171,11 +149,8 @@ export const AgreementPill = ({
   return <Pill>No agreement</Pill>;
 };
 
-// ─── Chip bar ("TYPE  All 10  T&M / Consulting 6 …   STATUS  New 3 …") ──────
 
 export type Chip = { key: string; label: string; count?: number };
-/** A drill-down filter shown above a list — "Account: AT&T ×" — so the user
- *  always sees why the list is narrowed, and can clear it in one click. */
 export const DrillChip = ({
   label, hint, onClear, testid,
 }: { label: ReactNode; hint?: ReactNode; onClear: () => void; testid?: string }) => (
@@ -221,7 +196,6 @@ const ChipButton = ({ active, label, count, onClick }: { active: boolean; label:
   </button>
 );
 
-// ─── Timeline ────────────────────────────────────────────────────────────────
 
 const TL_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   call: Phone, email: Mail, meeting: CalendarDays, note: StickyNote, chat: MessageSquare, task: ClipboardCheck,
@@ -230,13 +204,10 @@ const TL_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   requirement: ClipboardList, won: CheckCircle2, lost: XCircle,
 };
 
-/** The Activity panel — every call, meeting and note plus what happened to
- *  the records (lead created, converted, requirement closed…), newest first. */
 export const ActivityFeed = ({
   kind, id, refreshKey, fullNames = false,
 }: {
   kind: 'account' | 'contact' | 'lead' | 'requirement'; id: string; refreshKey?: number;
-  /** Name the person in full on every entry - "who did what" (a lead). */
   fullNames?: boolean;
 }) => {
   const st = useRemoteData(['staffing', 'timeline', kind, id, refreshKey ?? 0], () => StaffingScreens.timeline(kind, id), {
@@ -258,8 +229,6 @@ export const ActivityFeed = ({
               it.kind === 'follow_up' ? 'bg-violet-500/15 text-violet-600' : 'bg-primary/10 text-primary')}>
               <Icon className="h-3.5 w-3.5" />
             </span>
-            {/* Wraps, never runs off the edge (2026-12-11): a meeting's pain
-                points and projects made one line wider than the page. */}
             <div className="min-w-0 flex-1">
               <div className="break-words text-sm font-medium text-foreground">{it.title}</div>
               <div className="whitespace-normal break-words text-xs text-muted-foreground">
@@ -273,7 +242,6 @@ export const ActivityFeed = ({
   );
 };
 
-/** Link-styled entity name. */
 export const EntityLink = ({ to, children }: { to: string; children: ReactNode }) => (
   <Link to={to} className="font-medium text-primary hover:underline">{children}</Link>
 );

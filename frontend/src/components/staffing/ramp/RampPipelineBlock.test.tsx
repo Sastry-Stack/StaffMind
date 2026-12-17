@@ -1,12 +1,3 @@
-/**
- * Pipeline by stage. Every figure (projected, won, target, gap) is the
- * server's; the block must print the open-leads row under the label the server
- * gave it, a "total → projected" sub-heading on every money column, NO Win %
- * column (2026-12-09 — it stays a setting), the total row, the policy
- * footnote, Positions counts and funnel bars that open the rows they count,
- * one target card per kind of money the type can hold, and ask again when a
- * type or period is picked.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -69,7 +60,6 @@ const mount = (period?: string) => render(
 
 beforeEach(() => { rampPipeline.mockReset(); rampPipelineRoles.mockReset(); });
 
-/** The table sits behind Show details; open it. */
 const openDetails = async () => {
   fireEvent.click(await screen.findByTestId('pipeline-details-toggle'));
   return screen.findByTestId('pipeline-row-leads');
@@ -86,7 +76,6 @@ describe('RampPipelineBlock', () => {
     const total = within(screen.getByTestId('pipeline-total'));
     expect(total.getByText('Total active pipeline')).toBeInTheDocument();
     expect(total.getByText('8')).toBeInTheDocument();
-    // 2026-12-11 (Srikanth): no explanatory paragraphs on the board.
     for (const gone of [/set by your org/, /Click a bar/, /Bar = open positions/, /A week is measured/, /no close dates/]) {
       expect(screen.queryByText(gone)).toBeNull();
     }
@@ -110,7 +99,6 @@ describe('RampPipelineBlock', () => {
     mount();
     await openDetails();
     expect(screen.getByTestId('pipeline-positions-leads')).toHaveAttribute('href', '/leads?status=open');
-    // An opportunity row is not a link to whole opportunities any more.
     expect(screen.getByTestId('pipeline-positions-released')).not.toHaveAttribute('href');
     fireEvent.click(screen.getByTestId('pipeline-positions-interviews'));
     await waitFor(() => expect(rampPipelineRoles).toHaveBeenCalledWith(expect.objectContaining({ stage: 'interviews' })));
@@ -139,9 +127,7 @@ describe('RampPipelineBlock', () => {
     pick('SOW');
     await waitFor(() => expect(money()[0]).toContain('SOW profit'));
     expect(money()).toHaveLength(1);
-    // The total row lines up with the header.
     expect(screen.getByTestId('pipeline-total').querySelectorAll('td')).toHaveLength(4);
-    // …and so do the target cards: one per kind of money the type can hold.
     expect(screen.getByTestId('pipeline-target-sow_profit')).toBeInTheDocument();
     expect(screen.queryByTestId('pipeline-target-weekly_gp')).toBeNull();
     expect(screen.queryByTestId('pipeline-target-hiring_fees')).toBeNull();
@@ -230,7 +216,6 @@ describe('RampPipelineBlock', () => {
     expect(bar).toHaveTextContent('4');
     expect(screen.getByTestId('pipeline-funnel-released')).not.toHaveAttribute('href');
     expect(screen.getByTestId('pipeline-funnel-leads-money')).toHaveTextContent('GP $80/wk');
-    // The widest bar is the stage with the most positions.
     const width = (k: string) => (screen.getByTestId(`pipeline-funnel-${k}`).firstElementChild as HTMLElement).style.width;
     expect(width('leads')).toBe('100%');
     expect(width('released')).toBe('75%');
@@ -239,7 +224,6 @@ describe('RampPipelineBlock', () => {
   it('says what each bar counts in the words of the rows its click opens', async () => {
     rampPipeline.mockResolvedValue(DATA);
     mount();
-    // 2 leads hold 4 estimated positions - the bar is 4, the list it opens is 2.
     expect(await screen.findByTestId('pipeline-funnel-leads-count')).toHaveTextContent('2 leads · 4 est. positions');
     expect(screen.getByTestId('pipeline-funnel-released-count')).toHaveTextContent('1 req · 3 positions');
     expect(screen.getByTestId('pipeline-funnel-offer-count')).toHaveTextContent('0 reqs · 0 positions');
@@ -259,7 +243,6 @@ describe('RampPipelineBlock', () => {
     expect(row).toHaveTextContent('Backend Engineer');
     expect(row).toHaveTextContent('2 of 2');
     expect(row).toHaveTextContent('$1,000/wk');
-    // Each row's money is in its own type's unit; the total row is the bar.
     expect(within(sheet).getByTestId('pipeline-role-r2')).toHaveTextContent('$15.3K fees');
     expect(within(sheet).getByTestId('pipeline-roles-total-row')).toHaveTextContent('3');
     expect(within(row).getByRole('link', { name: 'Platform team' })).toHaveAttribute('href', '/requirements?requirement_id=q1');

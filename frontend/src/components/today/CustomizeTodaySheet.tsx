@@ -1,19 +1,3 @@
-/**
- * CustomizeTodaySheet — reorder, resize, show and hide the blocks of a Today
- * board. Drag to reorder (framer-motion Reorder), toggle to show/hide, pick a
- * width; Save persists per-user per-division via PUT /today/layout.
- *
- * ONE sheet for BOTH boards (rule 12) — the Services cockpit rail and the
- * Talent Solutions dashboard. It knows nothing about either: the server sends
- * the blocks, their descriptions and the widths each one may take, and this
- * renders what it is given. That is what lets a new block on either side
- * appear here with no change at all.
- *
- * WIDTH IS OFFERED, NOT ASSUMED. `spans` comes from the server and is the list
- * of widths a block actually READS well at — a four-column table in a
- * one-third column is a feature doing damage. A block with one entry is not
- * resizable and renders no control, rather than a chooser with one choice.
- */
 import { useEffect, useState } from 'react';
 import { Reorder } from 'framer-motion';
 import { GripVertical, Loader2 } from 'lucide-react';
@@ -25,8 +9,6 @@ import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-/** Widths, said the way a person would describe a column, not as a fraction
- *  of a grid they cannot see. */
 const SPAN_LABEL: Record<TodaySpan, string> = {
   third: 'Narrow',
   two_thirds: 'Wide',
@@ -48,7 +30,6 @@ export function CustomizeTodaySheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Reset the working copy whenever the sheet (re)opens with fresh server data.
   useEffect(() => { if (open) { setItems(widgets); setError(null); } }, [open, widgets]);
 
   const toggle = (key: string, visible: boolean) =>
@@ -92,10 +73,6 @@ export function CustomizeTodaySheet({
                 <div className="min-w-0 flex-1">
                   <div className={`text-sm font-medium ${w.visible ? '' : 'text-muted-foreground'}`}>{w.title}</div>
                   <div className="text-xs text-muted-foreground">{w.description}</div>
-                  {/* Only when there is a choice to make. A hidden block still
-                      shows its width: the setting is what it will come back
-                      at, and clearing it on hide would lose the arrangement
-                      every time somebody tried the board without a block. */}
                   {(w.spans?.length ?? 0) > 1 && (
                     <div role="group" aria-label={`Width of ${w.title}`} className="mt-2 flex gap-1">
                       {w.spans.map((s) => (

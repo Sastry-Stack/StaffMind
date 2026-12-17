@@ -52,7 +52,6 @@ import {
 } from 'lucide-react';
 import { BRAND_NAME } from '@/lib/brand';
 
-// ─── Constants ───────────────────────────────────────────────────────────────
 
 const BANNER_DISMISS_KEY = 'contacts.email-banner.dismissed';
 
@@ -76,7 +75,6 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'lastInteractionAt', label: 'Last interaction date' },
 ];
 
-// HubSpot writes empty cells as literal "--" (two dashes), not em-dash.
 const NULL_VALUE = '--';
 
 type DateRangeKey = 'all' | 'today' | 'yesterday' | 'last_7' | 'last_30' | 'last_90' | 'this_year';
@@ -90,7 +88,6 @@ const DATE_RANGE_OPTIONS: { key: DateRangeKey; label: string }[] = [
   { key: 'this_year', label: 'This year' },
 ];
 
-// Returns [startMs, endMs] for a preset range, or null for "all time".
 const dateRangeBounds = (k: DateRangeKey): [number, number] | null => {
   if (k === 'all') return null;
   const now = new Date();
@@ -134,16 +131,12 @@ const dateInRange = (iso: string | null | undefined, range: DateRangeKey): boole
   return t >= bounds[0] && t <= bounds[1];
 };
 
-// HubSpot-style "Today at H:MM AM/PM" / "Jun 1, 2026". "Today"/"Yesterday" are
-// bucketed in the SAME (preference) zone the time is shown in — never the
-// device zone — so the label and the time can't contradict (e.g. "Yesterday at
-// 7:30 AM" for an event that is today in the user's chosen zone).
 const formatActivityDate = (iso: string | null | undefined): string => {
   if (!iso) return NULL_VALUE;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return NULL_VALUE;
-  const day = localDayISO(d);          // the instant's calendar day, in-zone
-  const today = localTodayISO();       // today, in the same zone
+  const day = localDayISO(d);
+  const today = localTodayISO();
   const yStart = new Date(`${today}T00:00:00Z`);
   yStart.setUTCDate(yStart.getUTCDate() - 1);
   const yesterday = yStart.toISOString().slice(0, 10);
@@ -155,15 +148,11 @@ const formatActivityDate = (iso: string | null | undefined): string => {
   });
 };
 
-// ─── Column visibility ──────────────────────────────────────────────────────
 
 type ColumnKey =
   | 'name' | 'email' | 'phone' | 'company' | 'role'
   | 'owner'
   | 'lastActivityAt' | 'leadStatus' | 'createdAt'
-  // Migration 0026 — persisted contact properties that the create form
-  // also collects. Off by default so the table stays uncluttered; the
-  // gear icon (Column chooser) toggles them on.
   | 'lifecycleStage' | 'preferredChannel' | 'lastInteractionAt';
 
 const COLUMN_DEFS: { key: ColumnKey; label: string; required?: boolean }[] = [
@@ -188,11 +177,9 @@ const defaultColumnVisibility = (): Record<ColumnKey, boolean> => ({
   name: true, email: true, phone: true, company: true, role: true,
   owner: true,
   lastActivityAt: true, leadStatus: true, createdAt: true,
-  // New columns default OFF — visible via the Column chooser.
   lifecycleStage: false, preferredChannel: false, lastInteractionAt: false,
 });
 
-// ─── Advanced filters ───────────────────────────────────────────────────────
 
 type BooleanFlag = 'any' | 'yes' | 'no';
 
@@ -230,7 +217,6 @@ const advancedFilterCount = (a: AdvancedFilters): number =>
   + (a.isDecisionMaker !== 'any' ? 1 : 0)
   + (a.isInfluencer !== 'any' ? 1 : 0);
 
-// ─── Saved views ─────────────────────────────────────────────────────────────
 
 type SavedView = {
   id: string;
@@ -249,44 +235,21 @@ type SavedView = {
   columns: Record<string, boolean>;
 };
 
-// ─── Top-level component ─────────────────────────────────────────────────────
 
 const Contacts = () => <ContactsInner />;
 
-// ─── Page body — lean, server-driven grid (replaces the old client-capped
-// table). The grid pages/sorts/filters on the server; this shell owns the
-// grand detail view, the create-contact flow, and the email-integration
-// banner. Bulk owner-assign lives in the grid's selection bar. ───────────────
 const ContactsInner = () => {
   const { user } = useAuth();
   const currentUserId = user?.id ?? null;
   const isAdmin = user?.role === 'org_admin' || user?.role === 'super_admin';
   const canCreate = canWriteContacts(user?.role);
-  // Import is admin-only for contacts (mirrors `_IMPORT_ROLES`), which is
-  // a NARROWER gate than create - so it needs its own predicate, not
-  // `canCreate` reused.
   const canImportContacts = canImport('contact', user?.role);
   const [showImport, setShowImport] = useState(false);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
-  // Edit an existing contact — the shared ContactEditDrawer (rule 12), also
-  // used by ContactsGrid's row-action "Edit details". Previously a contact
-  // was read-only after creation (a real dead-end); the backend
-  // PATCH /contacts/{id} was fully built but never wired to a form.
   const [editingContactId, setEditingContactId] = useState<string | null>(null);
-  // Bumped after a create so the grid refetches its current page.
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Selection lives in the URL ("?contact_id=", from Today/Activities/a
-  // deal's buying committee, or just clicking a row here) — not a bare
-  // useState. The old code read the param once then STRIPPED it, so a
-  // normal row click never wrote the URL at all: reload always bounced
-  // back to the list, and browser Back skipped over the whole Contacts
-  // page because opening a contact never pushed a history entry. Deriving
-  // straight from searchParams fixes both; call sites keep calling
-  // setSelectedDetailId(id | null) unchanged. ContactDetailById already
-  // fetches by id and handles a stale/deleted id via its own RemoteBoundary,
-  // so no separate existence-validation effect is needed here.
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedDetailId = searchParams.get('contact_id');
   const setSelectedDetailId = useCallback((id: string | null) => {
@@ -297,8 +260,6 @@ const ContactsInner = () => {
     });
   }, [setSearchParams]);
 
-  // Account deep-link filter — set from an account's "View all contacts" so a
-  // big account's full contact list is reachable (server-paginated).
   const accountFilter = searchParams.get('account_id') || undefined;
   const clearAccountFilter = () => {
     const p = new URLSearchParams(searchParams);
@@ -306,7 +267,6 @@ const ContactsInner = () => {
     setSearchParams(p, { replace: true });
   };
 
-  // Account directory for the Create-contact account picker (lazy on open).
   const [accountDirectory, setAccountDirectory] = useState<AccountPickerItem[] | null>(null);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
   const ensureAccountDirectory = async () => {
@@ -329,16 +289,12 @@ const ContactsInner = () => {
     }
   };
 
-  // User directory for the Create-contact owner picker (lazy on open).
   const [userDirectory, setUserDirectory] = useState<UserDirectoryItem[] | null>(null);
   const [loadingDirectory, setLoadingDirectory] = useState(false);
   const ensureUserDirectory = async () => {
     if (userDirectory || loadingDirectory) return;
     setLoadingDirectory(true);
     try {
-      // suppressErrorToast: this already shows its own specific message
-      // below — without the flag, a sales_rep (correctly denied the full
-      // directory) would see BOTH the generic global toast and this one.
       const list = await UsersApi.directory(undefined, { suppressErrorToast: true });
       setUserDirectory(list ?? []);
     } catch {
@@ -352,7 +308,6 @@ const ContactsInner = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCreateModal]);
 
-  // Org-wide email integration state + per-user banner dismiss.
   const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
     try { return localStorage.getItem(BANNER_DISMISS_KEY) === '1'; } catch { return false; }
   });
@@ -366,7 +321,7 @@ const ContactsInner = () => {
   }, []);
   const dismissBanner = () => {
     setBannerDismissed(true);
-    try { localStorage.setItem(BANNER_DISMISS_KEY, '1'); } catch { /* ignore */ }
+    try { localStorage.setItem(BANNER_DISMISS_KEY, '1'); } catch { }
   };
 
   const [creatingContact, setCreatingContact] = useState(false);
@@ -375,7 +330,7 @@ const ContactsInner = () => {
     opts: { addAnother?: boolean } = {},
   ) => {
     e.preventDefault();
-    if (creatingContact) return;  // double-click = duplicate contacts
+    if (creatingContact) return;
     setCreatingContact(true);
     const form = e.currentTarget;
     const fd = new FormData(form);
@@ -401,18 +356,12 @@ const ContactsInner = () => {
       const body: Record<string, unknown> = {
         account_id: accountId, first_name: firstName, last_name: lastName, email,
       };
-      // Phone/title/notes clear when blanked (send the empty string) so edits
-      // can remove a wrong value; booleans + owner only set when present.
       body.phone = phone || null;
       body.title = title || null;
       body.is_decision_maker = role === 'decision-maker';
       body.is_influencer     = role === 'influencer';
-      // Cleared when blanked, same as phone/title — a wrong profile URL has
-      // to be removable, not just replaceable.
       body.linkedin_url = normalizeUrl(fd.get('linkedin_url') as string);
       body.notes = (fd.get('notes') as string || '').trim() || null;
-      // getAll, not get: an unchecked box posts only the hidden "false", a
-      // checked one posts both, so membership of "true" is the answer.
       body.is_primary = fd.getAll('is_primary').includes('true');
       if (formOwnerId)               body.owner_user_id = formOwnerId;
       if (lifecycleStage)            body.lifecycle_stage = lifecycleStage;
@@ -448,8 +397,6 @@ const ContactsInner = () => {
 
   return (
     <div className="space-y-4">
-      {/* Connect Email banner — only when the org is NOT configured AND the
-          user hasn't dismissed it. */}
       {!bannerDismissed && emailIntegration && !emailIntegration.is_connected && (
         <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-card p-5 shadow-sm">
           <div className="min-w-0">
@@ -500,9 +447,6 @@ const ContactsInner = () => {
         </div>
       )}
 
-      {/* Grand contact workspace — a selected contact opens full-width with a
-          Back link (fetched by id, so it works for any contact on any page —
-          not just the first grid page). */}
       {selectedDetailId && (
         <div className="w-full space-y-4">
           <button
@@ -579,9 +523,6 @@ const ContactsInner = () => {
         onSaved={() => { setEditingContactId(null); setReloadKey((k) => k + 1); }}
       />
 
-      {/* Import — THE shared flow, the same component Leads / Accounts /
-          Opportunities mount (rule 12). Contacts need their account to exist
-          first, which the field hint on the mapping step says. */}
       <ImportDataModal
         open={showImport}
         onClose={() => setShowImport(false)}
@@ -603,8 +544,6 @@ const ContactsInner = () => {
   );
 };
 
-// Grand detail — fetch the single contact by id (works for any contact, not
-// just those on the current grid page) then render the shared detail panel.
 const ContactDetailById = ({ id, onClose, onEdit, reloadSignal = 0 }: {
   id: string;
   onClose: () => void;
@@ -623,7 +562,6 @@ const ContactDetailById = ({ id, onClose, onEdit, reloadSignal = 0 }: {
   );
 };
 
-// ─── SortDropdown ────────────────────────────────────────────────────────────
 
 const SortDropdown = ({
   sortKey,
@@ -676,7 +614,6 @@ const SortDropdown = ({
   );
 };
 
-// ─── FilterChip ──────────────────────────────────────────────────────────────
 
 const FilterChip = ({
   label,
@@ -763,7 +700,6 @@ const FilterChip = ({
   );
 };
 
-// ─── ContactsTable ───────────────────────────────────────────────────────────
 
 const ContactsTable = ({
   rows,
@@ -808,8 +744,8 @@ const ContactsTable = ({
     <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
       <table className="w-full min-w-[800px] text-sm">
         <colgroup>
-          <col className="w-[42px]" />     {/* checkbox */}
-          <col className="w-[18%]" />      {/* Name */}
+          <col className="w-[42px]" />
+          <col className="w-[18%]" />
           {columnVis.email           && <col className="w-[18%]" />}
           {columnVis.phone           && <col className="w-[120px]" />}
           {columnVis.company         && <col className="w-[14%]" />}
@@ -908,7 +844,7 @@ const ContactsTable = ({
                   <td className="px-3 py-2 align-middle">
                     {c.company ? (
                       <button
-                        onClick={(e) => { e.stopPropagation(); /* Future: open account page */ }}
+                        onClick={(e) => { e.stopPropagation(); }}
                         className="flex min-w-0 items-center gap-2 text-sm font-medium text-primary hover:underline"
                       >
                         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#ff7a59]/15 text-[#ff7a59]">
@@ -948,10 +884,6 @@ const ContactsTable = ({
                 {columnVis.leadStatus && (
                   <td className="px-3 py-2 align-middle whitespace-nowrap text-xs">
                     {(() => {
-                      // Prefer the user-set contactLeadStatus (set via the
-                      // create / edit form) over the derived value from
-                      // the most-recent related lead. Fall back to the
-                      // derived label so existing data keeps reading.
                       const setLabel = labelFor(LEAD_STATUS_OPTIONS, c.contactLeadStatus);
                       const label = setLabel ?? c.leadStatusLabel ?? null;
                       return label ? (
@@ -999,7 +931,6 @@ const ContactsTable = ({
   );
 };
 
-// ─── ContactsCards ───────────────────────────────────────────────────────────
 
 const ContactsCards = ({
   rows,
@@ -1038,8 +969,6 @@ const ContactsCards = ({
             <Building className="h-3.5 w-3.5" /> {contact.company}
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            {/* A migrated contact may have no address (0066). An icon with
-                nothing beside it reads as a broken render, so name the gap. */}
             <Mail className="h-3.5 w-3.5" /> {contact.email || 'No email address'}
           </div>
         </div>
@@ -1058,10 +987,7 @@ const ContactsCards = ({
   </div>
 );
 
-// ─── ContactDetailPanel ──────────────────────────────────────────────────────
 
-// Deals on the contact's account — closes the Contact → Deal round-trip so a
-// user can pivot from a person to the pipeline they touch (and back).
 const ContactDealsCard = ({ accountId }: { accountId: string | null }) => {
   const state = useRemoteData(
     ['contact-account-deals', accountId],
@@ -1076,12 +1002,7 @@ const ContactDealsCard = ({ accountId }: { accountId: string | null }) => {
       </h3>
       {state.status === 'loading' ? (
         <p className="text-sm text-muted-foreground">Loading deals…</p>
-      ) : /* EMPTY IS NOT A FAILURE. `useRemoteData` reports `[]` as
-             `status: 'empty'`, and this lumped every non-ok status together —
-             so an account with no deals the viewer can see said "Couldn't
-             load deals", and the correct copy two branches down was
-             unreachable. An own-records-only rep hits this on any account
-             whose opportunities somebody else owns (reported 2026-10-28). */
+      ) :
         state.status === 'empty' ? (
         <p className="text-sm text-muted-foreground">No opportunities on this account yet.</p>
       ) : state.status !== 'ok' && state.status !== 'partial' ? (
@@ -1109,18 +1030,6 @@ const ContactDealsCard = ({ accountId }: { accountId: string | null }) => {
   );
 };
 
-/**
- * Relationship health — replaces the "Relationship health pending" placeholder
- * that promised a score NOTHING computed (no field, no service, no job; it also
- * promised "sentiment", which exists nowhere in the platform).
- *
- * The score now comes from GET /contacts/{id}/relationship-health: deterministic
- * arithmetic over this contact's own logged activity rows, where the number is
- * the exact sum of the factors rendered beneath it. No model call, no
- * confidence — hence the honest `heuristic` source pill (rule 3), not `agent`.
- * A contact with nothing logged renders as `unestablished` (no number at all)
- * rather than a low score the evidence can't support.
- */
 const RelationshipHealthCard = ({ contactId }: { contactId: string }) => {
   const state = useRemoteData(
     ['contact-relationship-health', contactId],
@@ -1195,17 +1104,9 @@ const ContactDetailPanel = ({
   const lifecycleLabel = contact.lifecycleStage
     ? (LIFECYCLE_OPTIONS.find((o) => o.value === contact.lifecycleStage)?.label ?? contact.lifecycleStage)
     : null;
-  // Labels for the fields the capture form collects. These were entered and
-  // then had nowhere to be read back (2026-11-23) — the detail page rendered
-  // four of the form's thirteen fields. `contactLeadStatus` is the value SET
-  // on the contact; `leadStatus` is derived from its related leads, and the
-  // two are deliberately different numbers, so this names the one a person
-  // typed.
   const contactLeadStatusLabel = labelFor(LEAD_STATUS_OPTIONS, contact.contactLeadStatus);
   const channelLabel = labelFor(PREFERRED_CHANNEL_OPTIONS, contact.preferredChannel);
 
-  // CRUD lifecycle — admin-only soft-delete (recoverable), the shared dialog.
-  // Contacts have no active/inactive state, so no deactivate here.
   const { user } = useAuth();
   const canDelete = !!user && ['org_admin', 'super_admin'].includes(user.role);
   const invalidateContacts = useInvalidateEntity('contacts');
@@ -1214,8 +1115,6 @@ const ContactDetailPanel = ({
     try {
       await ContactsApi.bulkDelete([contact.id]);
       toast.success('Contact deleted (recoverable)');
-      // Drop the deleted row from every contacts cache (grid + page list) so it
-      // disappears immediately without a manual refresh.
       invalidateContacts();
       onClose();
     } catch (err) {
@@ -1225,7 +1124,6 @@ const ContactDetailPanel = ({
 
   return (
     <div className="w-full space-y-6">
-      {/* Page-level header — avatar + name/title, contact-level actions. */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -1295,7 +1193,6 @@ const ContactDetailPanel = ({
           </div>
         </div>
 
-        {/* CRUD lifecycle confirm — the shared dialog (rule 12/13). */}
         <ConfirmActionDialog
           open={showDelete}
           onClose={() => setShowDelete(false)}
@@ -1306,7 +1203,6 @@ const ContactDetailPanel = ({
           message={<><span className="font-medium text-foreground">{contact.name}</span> will be removed from lists and pickers. This is a soft delete — recoverable by an admin; nothing is permanently erased.</>}
         />
 
-        {/* Stat / detail tile row — reuses the contact's summary fields. */}
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div className="rounded-lg border border-border bg-background p-3">
             <p className="text-xs text-muted-foreground">Role</p>
@@ -1327,11 +1223,8 @@ const ContactDetailPanel = ({
         </div>
       </div>
 
-      {/* Dashboard body — richer sections in MAIN, secondary in SIDEBAR. */}
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* MAIN */}
         <div className="space-y-6 lg:col-span-2">
-          {/* Contact details */}
           <div className="rounded-xl border border-border bg-card p-5 shadow-card">
             <h3 className="mb-4 text-sm font-semibold">Contact details</h3>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1381,12 +1274,6 @@ const ContactDetailPanel = ({
               {contact.lastInteractionAt && (
                 <div className="flex items-center gap-2 text-sm">
                   <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  {/* The date a person RECORDED, which is not the measured
-                      "Last interaction" in the Engagement card beside it. That
-                      one counts logged activity; this one is hand-entered, is
-                      deliberately not scored by relationship health, and had
-                      no home on this page at all. Labelled so the two cannot
-                      be mistaken for one another. */}
                   <span className="truncate">
                     Last interaction (recorded): {formatDateTime(contact.lastInteractionAt)}
                   </span>
@@ -1395,14 +1282,8 @@ const ContactDetailPanel = ({
             </div>
           </div>
 
-          {/* Deals this contact's account is working — Contact → Deal pivot. */}
           <ContactDealsCard accountId={contact.accountId ?? null} />
 
-          {/* Notes — standing context. Rendered only when there is some: an
-              empty card headed "Notes" on every contact in the book is
-              furniture, and it pushes the sections that DO have content
-              further down. `whitespace-pre-wrap` so the line breaks somebody
-              typed survive the round trip. */}
           {contact.notes && (
             <div className="rounded-xl border border-border bg-card p-5 shadow-card">
               <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
@@ -1414,7 +1295,6 @@ const ContactDetailPanel = ({
             </div>
           )}
 
-          {/* Call-prep agent (AGT-04) is per-opportunity — keep the pointer. */}
           <div className="rounded-xl border border-primary/20 bg-card dark:bg-primary/5 p-5">
             <div className="mb-2 flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-primary" />
@@ -1427,9 +1307,7 @@ const ContactDetailPanel = ({
           </div>
         </div>
 
-        {/* SIDEBAR */}
         <div className="space-y-6">
-          {/* Account link */}
           <div className="rounded-xl border border-border bg-card p-5 shadow-card">
             <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold">
               <Building className="h-4 w-4 text-muted-foreground" /> Account
@@ -1449,7 +1327,6 @@ const ContactDetailPanel = ({
             )}
           </div>
 
-          {/* Engagement */}
           <div className="rounded-xl border border-border bg-card p-5 shadow-card">
             <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold">
               <Activity className="h-4 w-4 text-muted-foreground" /> Engagement
@@ -1468,29 +1345,23 @@ const ContactDetailPanel = ({
             </dl>
           </div>
 
-          {/* Relationship health — the REAL explained score (see the card). */}
           <RelationshipHealthCard contactId={contact.id} />
         </div>
       </div>
 
-      {/* Documents — first-class StaffMind documents for this contact. */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-card">
         <AttachmentPanel entityType="contact" entityId={contact.id} />
       </div>
 
-      {/* News on the contact's company; renders only while research is on. */}
       <NewsCard compact kind="contacts" recordId={contact.id} />
     </div>
   );
 };
 
-// Small inline icon so the preferred-channel row has a leading glyph without
-// pulling in another lucide import name.
 const MessageChannelIcon = () => (
   <MoreHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" />
 );
 
-// ─── ViewTab ─────────────────────────────────────────────────────────────────
 
 const ViewTab = ({
   active,
@@ -1517,7 +1388,6 @@ const ViewTab = ({
   </button>
 );
 
-// ─── LayoutModeDropdown ──────────────────────────────────────────────────────
 
 const LayoutModeDropdown = ({
   layoutMode,
@@ -1568,7 +1438,6 @@ const LayoutModeDropdown = ({
   );
 };
 
-// ─── DateRangeChip ───────────────────────────────────────────────────────────
 
 const DateRangeChip = ({
   label,
@@ -1624,7 +1493,6 @@ const DateRangeChip = ({
   );
 };
 
-// ─── SavedViewTab ────────────────────────────────────────────────────────────
 
 const SavedViewTab = ({
   view,
@@ -1658,7 +1526,6 @@ const SavedViewTab = ({
   </div>
 );
 
-// ─── EmailIntegrationDialog ──────────────────────────────────────────────────
 
 
 

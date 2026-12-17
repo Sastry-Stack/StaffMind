@@ -1,14 +1,3 @@
-/**
- * OpportunityPipeline — chips must count the POPULATION, not the loaded page.
- *
- * The page loads deals with page_size=200. On a 483-deal book the strip read
- * "All 200", and Won/Lost read 55/69 against a real 143/262 — the closed deals
- * past the page boundary simply were not counted.
- *
- * The strip's lens matters too: Won and Lost are their OWN chips here, so the
- * stage chips must count OPEN deals only. Counting every deal by stage would
- * show "Closing 418" beside "Won 143" and double-count every closed deal.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
@@ -60,8 +49,6 @@ describe('OpportunityPipeline counts', () => {
   });
 
   it('uses the OPEN-only lens for stage chips', () => {
-    // 13 open 'closing' deals, not the 418 that sit in that stage including
-    // closed ones — otherwise the strip double-counts against Won/Lost.
     render(
       <OpportunityPipeline
         opps={page(200)} counts={counts} filter="all"

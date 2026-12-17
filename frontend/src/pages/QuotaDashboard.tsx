@@ -1,10 +1,3 @@
-/**
- * FR-R-16 — Quota Dashboard.
- *
- * Per-rep target vs attainment with HubSpot-style traffic-light bands
- * (red <70%, amber 70–90%, green ≥90%). Reads /reports/bob-cockpit which
- * already returns `by_salesperson` with target/bob/won/forecast/gap.
- */
 
 import { useMemo, useState } from 'react';
 import { formatMoneyShort as fmtMoney } from '@/lib/format';
@@ -37,7 +30,6 @@ type BobCockpit = {
   forecast_total: string;
   won_to_date_total: string;
   gap: string;
-  // §I #11 — firm bookings ÷ target. Null when no target (honest absence).
   attainment_pct: number | null;
   by_salesperson: BobByRep[];
 };
@@ -67,10 +59,6 @@ const QuotaDashboard = () => {
 const Inner = ({
   data, fiscalYear, onFiscalYearChange,
 }: { data: BobCockpit; fiscalYear: number; onFiscalYearChange: (fy: number) => void }) => {
-  // Derive % attainment + traffic-light band per rep. % is won / target so
-  // we're showing "money already in the bag against quota" — the strictest
-  // read. Add forecast separately as an "if everything in pipeline lands"
-  // optimistic line.
   const rows = useMemo(() => {
     return data.by_salesperson.map((r) => {
       const target = parseFloat(r.target);
@@ -98,7 +86,6 @@ const Inner = ({
         actions={<FiscalPeriodPicker fiscalYear={fiscalYear} onFiscalYearChange={onFiscalYearChange} />}
       />
 
-      {/* Headline KPIs — the ONE enterprise metric surface (rule 12). */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <MetricCard label="Total target" value={fmtMoney(data.target_total, data.currency)} icon={Target} tone="primary" />
         <MetricCard label="Won to date" value={fmtMoney(data.won_to_date_total, data.currency)} icon={CheckCircle2} tone="success" />
@@ -116,7 +103,6 @@ const Inner = ({
         />
       </div>
 
-      {/* Per-rep table */}
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
@@ -178,17 +164,14 @@ const AttainmentBar = ({
   const cap = (n: number) => Math.min(n, 150);
   return (
     <div className="relative h-2 w-full overflow-hidden rounded-full bg-muted">
-      {/* Forecast (won + projection) — lighter */}
       <div
         className={`absolute left-0 top-0 h-full opacity-30 ${barClass}`}
         style={{ width: `${cap(projPct)}%` }}
       />
-      {/* Won bar — solid */}
       <div
         className={`absolute left-0 top-0 h-full ${barClass}`}
         style={{ width: `${cap(wonPct)}%` }}
       />
-      {/* 100% target marker */}
       <div className="absolute left-[100%] top-0 h-full w-px bg-foreground/40" />
     </div>
   );

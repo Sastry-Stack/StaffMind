@@ -1,30 +1,8 @@
-/**
- * ImportRowReview — the rows an import held back, and what you can do with them.
- *
- * ONE implementation, two homes (rule 12): the Settings → Bulk Import panel,
- * and the Import modal's final step. It was page-embedded in BulkImport.tsx
- * until the org asked for it in the modal ("this option should display in the
- * import lead Preview itself, not required to go in bulk import"), and cloning
- * a review table is how two surfaces start disagreeing about what a row means.
- *
- * WHY THERE IS NO ACCEPT ON A LEAD DUPLICATE. Lead subjects are unique
- * ORG-WIDE (`LeadService._assert_subject_unique`) — a harder rule than "this
- * looks like a duplicate". Accepting such a row never imported it; the row went
- * straight to `failed` carrying "a lead named X already exists". The button was
- * an action that could not work, so it is gone rather than greyed out (org
- * decision 2026-08-20: "accept is not required for duplicate, remove that
- * button, only reject is fine for now"). Reject stays, because "yes, we already
- * have this — drop it" is a real decision a human makes.
- *
- * Accounts / contacts / opportunities dedup by SIMILARITY, where a near-match
- * may genuinely be a different company, so their Accept is untouched.
- */
 import { AlertTriangle, CheckCircle2, Copy, XCircle } from 'lucide-react';
 
 import type { BulkImportRow, ImportEntityType } from '@/lib/api/endpoints';
 import { cn } from '@/lib/utils';
 
-/** Statuses a human can still act on. Anything else is history. */
 const ACTIONABLE = new Set(['pending_review', 'duplicate']);
 
 const CHIPS: Record<string, { label: string; cls: string }> = {
@@ -49,17 +27,10 @@ export const ImportRowStatusChip = ({ status }: { status: string }) => {
   );
 };
 
-/**
- * True when this row may be ACCEPTED (imported despite dedup).
- *
- * Exported because it is the rule, not a detail of the markup — the tests
- * assert it directly rather than hunting for a button.
- */
 export const canAcceptRow = (
   row: Pick<BulkImportRow, 'status'>, entityType: ImportEntityType | undefined,
 ): boolean => {
   if (!ACTIONABLE.has(row.status)) return false;
-  // See the file header: for a lead, accepting a duplicate cannot succeed.
   if (entityType === 'lead' && row.status === 'duplicate') return false;
   return true;
 };
@@ -67,7 +38,6 @@ export const canAcceptRow = (
 export const canRejectRow = (row: Pick<BulkImportRow, 'status'>): boolean =>
   ACTIONABLE.has(row.status);
 
-/** The few fields worth showing inline. The full row lives in the job. */
 const summarise = (raw: Record<string, string>): [string, string][] =>
   Object.entries(raw)
     .filter(([, v]) => String(v ?? '').trim())
@@ -78,14 +48,9 @@ export const ImportRowReview = ({
   rows, entityType, onReview, busyRowId, dense = false,
 }: {
   rows: BulkImportRow[];
-  /** Drives the accept rule — a lead duplicate cannot be forced in. */
   entityType: ImportEntityType | undefined;
-  /** Undefined ⇒ read-only. The caller owns the API call and the refresh, so
-   *  this component never decides what "reviewed" means. */
   onReview?: (rowId: string, accept: boolean) => void;
-  /** Row currently being submitted, so its buttons can disable. */
   busyRowId?: string | null;
-  /** Tighter padding for the modal, where vertical space is scarce. */
   dense?: boolean;
 }) => {
   if (!rows.length) {
@@ -127,8 +92,6 @@ export const ImportRowReview = ({
                       </span>
                     ))}
                   </div>
-                  {/* The reason, on the row. This is the whole point of showing
-                      rows rather than a count. */}
                   {r.validation_error && (
                     <p className="mt-1 text-xs text-destructive">
                       <AlertTriangle className="mr-1 inline h-3 w-3" />{r.validation_error}

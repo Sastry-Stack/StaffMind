@@ -1,13 +1,3 @@
-/**
- * AIExplanationPanel — the "why" behind an AI output.
- *
- * StaffMind never shows an unexplained number. This panel renders a score/decision
- * with the exact evidence factors that produced it (score = sum of factor
- * points — the explained-health pattern generalised), an optional narrative,
- * provenance, and the model behind it. Composes SectionPanel + EvidencePill +
- * tone. Presentational: the caller passes factors the backend computed; this
- * never derives a score or fabricates a factor.
- */
 import * as React from 'react';
 import { Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -16,26 +6,19 @@ import { Tone, toneClasses } from './tone';
 
 export interface ExplanationFactor {
   label: React.ReactNode;
-  /** Signed contribution (e.g. +6, -16). Optional for non-numeric factors. */
   points?: number;
-  /** The evidence sentence for this factor. */
   evidence: React.ReactNode;
   tone?: Tone;
 }
 
 export interface AIExplanationPanelProps {
   title?: React.ReactNode;
-  /** Headline score/value the factors explain. */
   score?: React.ReactNode;
-  /** e.g. "healthy", "elevated risk". */
   band?: React.ReactNode;
   bandTone?: Tone;
-  /** Optional narrative (LLM read / summary). */
   narrative?: React.ReactNode;
   factors?: ExplanationFactor[];
-  /** Provenance chips (e.g. <EvidencePill>s) and/or model footer. */
   provenance?: React.ReactNode;
-  /** Actions slot. */
   actions?: React.ReactNode;
   className?: string;
 }

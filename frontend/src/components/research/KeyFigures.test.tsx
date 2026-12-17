@@ -14,9 +14,7 @@ describe('KeyFigures', () => {
     const cells = screen.getByTestId('key-figures').querySelectorAll('[data-key]');
     expect([...cells].map((c) => c.getAttribute('data-key'))).toEqual(['industry', 'revenue']);
     expect(within(cells[1] as HTMLElement).getByText('$4.68B')).toBeInTheDocument();
-    // The page's own wording stays beside the short figure.
     expect(within(cells[1] as HTMLElement).getAllByText('FY2026 total revenue $4,683,946,000').length).toBeGreaterThan(0);
-    // The site names the source; the full title is on hover.
     expect(within(cells[1] as HTMLElement).getByRole('link', { name: 'sec.example' }))
       .toHaveAttribute('href', 'https://sec.example/10k');
     expect(within(cells[0] as HTMLElement).getByText(/as of/)).toBeInTheDocument();

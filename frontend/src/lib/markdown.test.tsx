@@ -1,22 +1,3 @@
-/**
- * The shared AI-markdown renderer (lib/markdown.tsx).
- *
- * Both regressions here were found live on 2026-07-28 in the AGT-14
- * "Target-vs-Pipeline Shortfall Brief", which the agent writes with `---`
- * section breaks and a numbered at-risk list whose entries each carry an
- * indented description:
- *
- *   1. **Rep `a771`** — $825,000 gap, zero pipeline.
- *       Highest-risk individual on the board...
- *   2. **Rep `add2`** — $425,000 gap, zero pipeline.
- *
- *   - `---` printed as literal dashes (no thematic-break branch existed).
- *   - the indented description flushed the open list, so every following
- *     item opened a FRESH <ol> and the brief read "1. … 1. … 1.".
- *
- * Kept as a unit test on the renderer rather than on one page: eight surfaces
- * share this component, so a regression here is a regression everywhere.
- */
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 

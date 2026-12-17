@@ -1,12 +1,3 @@
-/**
- * Enterprise Design System — barrel.
- *
- * The single import surface for StaffMind's shared UI language. Pages and future
- * surfaces (AI Operations Center, Admin Center, restyled pages) compose these
- * instead of hand-rolling headers, tables, badges, and states.
- *
- *   import { PageHeader, DataTable, StatusBadge } from '@/components/enterprise';
- */
 export { toneClasses } from './tone';
 export type { Tone, ToneClasses } from './tone';
 

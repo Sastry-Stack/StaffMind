@@ -1,11 +1,3 @@
-/**
- * ActivityFilters — the filter contract.
- *
- * Live checks cover geometry (control heights, chip wrapping) because jsdom has
- * no layout. What is tested here is behaviour: which filters are plural, that
- * "All" means no filter, that the cost column is one switch rather than half a
- * pair, and that the multi-select list keeps its search.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -53,8 +45,6 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('approval is a plural dropdown, and empty means no filter', () => {
   it('renders as a multi-select, not a strip of chips', () => {
-    // Six chips in a row was the widest thing on the card and the reason the
-    // row wrapped; both plural filters are dropdowns now.
     draw();
     expect(screen.getByTestId('status-multiselect')).toBeInTheDocument();
     expect(screen.queryByTestId('status-all')).toBeNull();
@@ -71,8 +61,6 @@ describe('approval is a plural dropdown, and empty means no filter', () => {
   });
 
   it('lets its list be wider than its compact trigger', () => {
-    // Otherwise long labels truncate in the list, where reading them is the
-    // whole point of opening it.
     expect(SRC).toMatch(/contentClassName="min-w-\[14rem\]"/);
   });
 
@@ -119,8 +107,6 @@ describe('the agent filter is plural and searchable', () => {
   });
 
   it('says "All agents" when nothing is chosen — empty means no filter here', () => {
-    // MultiSelectField is a FORM control where empty reads as "none selected";
-    // as a FILTER the placeholder has to say what empty actually means.
     draw();
     expect(screen.getByText('All agents')).toBeInTheDocument();
   });
@@ -131,22 +117,16 @@ describe('the agent filter is plural and searchable', () => {
   });
 
   it('lets its list be wider than its compact trigger', () => {
-    // At the trigger's width, "Shortfall-Against-Target Narrative" truncated
-    // in the list.
     expect(SRC).toMatch(/contentClassName="min-w-\[20rem\]"/);
   });
 
   it('keeps the AGT code as a secondary line', () => {
-    // Removing it was an over-correction: an AGT code is printed under every
-    // Overview capability card, so it is established user-visible vocabulary —
-    // unlike the dotted skill id, which appears nowhere.
     expect(SRC).toMatch(/hint: r\.agent_id/);
   });
 });
 
 describe('period stays single-select, so the slide still means something', () => {
   it('clears any custom range when a rolling window is picked', () => {
-    // Otherwise the feed keeps honouring dates the control no longer shows.
     expect(SRC).toMatch(/windowDays: Number\(v\), dateFrom: '', dateTo: ''/);
   });
 

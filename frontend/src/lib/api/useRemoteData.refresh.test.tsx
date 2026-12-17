@@ -1,12 +1,3 @@
-/**
- * A Refresh control needs `refreshing`, not `status === 'loading'`.
- *
- * Found live: the Today page's refresh button "did nothing". It DID refetch —
- * but react-query's `isLoading` is true only on the FIRST load, so during a
- * manual refetch the state stays 'ok', the spinner (bound to
- * `status === 'loading'`) never moved, and an unchanged queue looked identical.
- * Indistinguishable from broken.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -28,13 +19,10 @@ describe('useRemoteData — refresh feedback', () => {
     await waitFor(() => expect(result.current.status).toBe('ok'));
     expect(result.current.refreshing).toBe(false);
 
-    // Hold the second call open so we can observe the in-flight window.
     let release!: (v: unknown) => void;
     fetcher.mockReturnValueOnce(new Promise((r) => { release = r; }));
     act(() => { void result.current.retry(); });
 
-    // THE regression: status is still 'ok', so only `refreshing` can drive a
-    // spinner. If this is ever false the button looks dead again.
     await waitFor(() => expect(result.current.refreshing).toBe(true));
     expect(result.current.status).toBe('ok');
 

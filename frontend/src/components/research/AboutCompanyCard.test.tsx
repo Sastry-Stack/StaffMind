@@ -28,7 +28,6 @@ describe('AboutCompanyCard', () => {
       />,
     );
     expect(screen.getByText('About the company')).toBeInTheDocument();
-    // No sentence explaining how the card works (owner, 2026-11-05).
     expect(screen.queryByText(/says first|Use this copies/)).toBeNull();
     expect(screen.getByText('Active customer')).toBeInTheDocument();
     expect(screen.getByText(/Looked for, not found:/)).toBeInTheDocument();

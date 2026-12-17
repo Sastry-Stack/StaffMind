@@ -1,17 +1,3 @@
-/**
- * A deal with no Expected Close is INVISIBLE to the forecast — say so.
- *
- * Found live 2026-07-28: a dev opportunity showed 100k of value but the
- * forecast read 0. The weighted-pipeline query filters on
- * `expected_close_date` falling inside the fiscal-year bounds
- * (target_forecast_service) and NULL fails that comparison, so a dateless deal
- * contributes nothing to the forecast — with no feedback anywhere in the UI.
- *
- * Clearing the date is DELIBERATELY allowed (see EditDealDrawer.clearDate.test)
- * and the API accepts null, so the fix is disclosure, not validation: the note
- * must appear exactly when the date is absent, and stay out of the way when it
- * is set.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -32,8 +18,6 @@ vi.mock('@/components/pickers', () => ({
   RegionPicker: () => null,
   ContactPicker: () => null,
   ServiceOfferingPicker: () => null,
-  // Owner reassignment (2026-08-25) — the drawer renders a UserPicker for
-  // manager+ actors, so the mock has to expose it or the render throws.
   UserPicker: () => null,
 }));
 vi.mock('@/components/shared/ContactQuickCreateModal', () => ({ ContactQuickCreateModal: () => null }));

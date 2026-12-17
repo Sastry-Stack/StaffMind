@@ -1,18 +1,3 @@
-/**
- * MetricCard — the dense, executive metric tile.
- *
- * Deliberately lean (no tilt / count-up / glow) for an Azure/Datadog/Stripe
- * feel. This is the enterprise-standard metric surface, used for every
- * plain revenue/record metric tile app-wide: RevenueAttainment, QuotaDashboard,
- * RegionalDashboard, Forecasting, Accounts (grid KPI row + detail mini-tiles),
- * and DealDetail's key-metrics strip. (The old dashboard KpiCard "deck" was
- * superseded by this and deleted in Wave 4 when its host pages merged into
- * "My Revenue".) For a heavier, decorative quick-action tile, see
- * `components/ui/DeckCard.tsx` instead.
- *
- * Supports provenance (evidence) and an updated timestamp so a number always
- * explains where it came from and how fresh it is.
- */
 import * as React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, LucideIcon, TrendingDown, TrendingUp } from 'lucide-react';
@@ -25,23 +10,13 @@ export interface MetricCardProps {
   value: React.ReactNode;
   icon?: LucideIcon;
   tone?: Tone;
-  /** Hover explanation of how `value` is calculated — an (i) icon next to
-   *  the label. Omit when there's nothing beyond the label to explain. */
   info?: React.ReactNode;
-  /** 'click' opens `info` as a popup instead of a hover tooltip — for a
-   *  worked calculation (see InfoHint). */
   infoTrigger?: 'hover' | 'click';
-  /** Secondary line under the value. */
   sublabel?: React.ReactNode;
-  /** Delta / trend chip. */
-  delta?: { value: string; direction: 'up' | 'down' | 'flat'; /** up isn't always good */ positive?: boolean } | null;
-  /** Click-through target. */
+  delta?: { value: string; direction: 'up' | 'down' | 'flat'; positive?: boolean } | null;
   href?: string;
-  /** Provenance / freshness slot (e.g. an <EvidencePill> or "Updated 2m ago"). */
   footer?: React.ReactNode;
   className?: string;
-  /** Override the value line's classes (e.g. a smaller/no-wrap size for a
-   *  compact tile row). Composed after the default text-2xl via twMerge. */
   valueClassName?: string;
 }
 
@@ -72,9 +47,6 @@ export const MetricCard = ({
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        {/* min-w-0 + truncate: the label gives way so the delta chip never
-            wraps — a wrapped chip made neighboring tiles' values sit at
-            different heights (misaligned rows in the tile grids). */}
         <div className="flex min-w-0 items-center gap-2">
           {Icon && (
             <div className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-md', c.soft, c.text)}>

@@ -1,0 +1,168 @@
+[project]
+name = "staffmind"
+version = "0.1.0"
+description = "StaffMind — AI-native revenue platform"
+requires-python = ">=3.12"
+authors = [{ name = "Dr NN", email = "nnarasimhaiah@pinacca.com" }]
+license = { text = "Proprietary" }
+
+dependencies = [
+  # Web framework
+  "fastapi==0.110.0",
+  "uvicorn[standard]==0.27.1",
+  "gunicorn==21.2.0",
+
+  # Pydantic + settings
+  "pydantic==2.13.4",               # bumped from 2.6.1 for Python 3.13 wheel support
+  "pydantic-settings==2.14.1",
+  "email-validator==2.1.0",
+
+  # Database
+  "sqlalchemy[asyncio]==2.0.49",    # bumped from 2.0.27 for Python 3.13 TypingOnly fix
+  "asyncpg==0.31.0",                # async driver — used by FastAPI runtime (bumped from 0.29.0 for py3.13 wheels)
+  "psycopg2-binary==2.9.12",        # sync driver — required by Alembic (env.py
+                                    # uses DATABASE_URL_SYNC which defaults to
+                                    # the psycopg2 dialect)
+  "alembic==1.13.1",
+  "pgvector==0.2.5",
+
+  # Cache + queue
+  "redis[hiredis]==5.0.1",
+  "celery[redis]==5.3.6",
+  # Celery's own transport library, pinned because pip CANNOT catch this one.
+  #
+  # Celery 5.3.6 declares `redis <6.0.0`. kombu 5.7.0 (3 Nov 2026) raised the
+  # floor in its redis transport to redis-py >= 6.1.0 — so the two are
+  # mutually unsatisfiable, and "upgrade redis" is not available while we are
+  # on this Celery.
+  #
+  # The catch: that floor is a RUNTIME assertion in
+  # `kombu/transport/redis.py`, not package metadata. pip therefore resolves
+  # the broken combination without complaint, the image builds green, and the
+  # worker dies on startup with
+  #     kombu.exceptions.VersionMismatch: Redis transport requires
+  #     redis-py versions 6.1.0 or later. You have 5.0.1
+  # Every image built before 3 Nov works; every one after it crash-loops. With
+  # no lockfile, the build that breaks is simply the next one on any given day.
+  #
+  # Lifting this cap means moving Celery, kombu and redis-py together, as one
+  # tested change — not relaxing it here.
+  "kombu>=5.3.4,<5.7",
+
+  # Outbound email — provider SDK. The ONLY module allowed to import this is
+  # src/notifications/providers/acs.py (tests/test_email_architecture.py).
+  "azure-communication-email==1.1.0",   # 1.0.0 lacks even the fields we probe for
+
+  # Message bus
+  "nats-py==2.6.0",
+
+  # Agent runtime (ADR-009) — Microsoft Agent Framework CORE + Anthropic
+  # connector only. NEVER the fat `agent-framework` meta-package: it drags
+  # 20+ provider extras and silently upgrades the pinned web stack
+  # (fastapi/starlette/uvicorn) — verified breakage 2026-07-17.
+  "agent-framework-core==1.11.0",
+  "agent-framework-anthropic==1.0.0b260709",
+
+  # Search
+  "meilisearch==0.30.0",
+
+  # Object storage
+  # boto3 is LEGACY: retained for the MinIO health-check path only (Document
+  # capability Slice-0 MinIO Decision A — unused by app code, left untouched).
+  "boto3==1.34.34",
+  # Document Management — the ACTIVE storage provider (Azure Blob) + Entra auth
+  # for user-delegation SAS / managed identity. Imported lazily by the Azure
+  # provider so dev (AZURE_BLOB_DEV_MODE) needs neither package installed.
+  "azure-storage-blob==12.22.0",
+  "azure-identity==1.17.1",
+  # Required async transport for azure.storage.blob.aio — the provider is
+  # async, so without aiohttp every real Azure call raises at runtime (caught
+  # locally against Azurite). Not needed in AZURE_BLOB_DEV_MODE (in-memory).
+  "aiohttp>=3.9,<4",
+
+  # Auth + JWT
+  "python-jose[cryptography]==3.3.0",
+  "passlib[bcrypt]==1.7.4",
+  # Entra ID (Microsoft) SSO. Range (not hard pin) so it stays compatible with
+  # azure-identity's msal>=1.30 floor; msal is a transitive dep only (no direct
+  # import in src/ — verified), so the widened range is behaviour-neutral.
+  "msal>=1.30,<2",
+
+  # HTTP
+  "httpx==0.27.0",
+  "tenacity==8.2.3",
+  "pybreaker==1.0.2",              # circuit breaker — Iron Rule 8
+
+  # Logging
+  "structlog==24.1.0",
+
+  # Export rendering (FR-R-11) — openpyxl writes the XLSX workbook, reportlab
+  # the PDF. Both were LAZY-imported by export_service.py but never declared,
+  # so /api/v1/exports/*.xlsx and *.pdf raised ModuleNotFoundError in every
+  # clean environment (the lazy import hid it from import-time checks).
+  "openpyxl==3.1.2",
+  "reportlab==4.1.0",
+
+  # Company research: newsroom and regulator RSS/Atom feeds.
+  "feedparser==6.0.11",
+
+  # Utilities
+  "python-multipart==0.0.9",
+  "python-dateutil==2.8.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "ruff==0.2.2",
+  "mypy==1.8.0",
+  "pytest==8.0.1",
+  "pytest-asyncio==0.23.5",
+  "pytest-cov==4.1.0",
+  "httpx==0.27.0",
+  "factory-boy==3.3.0",
+  "faker==23.2.1",
+  "freezegun==1.4.0",
+  "types-python-jose==3.3.4.20240106",
+  "types-python-dateutil==2.8.19.20240106",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["alembic/versions/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "S", "ASYNC", "RUF"]
+ignore = ["S101", "B008"]    # allow assert in tests; allow FastAPI Depends() default
+
+[tool.ruff.lint.per-file-ignores]
+# N818 wants every exception to end in `Error`. This module deliberately names
+# them as the REFUSAL rather than the object — `raise PermissionDenied(...)`,
+# `raise NotFound(...)`, `raise CrossTenantAccess(...)` — which reads as the
+# thing that happened at the call site. All eleven classes here have always
+# tripped the rule and all eleven have always been kept, so the finding carried
+# no signal; it was eleven lines of noise that a real naming problem would have
+# had to hide inside. Recording the decision instead of re-reading it.
+"src/core/exceptions.py" = ["N818"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy", "sqlalchemy.ext.mypy.plugin"]
+exclude = ["alembic/versions/.*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+  "integration: requires INTEGRATION_DB_URL pointing at a live Postgres 16",
+  "postgres_only: skipped on sqlite (uses pg_trgm / pgvector / arrays)",
+]
+filterwarnings = [
+  "error",
+  "ignore::DeprecationWarning",
+  # ResourceWarnings can fire on the runner's own multiprocessing sockets;
+  # they are unrelated to product code and intermittent across CI runners.
+  "ignore::ResourceWarning",
+  "ignore::pytest.PytestUnraisableExceptionWarning",
+]

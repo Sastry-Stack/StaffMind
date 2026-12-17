@@ -1,11 +1,3 @@
-/**
- * InlineEditCell — the one inline cell editor, now with a select variant.
- *
- * The select was added so the Leads grid can edit Source and Owner in the row.
- * A dropdown behaves differently from a text input in one way that matters:
- * picking an option IS the decision, so it commits on change rather than
- * waiting for a blur the user has no reason to perform.
- */
 import React from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -59,8 +51,6 @@ describe('InlineEditCell — text', () => {
 
 describe('InlineEditCell — select', () => {
   it('commits as soon as an option is picked', async () => {
-    // Not on blur: a dropdown that needed a second click elsewhere to take
-    // effect reads as the pick not having registered.
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(
       <InlineEditCell
@@ -105,8 +95,6 @@ describe('InlineEditCell — select', () => {
   });
 
   it('never renders an <input type="select">', () => {
-    // The select branch must win; an input with an unknown type silently
-    // degrades to a free-text box, which would let any string through.
     render(
       <InlineEditCell
         type="select" options={OPTIONS} value="inbound_marketing"
@@ -120,8 +108,6 @@ describe('InlineEditCell — select', () => {
 
 describe('InlineEditCell — custom editor', () => {
   it('renders the caller\'s control and commits what it emits', async () => {
-    // The escape hatch for values a native control can't offer honestly — an
-    // Account needs server-side search, not a cell-sized <select>.
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(
       <InlineEditCell
@@ -168,8 +154,6 @@ describe('InlineEditCell — a refused save', () => {
   const refuse = () => vi.fn().mockRejectedValue(new Error('409 duplicate'));
 
   it('keeps the editor OPEN with what was typed', async () => {
-    // Closing on failure threw the input away and left a toast pointing at a
-    // cell that had already reverted — nothing the user could act on.
     const onSave = refuse();
     render(<InlineEditCell value="Old" display="Old" ariaLabel="lead subject" onSave={onSave} />);
 
@@ -213,7 +197,6 @@ describe('InlineEditCell — a refused save', () => {
   });
 
   it('clicking away from a red cell abandons the edit instead of trapping it', async () => {
-    // Retrying on blur would fail again and make the cell impossible to leave.
     const onSave = refuse();
     render(<InlineEditCell value="Old" display="Old" ariaLabel="lead subject" onSave={onSave} />);
 
@@ -225,13 +208,12 @@ describe('InlineEditCell — a refused save', () => {
     fireEvent.blur(screen.getByRole('textbox'));
 
     await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument());
-    expect(onSave).toHaveBeenCalledTimes(1);  // no retry-on-blur
+    expect(onSave).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Old')).toBeInTheDocument();
   });
 });
 
 describe('InlineEditCell — a stateful custom editor', () => {
-  /** Mirrors the Contacts grid's two-field name editor. */
   const TwoField = ({ value, commit }: { value: string; commit: (v: string) => void }) => {
     const parsed = JSON.parse(value) as { first: string; last: string };
     const [f, setF] = React.useState(parsed.first);
@@ -250,10 +232,6 @@ describe('InlineEditCell — a stateful custom editor', () => {
   };
 
   it('commits what was TYPED, not the value it opened with', async () => {
-    // The bug this pins: the first version captured input on blur, while the
-    // Save button's onMouseDown preventDefault stopped the blur from firing.
-    // The commit carried the original name, matched the unchanged rule, and
-    // closed without saving — "Save does nothing".
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(
       <InlineEditCell
@@ -267,8 +245,6 @@ describe('InlineEditCell — a stateful custom editor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit contact name' }));
     fireEvent.change(screen.getByLabelText('first name'), { target: { value: 'Renamed' } });
-    // mouseDown first, exactly as a real click does — this is what used to
-    // swallow the edit.
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Save' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 

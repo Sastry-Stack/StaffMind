@@ -1,18 +1,3 @@
-/**
- * ActivityTimeline — reusable in-context activity history.
- *
- * Slice C of the Sales redesign. Lives on the Lead side panel today
- * (`leadId`); the Opportunity DealDetail page will mount the same
- * component with `opportunityId` in Slice F-ish. Calls the existing
- * /api/v1/activities endpoint filtered by the anchor entity, renders
- * a compact chronological list, and re-fetches when the caller bumps
- * `refreshKey` (e.g. after a Log Activity submit).
- *
- * Why a separate fetch (not piggy-backing on the parent's lead-list
- * fetch): the lead-list response is intentionally lean — activities
- * are a heavier child collection and should only load when the user
- * actually opens the side panel.
- */
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -30,9 +15,6 @@ type ActivityRow = {
   subject: string | null;
   body: string | null;
   extracted_by_agent: boolean;
-  // WHO performed it (migration 0062 added the columns; nothing recorded an
-  // author before that). Null for every earlier row — rendered as an absence,
-  // never as a guessed name.
   owner_name?: string | null;
   owner_role?: string | null;
 };
@@ -69,8 +51,6 @@ const formatRelative = (iso: string): string => {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
-  // Anything older than 30 days falls back to the canonical absolute date
-  // format used across the rest of the app — "March 5, 2026".
   return formatDate(iso);
 };
 
@@ -90,18 +70,10 @@ export const ActivityTimeline = ({
   contactId?: string;
   refreshKey?: number | string;
   maxRows?: number;
-  /** False when a host card already renders the heading (RecordHistoryCard),
-   *  so the label is not printed twice. */
   showHeader?: boolean;
-  /** Stretch to the container instead of the fixed 280px cap — used where a
-   *  card must height-match a sibling (the Lead's Documents pairing). */
   fill?: boolean;
 }) => {
   const [state, setState] = useState<RemoteState>({ kind: 'loading' });
-  // The server's full count for this anchor, so a capped list can SAY it is
-  // capped. Previously the component asked for 25, printed "25 entries" and
-  // gave no hint a 26th existed — a silent cap, and glaring once it sits in the
-  // same card as a Changes list that states its total.
   const [total, setTotal] = useState<number | null>(null);
 
   useEffect(() => {
@@ -122,8 +94,6 @@ export const ActivityTimeline = ({
         const items = ((resp as { items?: ActivityRow[] })?.items ?? []) as ActivityRow[];
         const reported = (resp as { total?: number })?.total;
         setTotal(typeof reported === 'number' ? reported : null);
-        // Newest first — backend doesn't guarantee order across the union of
-        // anchors, so we sort client-side.
         const sorted = [...items].sort(
           (a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at),
         );
@@ -146,7 +116,6 @@ export const ActivityTimeline = ({
           <p className="text-xs font-medium text-muted-foreground">ACTIVITY TIMELINE</p>
           {state.kind === 'ready' && shown > 0 && (
             <span className="text-xs text-muted-foreground">
-              {/* Never just "25 entries" when there are more — say which 25. */}
               {capped
                 ? `Showing the ${shown} most recent of ${total}`
                 : `${shown} entr${shown === 1 ? 'y' : 'ies'}`}
@@ -209,20 +178,6 @@ export const ActivityTimeline = ({
                       )}
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="capitalize">{row.activity_type}</span>
-                        {/* An agent-extracted row is named for the agent, not for
-                            whichever system actor happened to run it — putting a
-                            person's name on a machine action is the "no fake AI"
-                            line in CLAUDE.md rule 3. Every other row names the
-                            human who recorded it.
-
-                            `owner_role` is returned by the API but not shown: the
-                            frontend has no shared user-role label (LoginModal and
-                            Settings each keep their own list) and a third inline
-                            map here is the duplication rule 12 forbids.
-
-                            Rows with no recorded actor say so plainly rather than
-                            omitting the field, because "we don't know who" and
-                            "nobody" read very differently on an audit surface. */}
                         {row.extracted_by_agent ? (
                           <>
                             <span>·</span>

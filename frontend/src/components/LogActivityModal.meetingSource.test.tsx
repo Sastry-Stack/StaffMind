@@ -1,13 +1,3 @@
-/**
- * Log Activity — Talent Solutions meeting fields (AE ramp, 0113).
- *
- * The ramp scorecard counts meetings by WHERE they came from. Since
- * 2026-12-10 the SERVER sets the source for every Talent Solutions meeting
- * (from the account's MSA and whether we met the person before): the form
- * SHOWS it read-only with why, sends nothing for an Account Executive, and
- * only a Head of Operations / admin may Change (override) it. The fields exist
- * only for a Staffing viewer logging a MEETING; Services posts what it always did.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -26,8 +16,6 @@ vi.mock('@/lib/api/endpoints', () => ({
   Documents: { list: vi.fn().mockResolvedValue([]) },
 }));
 
-// The ONE Staffing lead form is reused, not rebuilt — stub it so the test sees
-// exactly what the modal hands it.
 vi.mock('@/components/staffing/StaffingForms', () => ({
   StaffingLeadDialog: (p: { open: boolean; defaultAccountId?: string; defaultHiringManagerId?: string; defaultDescription?: string }) =>
     p.open ? (

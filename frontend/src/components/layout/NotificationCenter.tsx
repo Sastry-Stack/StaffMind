@@ -7,19 +7,8 @@ import { useRemoteData } from '@/lib/api/useRemoteData';
 import { formatDate } from '@/lib/format';
 import { Notifications as NotificationsApi, type NotificationRecord } from '@/lib/api/endpoints';
 
-// Where should clicking a notification land? First try the linked record
-// (backend uses PLURAL type names — mirrors the Ask-StaffMind citation router).
-// When there's no record link (org-wide Ops escalations, expired approvals,
-// forecast drift, …) fall back to the relevant SURFACE derived from the
-// notification's nature, so every notification is actionable — never a dead
-// click. Always returns a route.
 function notificationHref(n: NotificationRecord): string {
   const { linked_entity_type: type, linked_entity_id: id, title } = n;
-  // A shared SAVED VIEW. The type is prefixed with its grid
-  // (`saved_views:opportunities`) because a view has no page of its own — the
-  // useful destination is the list it belongs to, where it is now waiting
-  // under "Shared with me". Checked before the switch since the id is the
-  // view's, not the grid's.
   if (type?.startsWith('saved_views:')) {
     const grid = type.slice('saved_views:'.length);
     if (['opportunities', 'leads', 'accounts', 'contacts'].includes(grid)) {
@@ -32,26 +21,16 @@ function notificationHref(n: NotificationRecord): string {
       case 'accounts': return `/accounts?account_id=${id}`;
       case 'contacts': return `/contacts?contact_id=${id}`;
       case 'leads': return `/leads?lead_id=${id}`;
-      // A user notification is always "somebody is waiting for a role" —
-      // there is no per-user record page to open, so it lands on the queue
-      // where the admin can actually act. The `?tab=pending` is load-bearing:
-      // /settings/users opens on System Users, which is the ONE tab that
-      // deliberately does not show the person this notification is about.
       case 'users': return '/settings/users?tab=pending';
-      // organizations / unknown record types fall through to the surface router
     }
   }
   const t = (title ?? '').toLowerCase();
-  if (t.startsWith('[ops]')) return '/revenue-attainment'; // coverage/pace/concentration health
+  if (t.startsWith('[ops]')) return '/revenue-attainment';
   if (t.includes('approval')) return '/approvals';
   if (t.includes('forecast')) return '/forecasting';
-  return '/today'; // safe home for anything uncategorised — always clickable
+  return '/today';
 }
 
-// MISSION-001 (F-04) — the bell renders the REAL notification feed
-// (GET /api/v1/notifications) instead of the old hardcoded array.
-// Reads follow the useRemoteData 4-state contract; mark-read mutations
-// are optimistic with rollback on failure (same pattern as Activities).
 
 const channelConfig: Record<string, { icon: typeof Bell; color: string }> = {
   teams: { icon: MessagesSquare, color: 'text-info bg-info/10' },
@@ -59,8 +38,6 @@ const channelConfig: Record<string, { icon: typeof Bell; color: string }> = {
   in_app: { icon: Bell, color: 'text-primary bg-primary/10' },
 };
 
-// "5m ago" style relative timestamp from an ISO string. Falls back to a
-// plain date for anything older than a week; em-dash when missing.
 const relativeTime = (iso: string | null): string => {
   if (!iso) return '—';
   const t = Date.parse(iso);
@@ -78,22 +55,15 @@ const relativeTime = (iso: string | null): string => {
 
 const isUnread = (n: NotificationRecord) => n.status !== 'read';
 
-// Stable empty list so the sync effect below doesn't loop on a fresh
-// array literal every render.
 const NO_ITEMS: NotificationRecord[] = [];
 
-// MISSION-005 — Today's "what changed" card opens this popover directly by
-// dispatching this window event, so the front door never dead-ends at
-// "go find the bell yourself".
 export const OPEN_NOTIFICATION_CENTER_EVENT = 'staffmind:open-notification-center';
 
 export const NotificationCenter = () => {
   const [isOpen, setIsOpen] = useState(false);
   const navigate = useNavigate();
-  // Wraps the bell AND the panel — see the dismiss effect below.
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // Fetched on mount so the badge is live before the panel ever opens.
   const state = useRemoteData(
     ['notifications', 'feed'],
     () => NotificationsApi.list({ limit: 20 }),
@@ -103,7 +73,6 @@ export const NotificationCenter = () => {
   const remoteUnread =
     state.status === 'ok' || state.status === 'partial' ? state.data.unread_count : 0;
 
-  // Local copy for optimistic mark-read mutations; re-synced on refetch.
   const [items, setItems] = useState<NotificationRecord[]>(remoteItems);
   const [unreadCount, setUnreadCount] = useState(remoteUnread);
   useEffect(() => {
@@ -114,11 +83,9 @@ export const NotificationCenter = () => {
   const toggleOpen = () => {
     const next = !isOpen;
     setIsOpen(next);
-    if (next) state.retry(); // refresh the feed every time the panel opens
+    if (next) state.retry();
   };
 
-  // MISSION-005 — external open (Today's open_notifications action). Ref so
-  // the mount-once listener always calls the current retry.
   const retryRef = useRef(state.retry);
   retryRef.current = state.retry;
   useEffect(() => {
@@ -130,37 +97,12 @@ export const NotificationCenter = () => {
     return () => window.removeEventListener(OPEN_NOTIFICATION_CENTER_EVENT, openFromEvent);
   }, []);
 
-  // Escape, and clicking anywhere outside, close the panel.
-  //
-  // WHY THIS IS NOT THE `fixed inset-0` OVERLAY IT USED TO BE
-  // ---------------------------------------------------------
-  // There was a full-screen click-catcher div, and it only worked inside the
-  // top 64px of the window. The header it lives in carries `backdrop-blur-sm`
-  // (AppLayout), and a `backdrop-filter` makes an element the CONTAINING
-  // BLOCK for `position: fixed` descendants — so `inset-0` resolved to the
-  // header's box, not the viewport. Clicking the page below simply missed it.
-  //
-  // AppLayout already documents that `backdrop-blur-sm` creates a stacking
-  // context and traps `z-50`; this is the same property's second consequence,
-  // and the overlay had been quietly broken by it.
-  //
-  // A document listener has no such dependency on where this renders, which
-  // is the point: a dismiss behaviour should not be re-broken by a CSS
-  // property somebody adds to an ancestor three files away.
-  //
-  // `mousedown` rather than `click`: a click fires after mouseup, so clicking
-  // a button elsewhere on the page would run that button's handler and only
-  // then close this — the panel appears to linger through the interaction.
-  //
-  // Bound only while open, so there is no global handler the rest of the time.
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsOpen(false);
     };
     const onPointerDown = (e: MouseEvent) => {
-      // `rootRef` wraps BOTH the bell and the panel, so clicking the bell is
-      // handled by its own toggle rather than being closed here and reopened.
       if (!rootRef.current?.contains(e.target as Node)) setIsOpen(false);
     };
     window.addEventListener('keydown', onKey);
@@ -173,7 +115,6 @@ export const NotificationCenter = () => {
 
   const markRead = async (n: NotificationRecord) => {
     if (!isUnread(n)) return;
-    // Optimistic — flip locally, roll back if the POST fails.
     setItems(prev => prev.map(i =>
       i.id === n.id ? { ...i, status: 'read', read_at: new Date().toISOString() } : i,
     ));
@@ -189,10 +130,6 @@ export const NotificationCenter = () => {
     }
   };
 
-  // Clear one notification. Optimistic like markRead, and it restores the row
-  // IN PLACE on failure rather than appending it — a notification that
-  // reappeared at the bottom of the list after a failed delete would read as
-  // a new one.
   const dismiss = async (n: NotificationRecord) => {
     const index = items.findIndex(i => i.id === n.id);
     const wasUnread = isUnread(n);
@@ -288,12 +225,6 @@ export const NotificationCenter = () => {
                   const Icon = config.icon;
                   const unread = isUnread(notif);
                   const href = notificationHref(notif);
-                  // The row is a DIV wrapping a button, not a button itself.
-                  // It used to be one — which left nowhere to put the per-item
-                  // actions, because a button inside a button is invalid HTML
-                  // and screen readers disagree about what it even is. The
-                  // open-this-notification area stays a real button so it
-                  // keeps its keyboard behaviour.
                   return (
                     <div
                       key={notif.id}
@@ -304,8 +235,6 @@ export const NotificationCenter = () => {
                       <button
                         onClick={() => {
                           void markRead(notif);
-                          // Route to the linked record when there is one;
-                          // otherwise just mark read (no dead navigation).
                           if (href) { setIsOpen(false); navigate(href); }
                         }}
                         className={`flex min-w-0 flex-1 items-start gap-3 p-3 text-left ${
@@ -325,10 +254,6 @@ export const NotificationCenter = () => {
                         </div>
                       </button>
 
-                      {/* Per-item actions. Visible on hover and whenever the
-                          row has keyboard focus — `focus-within` matters: a
-                          hover-only control cannot be reached by keyboard at
-                          all, which would make Clear mouse-only. */}
                       <div className="flex shrink-0 items-center gap-0.5 p-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/notif:opacity-100">
                         {unread && (
                           <button

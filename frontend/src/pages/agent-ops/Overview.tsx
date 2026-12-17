@@ -1,20 +1,3 @@
-/**
- * Agent Ops · Overview — what the agents have run, and what it cost.
- *
- * Reads the real agent registry + AgentDecision telemetry over the selected
- * rolling window. Confidence is never shown (H-3 / F-15 — the score is three
- * uncalibrated constants).
- *
- * This page used to open with a gradient hero: an eyebrow reading "THE AI-NATIVE
- * STAFFMIND", a headline counting "N AI agents on a governed runtime, backed by
- * M specialized capabilities", and a paragraph ending "Every number below is
- * live." It was removed (UAT 2026-08-26) for two reasons. It was a vendor pitch
- * on an operations screen — the audience is an admin checking what ran, not a
- * prospect being sold to. And it asserted more than the page could show: both
- * agents commonly read "0 runs" directly beneath a claim that the numbers were
- * live. Data-first, per rule 10; the metric cards were already saying the same
- * counts without the framing.
- */
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Cpu, Activity as ActivityIcon, UserCheck, DollarSign, ArrowRight } from 'lucide-react';
@@ -49,10 +32,6 @@ const Overview = () => {
 
   return (
     <div className="space-y-6">
-      {/* No picker here. Each usage card carries its OWN period, and the lists
-          below state the period they cover in words, so every number on the page
-          says what it covers rather than depending on one control at the top.
-          The other Agent Ops pages keep their header picker. */}
       <AgentOpsHeader
         title="Agent Ops"
         description="What the agents and capabilities have run, how often, and what it cost."
@@ -67,14 +46,10 @@ const Overview = () => {
 
 const Inner = ({ data, windowDays }: { data: OverviewData; windowDays: number }) => {
   const { registry, telemetry } = data;
-  // One window per card — see useCardWindow.
   const [runsWindow, setRunsWindow] = useCardWindow('runs_window');
   const [costWindow, setCostWindow] = useCardWindow('cost_window');
   const telById = new Map(telemetry.map((t) => [t.agent_id, t]));
 
-  // ADR-009: only 'operator' (Ask StaffMind) + 'researcher' (Analyst) are agents;
-  // everything else is a capability (a legacy FR agent or an embedded skill).
-  // Never claim "N agents run it all".
   const isAgent = (r: AgentRegistryRow) => r.kind === 'operator' || r.kind === 'researcher';
   const agents = registry.filter(isAgent);
   const capabilities = registry.filter((r) => !isAgent(r));
@@ -85,17 +60,7 @@ const Inner = ({ data, windowDays }: { data: OverviewData; windowDays: number })
 
   return (
     <div className="space-y-8">
-      {/* The numbers first — the page opens on the data, not on a pitch. The
-          counts and the cost were always here; they were just wrapped in a hero
-          that asserted more than they showed. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {/* Each card explains its own number, through the shared InfoList:
-            a bold sub-heading and one short line under it, per point. Written as
-            prose first, which turned out to be a wall of text in a 256px
-            tooltip — the same amount of information nobody would read. Every
-            claim is traced to the code, not paraphrased: Agents/Capabilities
-            come from `kind` on the registry entry, Runs and cost from the
-            AgentDecision rows the telemetry service counts. */}
         <MetricCard
           label="Agents"
           value={fmtInt(agents.length)}
@@ -122,16 +87,6 @@ const Inner = ({ data, windowDays }: { data: OverviewData; windowDays: number })
         />
       </div>
 
-      {/* Two cards, two periods. Separate filters mean changing the runs
-          window neither refetches nor rescopes the cost chart, and a failure in
-          one read leaves the other standing.
-
-          Both "More" links go to the Activity feed on purpose: it lists every
-          run AND carries a per-run cost column, so it really is where you find
-          both. There is no separate costs page and this is not the place to
-          invent one — the labels differ because what you go there to read
-          differs. Each link carries its card's period so the destination opens
-          on the same window. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <UsageChartCard
           metric="runs"
@@ -163,11 +118,6 @@ const Inner = ({ data, windowDays }: { data: OverviewData; windowDays: number })
         />
       </div>
 
-      {/* ADR-009: exactly two entries are agents — Ask StaffMind (operator) and the
-          Analyst (researcher). Everything else is a capability they or a service
-          invoke, never a third agent. The distinction is real and load-bearing,
-          so it stays in code; it does not need to be said on screen in runtime
-          vocabulary. */}
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-base font-semibold">Agents</h3>
@@ -199,11 +149,6 @@ const Inner = ({ data, windowDays }: { data: OverviewData; windowDays: number })
                       </div>
                       <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{r.description}</p>
                       <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs">
-                        {/* No runs is an ABSENCE, said in words. It used to render
-                            "0 runs — median", putting an em-dash where a number
-                            belongs, which reads as a broken stat instead of "this
-                            has not run". Same rule as the explained health cards:
-                            no evidence, no number. */}
                         {(tel?.invocations ?? 0) === 0 ? (
                           <span className="text-muted-foreground">No runs in the {windowLabel}</span>
                         ) : (
@@ -223,8 +168,6 @@ const Inner = ({ data, windowDays }: { data: OverviewData; windowDays: number })
         </div>
       </section>
 
-      {/* The focused skills the agents and services invoke (legacy FR agents +
-          embedded LLM skills). Real telemetry; each links into its profile. */}
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-base font-semibold">Capabilities</h3>

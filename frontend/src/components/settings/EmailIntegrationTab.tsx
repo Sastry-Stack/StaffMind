@@ -1,19 +1,3 @@
-/**
- * Settings → Email Integration — where outbound email is configured and PROVED.
- *
- * Two things exist here that did not before:
- *   * the provider form has a home in Settings. It was reachable only from a
- *     banner on the Contacts page, which is a strange place to configure org
- *     email — and the form itself was embedded in that page. Both surfaces now
- *     render the SAME extracted component (rule 12), not two forms.
- *   * "Send test email" exercises the real path — same channel resolution,
- *     audit row and live-data redirect a proposal uses. Until now the only way
- *     to test a provider was to send a customer a proposal, which puts a real
- *     relationship behind a configuration guess.
- *
- * The result is reported honestly: a local mail catcher or a Graph mock says
- * NOT delivered, and why. A green tick that means nothing is worse than none.
- */
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
@@ -135,7 +119,6 @@ export const EmailIntegrationTab = () => {
         )}
       </div>
 
-      {/* ── Prove it ── */}
       <div className="space-y-3 rounded-xl border border-border bg-card p-6 shadow-card">
         <div className="flex items-start justify-between gap-3">
           <div>

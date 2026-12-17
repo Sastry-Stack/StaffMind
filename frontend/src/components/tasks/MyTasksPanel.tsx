@@ -1,18 +1,3 @@
-/**
- * My Tasks / Next Steps — the daily follow-through loop.
- *
- * The Scribe auto-creates tasks from meeting commitments and reps add their
- * own next-steps; this is where they WORK them: see what's overdue / due
- * today / coming up, tick them done, push a due date, reopen a mistake, and
- * add a next step on the fly. Manual on top of autonomy.
- *
- * Two modes:
- *   - default: the signed-in user's open tasks across all their deals.
- *   - deal-scoped (opportunityId set): just this deal's tasks, and new tasks
- *     are pre-attached to it (used inside the Deal Workspace).
- *
- * Pure CRUD against /action-items — no mock, production-real.
- */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -37,7 +22,6 @@ type Task = {
   due_date: string | null;
   opportunity_id: string | null;
   lead_id: string | null;
-  /** Talent Solutions (0118) links, and what the task hangs off in words. */
   requirement_id: string | null;
   account_id: string | null;
   contact_id: string | null;
@@ -60,7 +44,6 @@ const toTask = (r: Record<string, unknown>): Task => ({
   status: String(r.status ?? 'open'),
 });
 
-/** Talent Solutions: what a task can be attached to (2026-12-11, 0118). */
 type StaffingAnchor = 'lead' | 'requirement' | 'account' | 'contact';
 const STAFFING_ANCHORS: { key: StaffingAnchor; label: string; field: string }[] = [
   { key: 'lead', label: 'Lead', field: 'lead_id' },
@@ -68,7 +51,6 @@ const STAFFING_ANCHORS: { key: StaffingAnchor; label: string; field: string }[] 
   { key: 'account', label: 'Account', field: 'account_id' },
   { key: 'contact', label: 'Contact', field: 'contact_id' },
 ];
-/** Where a Staffing task's record opens. */
 const staffingTaskHref = (t: Task): string | null => {
   if (t.requirement_id) return `/requirements?requirement_id=${t.requirement_id}`;
   if (t.lead_id) return `/leads?lead_id=${t.lead_id}`;
@@ -83,9 +65,6 @@ const ANCHOR_WORD: Record<string, string> = {
 type Bucket = 'overdue' | 'today' | 'upcoming' | 'none';
 const bucketOf = (due: string | null): Bucket => {
   if (!due) return 'none';
-  // "Overdue / Due today / Upcoming" is measured against the USER's calendar
-  // day in their timezone — NOT the UTC day (toISOString) — so a task due today
-  // isn't shown overdue at 11pm just because it's already tomorrow in UTC.
   const t = localTodayISO();
   if (due < t) return 'overdue';
   if (due === t) return 'today';
@@ -100,17 +79,9 @@ const BUCKET_META: Record<Bucket, { label: string; tone: string }> = {
 };
 
 export type MyTasksPanelProps = {
-  /** Deal-scoped mode: show + create tasks for this opportunity only. */
   opportunityId?: string;
-  /** Called after any change, so a parent can refresh related views. */
   onChanged?: () => void;
-  /** Offer "Add next step". Off for Talent Solutions (2026-12-11): its
-   *  deal / lead pickers read Services records that Staffing cannot reach.
-   *  Completing, rescheduling and reopening stay. */
   allowCreate?: boolean;
-  /** Talent Solutions mode (2026-12-11): a new task attaches to a lead,
-   *  opportunity, account or contact - each picker listing Staffing records
-   *  only - and each task names what it is attached to. */
   staffing?: boolean;
 };
 
@@ -121,17 +92,13 @@ export const MyTasksPanel = ({ opportunityId, onChanged, allowCreate = true, sta
   const [showCompleted, setShowCompleted] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
-  // Add-form state
   const [adding, setAdding] = useState(false);
   const [newDesc, setNewDesc] = useState('');
   const [newDue, setNewDue] = useState('');
   const guard = useFieldGuard<'desc' | 'anchor'>();
   const [newDeal, setNewDeal] = useState(opportunityId ?? '');
-  // Un-scoped mode only: a next step can anchor to a deal OR an in-flight
-  // lead (the API accepts either; leads were previously unreachable here).
   const [anchorType, setAnchorType] = useState<'deal' | 'lead'>('deal');
   const [newLead, setNewLead] = useState('');
-  // Talent Solutions: which kind of record, and the picked one.
   const [sAnchor, setSAnchor] = useState<StaffingAnchor>('lead');
   const [sAnchorId, setSAnchorId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -233,7 +200,6 @@ export const MyTasksPanel = ({ opportunityId, onChanged, allowCreate = true, sta
       }
       return;
     }
-    // Deal-scoped mode always anchors to the deal; otherwise honor the toggle.
     const anchorToLead = !opportunityId && anchorType === 'lead';
     const dealId = opportunityId ?? newDeal;
     if (anchorToLead) {
@@ -332,7 +298,6 @@ export const MyTasksPanel = ({ opportunityId, onChanged, allowCreate = true, sta
             />
             {staffing && (
               <>
-                {/* Talent Solutions: a lead, opportunity, account or contact. */}
                 <div className="flex overflow-hidden rounded-md border border-input" data-testid="task-anchor-kind">
                   {STAFFING_ANCHORS.map((a) => (
                     <button
@@ -363,7 +328,6 @@ export const MyTasksPanel = ({ opportunityId, onChanged, allowCreate = true, sta
             )}
             {!opportunityId && !staffing && (
               <>
-                {/* Anchor toggle — a next step attaches to a deal OR a lead. */}
                 <div className="flex overflow-hidden rounded-md border border-input">
                   {(['deal', 'lead'] as const).map((t) => (
                     <button
@@ -432,11 +396,6 @@ export const MyTasksPanel = ({ opportunityId, onChanged, allowCreate = true, sta
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm">{t.description}</p>
-                      {/* Only when it actually goes somewhere: on the Deal
-                          Workspace this panel is scoped to ONE deal, so every
-                          task's deal is the page the user is already on — the
-                          link navigated to the same URL and visibly did
-                          nothing, which reads as broken. */}
                       {staffing && t.anchor_label && (
                         staffingTaskHref(t) ? (
                           <Link to={staffingTaskHref(t)!} className="text-xs text-primary hover:underline"
@@ -471,10 +430,6 @@ export const MyTasksPanel = ({ opportunityId, onChanged, allowCreate = true, sta
                         />
                       </div>
                     )}
-                    {/* Explicit, labelled action — the previous control was a
-                        bare hollow circle whose meaning lived in a tooltip, and
-                        users didn't find it. Same [✓ Done] button the Today
-                        commitment cards use (one pattern, every surface). */}
                     {!showCompleted ? (
                       <Button
                         size="sm"

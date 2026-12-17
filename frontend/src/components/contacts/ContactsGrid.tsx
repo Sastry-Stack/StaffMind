@@ -1,12 +1,3 @@
-/**
- * ContactsGrid — the clean Contacts listing on the shared enterprise grid.
- * Server-driven keyword + column sort + a Created date-range quick-filter +
- * CSV export, PLUS row selection with a bulk "Assign owner" action (the one
- * contact workflow that mutates data). Row → the grand Contact detail (onOpen).
- *
- * This replaces the old client-side table that capped at 200 rows — the grid
- * now pages on the server (no client-side row caps).
- */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UserPlus2, Loader2, ExternalLink, Pencil, Trash2 } from 'lucide-react';
@@ -35,8 +26,6 @@ import { useAuth } from '@/contexts/AuthContext';
 
 type Row = {
   id: string;
-  // Nullable since 0075 — a migrated contact may carry only a last name, or
-  // only an email. `fullName` below falls back so a row never reads "null".
   first_name: string | null;
   last_name: string | null;
   email: string;
@@ -47,9 +36,6 @@ type Row = {
   account_open_opps?: number;
   account_won_opps?: number;
   account_lost_opps?: number;
-  /** Resolved through the OWNING ACCOUNT — contacts have no region column of
-   *  their own (models/contact.py). Null for an unparented contact, which is
-   *  why the cell must show a dash and not invent a region. */
   region_name: string | null;
   created_at: string | null;
   last_activity_at: string | null;
@@ -58,20 +44,6 @@ type Row = {
 const fullName = (r: Row) =>
   `${r.first_name ?? ''} ${r.last_name ?? ''}`.trim() || r.email || 'Unnamed contact';
 
-/**
- * Two-field name editor for the grid cell.
- *
- * A real component with real state, NOT a render-prop closure mutated on blur.
- * The first cut did the latter and silently did nothing on Save, for two
- * reasons that hid each other:
- *   1. `onMouseDown={preventDefault}` on the Save button (there to stop the
- *      cell losing focus) also stopped the inputs from BLURRING — so the
- *      onBlur handlers that captured what you typed never ran.
- *   2. The closure object was rebuilt on every re-render of the render prop,
- *      so anything it had captured was thrown away anyway.
- * The commit therefore carried the ORIGINAL name, the cell's
- * unchanged-saves-nothing rule matched, and it closed without a request.
- */
 const NameEditor = ({ first, last, onCommit }: {
   first: string; last: string; onCommit: (packed: string) => void;
 }) => {
@@ -91,8 +63,6 @@ const NameEditor = ({ first, last, onCommit }: {
       <button
         type="button"
         aria-label="Save name"
-        // Keeps the cell from closing on focus loss before the click lands.
-        // Safe now: the values come from state, not from a blur handler.
         onMouseDown={(e) => e.preventDefault()}
         onClick={submit}
         className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs font-medium hover:bg-accent"
@@ -103,9 +73,6 @@ const NameEditor = ({ first, last, onCommit }: {
   );
 };
 
-/** Unpack the JSON the name editor carries. Falls back to the row (or empty
- *  strings) rather than throwing — a malformed value should degrade to an
- *  editable pair, never blow up a grid cell. */
 const safeName = (packed: string, row: Row | null): { first: string; last: string } => {
   try {
     const o = JSON.parse(packed) as { first?: unknown; last?: unknown };
@@ -118,8 +85,6 @@ const safeName = (packed: string, row: Row | null): { first: string; last: strin
   }
 };
 
-// Bulk owner-assign bar — loads the user directory on first open, then applies
-// the chosen owner to every selected contact via the existing bulk endpoint.
 const BulkAssignOwner = ({ keys, clear, onDone }: {
   keys: string[]; clear: () => void; onDone: () => void;
 }) => {
@@ -130,12 +95,9 @@ const BulkAssignOwner = ({ keys, clear, onDone }: {
 
   useEffect(() => {
     let cancelled = false;
-    // A rep is correctly denied the full directory (sales_manager+ gated);
-    // suppressErrorToast keeps that anticipated 403 from popping a scary
-    // "Permission denied" toast — the owner select just stays empty for them.
     UsersApi.directory(undefined, { suppressErrorToast: true })
       .then((list) => { if (!cancelled) setDir(list ?? []); })
-      .catch(() => { /* directory optional; select stays empty */ });
+      .catch(() => { });
     return () => { cancelled = true; };
   }, []);
 
@@ -201,11 +163,6 @@ const EMAIL_CONTAINS_TEXT_FACET = {
   summarize: (v: string) => `contains “${v}”`,
 };
 const ACCOUNT_MULTI_FACET = {
-  // SEARCHABLE multi-select, not a checklist: an org has thousands of
-  // accounts, so the list has to be searched. Filters by ID rather than name
-  // because two companies can share a fragment - "Ridge" matches Ridgeline
-  // AND Ridgeway, which quietly widens the answer. The picker's own search box
-  // is what replaced the old "contains" input.
   key: 'account_id',
   label: 'Account',
   options: [],
@@ -224,61 +181,30 @@ const ACCOUNT_MULTI_FACET = {
 
 export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
   onOpen: (id: string) => void;
-  /** External bump (e.g. after a create) to force a refetch. */
   reloadSignal?: number;
-  /** Deep-link filter — show only this account's contacts (from an account's "View all"). */
   accountId?: string;
 }) => {
-  // Bumps to force a grid refetch after a bulk mutation lands.
   const [reloadKey, setReloadKey] = useState(0);
   const { user } = useAuth();
   const canDelete = isManagerPlus(user?.role);
-  // Contacts have their own write set server-side (CONTACT_WRITE_ROLES adds
-  // Marketing + Pre-Sales to the pipeline roles). Gating on it stops a
-  // read-only role seeing a pencil the server would refuse.
   const canWrite = canWriteContacts(user?.role);
-  // Every grid-local mutation below only refetches THIS grid's own query —
-  // invalidate the page-level ['contacts','list'] query too, or the header
-  // count / filter chips go stale (found live).
   const invalidateContacts = useInvalidateEntity('contacts');
-  // Row-action "Edit details" — the SAME ContactEditDrawer the record page
-  // uses, so a manager can fix a field without leaving the grid.
   const [editingContactId, setEditingContactId] = useState<string | null>(null);
-  // Owner filter — fetched once for the Filters picker. No facet existed on
-  // this grid before; Owner is the only one configured, so it's the default-
-  // visible facet (EntityGrid shows facets[0] by default).
   const [filterOwners, setFilterOwners] = useState<UserDirectoryItem[]>([]);
   useEffect(() => {
-    // A rep is correctly denied the full directory (sales_manager+ gated);
-    // suppressErrorToast keeps that anticipated 403 from popping a scary
-    // "Permission denied" toast — the filter just stays empty for them.
     UsersApi.directory(undefined, { suppressErrorToast: true })
       .then(setFilterOwners)
-      .catch(() => { /* owner filter stays empty */ });
+      .catch(() => { });
   }, []);
-  // Region filter — the ONE shared facet (rule 12). On contacts it narrows on
-  // the OWNING ACCOUNT's region, which is exactly what the Region column shows.
   const { facet: REGION_FACET } = useRegionFacet();
   const OWNER_FACET = {
     key: 'owner_user_id',
     label: 'Owner',
     options: filterOwners.map((u) => ({ value: u.id, label: u.full_name })),
   };
-  // The Account filter is `ACCOUNT_MULTI_FACET` above — one searchable
-  // multi-select serving BOTH the toolbar and the column funnel. It
-  // replaced a single-select `EntityPickerFacet` on the same `account_id`
-  // key on 2026-11-18: with the column filter also pointed at that key,
-  // the two were the same filter rendered twice, and the toolbar showed
-  // both.
 
-  // Inline edit (safe scalars): title / email / phone via the existing
-  // PATCH /contacts/{id}. Owner-or-manager enforced server-side; a refused
-  // edit surfaces the 403 honestly. Email format is validated by the backend
-  // (EmailStr) — a bad address comes back as a clear 422, never saved.
   const saveName = async (contactId: string, packed: string) => {
     const { first, last } = safeName(packed, null);
-    // Both are min_length=1 server-side; an empty box is a slip, not a request
-    // to erase someone's name, so it never leaves the client.
     if (!first.trim() || !last.trim()) {
       toast.error('A contact needs both a first and last name.');
       throw new Error('name required');
@@ -292,15 +218,11 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
       invalidateContacts();
     } catch (err) {
       toast.error(formatApiError(err, 'Rename failed'));
-      throw err;  // keeps the cell open + red — see the inline-edit contract
+      throw err;
     }
   };
 
   const patchField = async (contactId: string, field: 'title' | 'email' | 'phone', v: string) => {
-    // email is NOT NULL on the model — an empty value can't clear it.
-    // THROW rather than return: a bare return closed the editor and put the
-    // address back, so the toast described a cell that had already reverted.
-    // Throwing keeps it open and red with the empty box the user must fill.
     if (field === 'email' && !v) {
       toast.error('A contact needs an email — enter a new address instead of clearing it.');
       throw new Error('email required');
@@ -312,17 +234,10 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
       invalidateContacts();
     } catch (err) {
       toast.error(formatApiError(err, 'Update failed'));
-      // Rethrow so the cell STAYS OPEN and turns red with what was typed
-      // still in it (InlineEditCell.settle). Swallowing here closed the editor
-      // and reverted the value, leaving a toast that pointed at a cell no
-      // longer showing the rejected input — nothing the user could act on.
       throw err;
     }
   };
 
-  // Per-row lifecycle. Contacts have no active/inactive state, so no
-  // deactivate (mirrors the Contact detail page); delete = admin-only
-  // soft-delete via the shared bulk endpoint applied to a single id.
   const rowActions = (r: Row, ctx: { refetch: () => void }): RowAction[] => {
     const actions: RowAction[] = [
       { key: 'open', label: 'Open contact', icon: ExternalLink, run: () => onOpen(r.id) },
@@ -354,8 +269,6 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
   const columns: Column<Row>[] = [
     {
       key: 'name', header: 'Name', sortKey: 'name', filterKey: 'name_contains',
-      // Widened to show the whole name. These columns are the thing a person
-      // scans a list for, and they were the ones being cut.
       exportField: ['first_name', 'last_name'], maxWidthPx: 340,
       cell: (r) => {
         const display = (
@@ -363,13 +276,6 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
             {fullName(r) || '—'}
           </span>
         );
-        // TWO inputs, not one. A person's name is first_name + last_name on the
-        // model, and splitting a typed string on whitespace guesses wrong the
-        // moment someone is "van der Berg" or "Maria del Carmen Sanchez" — it
-        // would silently file people under the wrong surname. The cell editor
-        // carries a single value, so the pair travels as JSON and is unpacked
-        // on save; the pencil, the red-on-refusal state and the
-        // unchanged-saves-nothing rule all still come from the shared cell.
         return canWrite ? (
           <InlineEditCell
             ariaLabel="contact name"
@@ -388,15 +294,10 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
       ? <Link to={`/accounts?account_id=${r.account_id}`} onClick={(e) => e.stopPropagation()} className="text-primary hover:underline" title={r.account_name}>{r.account_name}</Link>
       : (r.account_name || '—')) },
     {
-      // Same visibility defaults as the Accounts / Opportunities Region
-      // columns. Display-only: a contact's region is its ACCOUNT's, so it is
-      // changed by moving the account, never from here.
       key: 'region', header: 'Region', hideBelow: 'xl', defaultHidden: true,
       filterKey: 'region_id', exportField: 'region_name', maxWidthPx: 180,
       cell: (r) => r.region_name || '—',
     },
-    // Account deal tallies (2026-08-04) — the business behind this person:
-    // the linked account's open / won / lost opportunity counts.
     {
       key: 'accountDeals', header: 'Account Deals', hideBelow: 'lg',
       exportField: ['account_open_opps', 'account_won_opps', 'account_lost_opps'],
@@ -412,8 +313,6 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
     },
     {
       key: 'title', header: 'Title', sortKey: 'title', hideBelow: 'lg', exportField: 'title', maxWidthPx: 200,
-      // Same write gate as Name — these three showed their pencil to every
-      // role, including ones the server refuses.
       cell: (r) => (canWrite ? (
         <InlineEditCell
           ariaLabel="title" value={r.title} display={r.title || '—'}
@@ -423,8 +322,6 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
     },
     {
       key: 'email', header: 'Email', sortKey: 'email', filterKey: 'email_contains', exportField: 'email', maxWidthPx: 220,
-      // Same write gate as Name — these three showed their pencil to every
-      // role, including ones the server refuses.
       cell: (r) => (canWrite ? (
         <InlineEditCell
           type="email" ariaLabel="email" value={r.email} display={r.email || '—'}
@@ -434,8 +331,6 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
     },
     {
       key: 'phone', header: 'Phone', hideBelow: 'xl', exportField: 'phone',
-      // Same write gate as Name — these three showed their pencil to every
-      // role, including ones the server refuses.
       cell: (r) => (canWrite ? (
         <InlineEditCell
           ariaLabel="phone" value={r.phone} display={r.phone || '—'}
@@ -447,18 +342,11 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
     { key: 'last', header: 'Last Activity', hideBelow: 'lg', defaultHidden: true, exportField: 'last_activity_at', cell: (r) => (r.last_activity_at ? formatDateTime(r.last_activity_at) : '—') },
   ];
 
-  // ONE mapping from grid filter state to contacts API params — shared by the
-  // page fetch and the export so they can never diverge (rule 12).
   const toApiParams = ({ q, sort, order, dateFrom, dateTo, facets }: GridFilterState) => ({
     q: q || undefined, sort, order,
     date_from: dateFrom || undefined, date_to: dateTo || undefined,
-    // The accountId PROP (deep-link scoping) always wins over the interactive
-    // Account facet — the facet is only ever offered when there's no prop to
-    // conflict with (see `facets` on the grid below).
     account_id: accountId || facets.account_id || undefined,
     owner_user_id: facets.owner_user_id || undefined,
-    // Per-column text filters. Each narrows ONE column; `q` above spans
-    // first name, last name, email and title together.
     name_contains: facets.name_contains || undefined,
     email_contains: facets.email_contains || undefined,
     account_contains: facets.account_contains || undefined,
@@ -472,9 +360,6 @@ export const ContactsGrid = ({ onOpen, reloadSignal = 0, accountId }: {
       columns={columns}
       defaultSort={{ key: 'created', order: 'desc' }}
       dateRangeLabel="Created"
-      // No Region facet in the single-account case, for the same reason the
-      // Account facet is absent: every contact under one account shares that
-      // account's region, so the filter could only return all rows or none.
       facets={accountId
         ? [OWNER_FACET, NAME_CONTAINS_TEXT_FACET, EMAIL_CONTAINS_TEXT_FACET]
         : [OWNER_FACET, NAME_CONTAINS_TEXT_FACET, EMAIL_CONTAINS_TEXT_FACET, ACCOUNT_MULTI_FACET, REGION_FACET]}

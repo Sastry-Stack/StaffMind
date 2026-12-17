@@ -1,15 +1,3 @@
-/**
- * Living Timeline — collapsed to the 3 most recent events by default.
- *
- * Everything merges into this one stream (activities, proposal versions, AI
- * actions, approvals, contract events, risk assessments), so on a busy deal it
- * grew without bound and pushed the rest of the workspace off the screen.
- *
- * The rule that matters beyond "show 3": the collapse must never read as the
- * whole history. The control names the number hidden, and expanding shows the
- * complete stream — a silent truncation on a revenue record is worse than a
- * long list, because a reviewer cannot tell what they are not seeing.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -28,7 +16,6 @@ const ev = (n: number) => ({
   ref: { type: 'activity', id: `a-${n}` },
 });
 
-/** A ready `useRemoteData` state — the component takes it as a prop. */
 const okState = (count: number) =>
   ({
     status: 'ok',
@@ -96,15 +83,6 @@ describe('Living Timeline — default collapse', () => {
   });
 });
 
-/**
- * Buying-committee engagement badge.
- *
- * Reported 2026-07-28: "what is this cold" — the badge printed the raw domain
- * token, so a user could not tell what it meant, and it collapsed two very
- * different situations into one word: never contacted on this deal at all
- * (last_touch_days null) versus contacted but going stale. On the reported card
- * both contacts were the FIRST case, which is the alarming one.
- */
 import { committeeEngagementBadge } from './DealDetail';
 
 describe('committee engagement badge', () => {

@@ -1,9 +1,3 @@
-/**
- * BookmarksMenu — the top-nav quick-access dropdown for a user's pinned
- * records. Star trigger (badge = count) → grouped list; click navigates to the
- * record. Shares the useBookmarks cache with every BookmarkToggle, so pinning
- * anywhere updates this menu live. Honest empty state when nothing's pinned.
- */
 import { useNavigate } from 'react-router-dom';
 import { Star, Building2, User, Zap, Target, X } from 'lucide-react';
 import {

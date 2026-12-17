@@ -1,20 +1,8 @@
-/**
- * "found by Researcher · via Exa, SEC EDGAR and Claude · Researched when
- * the account was added, Thursday 29 October at 18:40 · 16 sources · Spent on
- * this company this month: $0.84 (Exa $0.52, Claude $0.32); counts toward its
- * cost of acquisition".
- *
- * The money is leadership only, and the SERVER decides that: a rep's line
- * arrives with `spend: null` and ends at the source count. This component just
- * renders what it gets — it never decides who may see money.
- */
 import type { BriefKind, ResearchedLine as Line } from '@/lib/api/endpoints';
 
 import { joinAnd, longWhen, money, triggerPhrase } from './format';
 
 export const ResearchedLine = ({ line, kind = 'accounts' }: {
-  /** Carries `run_id`, the done run it describes (no AI-labelled element
-   *  without a run reference). */
   line: Line;
   kind?: BriefKind;
 }) => {

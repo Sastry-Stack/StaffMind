@@ -1,14 +1,3 @@
-/**
- * The Requirement detail page's layout.
- *
- * Every role has its own card — title, type, seat counts, dates, skills, team
- * and its Edit role / Team / Delete role buttons — a requirement's only role
- * included (owner decision 2026-12-08: the roles stay separate from the
- * engagement's top card).
- *
- * There is no Submittals & client interviews section — every step is logged
- * and read on its position in the Positions table (owner decision 2026-12-08).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -17,8 +6,6 @@ import { MemoryRouter } from 'react-router-dom';
 const { getRequirement } = vi.hoisted(() => ({ getRequirement: vi.fn() }));
 vi.mock('@/lib/api/endpoints', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  // Every other call on these objects resolves to an empty answer: the test
-  // is about layout, not about the lists around it.
   const stub = (overrides: Record<string, unknown>) =>
     new Proxy(overrides, {
       get: (t, k: string) => (k in t ? t[k] : vi.fn().mockResolvedValue({ items: [], total: 0 })),
@@ -29,7 +16,6 @@ vi.mock('@/lib/api/endpoints', async (importOriginal) => {
     StaffingScreens: stub({ timeline: vi.fn().mockResolvedValue([]) }),
   };
 });
-// The signed-in user; a test may switch the role (reset in beforeEach).
 const authUser = { id: 'owner-1', role: 'account_manager' };
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: authUser }),
@@ -157,25 +143,19 @@ describe('Requirement detail layout', { timeout: 15000 }, () => {
     expect(heads).toEqual(['#', 'Interview status', 'Closed on', 'Start → end', 'Note', 'Outcome']);
     expect(screen.getByTestId('position-status-1')).toHaveTextContent('Second round interview completed');
     expect(screen.getByTestId('position-status-2')).toHaveTextContent('Not started');
-    // A decided seat names its result instead of "Not started".
     expect(screen.getByTestId('position-status-3')).toHaveTextContent('No interview steps logged - Won');
     expect(screen.getByTestId('position-status-4')).toHaveTextContent('First round interview completed - Lost');
-    // The arrow opens the full story, oldest first.
     fireEvent.click(screen.getByTestId('position-history-toggle-1'));
     const steps = [...screen.getByTestId('position-history-1').querySelectorAll('li')].map((li) => li.textContent ?? '');
     expect(steps[0]).toContain('First round interview completed');
     expect(steps[1]).toContain('Second round interview completed');
-    // ...each with the moment it was entered (2026-12-10).
     expect(steps[1]).toMatch(/logged Dec 8, 2026, \d{1,2}:\d{2} [AP]M/);
-    // An interview step is the seat itself — no head count on it.
     expect(steps.join(' ')).not.toContain('candidate');
-    // The icon opens the status popup with the position filled in.
     fireEvent.click(screen.getByTestId('position-update-2'));
     expect(await screen.findByTestId('role-event-position')).toHaveValue('Position 2');
   });
 
   it('turns the role stage amber when its open positions are not all there', async () => {
-    // Role at Interviewing: position 1 is interviewing, position 2 has nothing yet.
     getRequirement.mockResolvedValue(requirement([role({ position_ids: ['pos-1', 'pos-2'] })], SEATS.slice(0, 2)));
     mount();
     const current = await screen.findByTestId('role-stage-current-1');
@@ -187,19 +167,15 @@ describe('Requirement detail layout', { timeout: 15000 }, () => {
   });
 
   it('turns every stage still holding SOME of the open positions amber, not a tick (2026-12-10)', async () => {
-    // Role at Interviewing: position 1 is interviewing, position 2 still sourcing.
     getRequirement.mockResolvedValue(requirement([role({ position_ids: ['pos-1', 'pos-2'] })], SEATS.slice(0, 2)));
     mount();
     await screen.findByTestId('role-stage-current-1');
     const sourcing = screen.getByTestId('role-stage-step-1-sourcing');
     expect(sourcing).toHaveAttribute('data-uneven', 'true');
     expect(sourcing).not.toHaveAttribute('data-done');
-    // A stage BETWEEN the furthest-behind position and the role's stage holds
-    // no position, but one position has not been through it: amber, not a tick.
     const submitted = screen.getByTestId('role-stage-step-1-submitted');
     expect(submitted).toHaveAttribute('data-uneven', 'true');
     expect(submitted).not.toHaveAttribute('data-done');
-    // A passed stage holding no position keeps its tick.
     expect(screen.getByTestId('role-stage-step-1-open')).toHaveAttribute('data-done', 'true');
   });
 
@@ -217,7 +193,6 @@ describe('Requirement detail layout', { timeout: 15000 }, () => {
     const tracker = await screen.findByTestId('role-stage-1');
     expect(screen.queryByRole('button', { name: /Move to/ })).toBeNull();
     expect(tracker.querySelector('button')).toBeNull();
-    // Update status sits in the Outcome cell beside Won / Lost.
     const update = screen.getByTestId('position-update-1');
     const cell = update.closest('td') as HTMLElement;
     expect(cell).toHaveTextContent('Won');
@@ -228,21 +203,18 @@ describe('Requirement detail layout', { timeout: 15000 }, () => {
     mount();
     const current = await screen.findByTestId('role-stage-current-1');
     const tracker = screen.getByTestId('role-stage-1');
-    // "4" on Interviewing read as "4 positions interviewing": no circle holds a digit.
     const circles = [current, ...tracker.querySelectorAll('[data-testid^="role-stage-step-1-"]')];
     expect(circles).toHaveLength(6);
     for (const c of circles) {
       expect(c.textContent ?? '').not.toMatch(/d/);
       expect(c.querySelector('svg')).not.toBeNull();
     }
-    // Done steps are ticked; the stage names stay as text under the circles.
     expect(screen.getByTestId('role-stage-step-1-open')).toHaveAttribute('data-done', 'true');
     expect(screen.getByTestId('role-stage-step-1-offer')).not.toHaveAttribute('data-done');
     expect(tracker).toHaveTextContent('Interviewing');
   });
 });
 
-/** "Needs your attention" alerts open the exact item, outlined (2026-12-11). */
 describe('Opened from an alert', { timeout: 15000 }, () => {
   const inDays = (n: number) => {
     const d = new Date(); d.setDate(d.getDate() + n);
@@ -291,8 +263,6 @@ describe('Opened from an alert', { timeout: 15000 }, () => {
   });
 });
 
-/** Account / hiring manager / lead names link only when the viewer may open
- *  that page - a recruiter cannot, so they read as plain names (2026-12-11). */
 describe('Record names on the opportunity', { timeout: 15000 }, () => {
   const withLead = () => ({ ...requirement([role({})]), lead_id: 'lead-1', lead_subject: 'Contractor program lead' });
 

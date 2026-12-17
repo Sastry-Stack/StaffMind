@@ -1,30 +1,3 @@
-/**
- * ApprovalDecisionDialog — the ONE place an approval decision is confirmed and
- * its reason captured (CLAUDE.md rule 12; 005 §6 anti-rubber-stamp).
- *
- * A governed decision is the last human checkpoint before something executes —
- * a proposal reaches a customer, an intent runs through the engine. Two things
- * follow from that, and this component owns both so no surface can skip them:
- *
- *   1. NOTHING DECIDES ON ONE CLICK. The confirm step is the pause that makes a
- *      decision a decision. Today used to approve and send straight from the
- *      queue card, which is precisely the rubber-stamp the approval exists to
- *      prevent.
- *   2. EVERY DECISION SAYS WHY — approvals included (2026-08-12, at the org's
- *      request). A rejection has to tell whoever prepared the work what to
- *      change; "Declined" alone sends them back with nothing. An approval is
- *      the one that authorised an irreversible act, so months later "who let
- *      this go out, and on what basis?" has to have an answer in the ledger.
- *      Requiring a sentence is also the friction that makes a reviewer look:
- *      you cannot write the basis for a decision you did not make.
- *
- * A `cancel` takes no note — withdrawing your own request is not a judgement
- * anyone else has to act on.
- *
- * Surface-specific content (the original rationale, staged edits, supporting
- * evidence) goes in `children`, so the Approvals page keeps its richer body
- * while both surfaces share these rules rather than re-deriving them.
- */
 import { useEffect, useState, type ReactNode } from 'react';
 
 import {
@@ -59,18 +32,12 @@ export const ApprovalDecisionDialog = ({
   open: boolean;
   kind: DecisionKind;
   onClose: () => void;
-  /** Receives the trimmed note — '' when the kind takes no note. Throwing
-   *  leaves the dialog OPEN so the reviewer can read the error and retry
-   *  without retyping their rationale. */
   onConfirm: (note: string) => Promise<void> | void;
-  /** What is being decided (request type, card title). */
   title: ReactNode;
-  /** What confirming will actually do — spell out irreversibility here. */
   description: ReactNode;
   confirmLabel: string;
   noteLabel?: string;
   notePlaceholder?: string;
-  /** Approvals' body carries evidence upload + edit preview and needs room. */
   wide?: boolean;
   children?: ReactNode;
 }) => {
@@ -78,8 +45,6 @@ export const ApprovalDecisionDialog = ({
   const [busy, setBusy] = useState(false);
   const guard = useFieldGuard<'note'>();
 
-  // A reopened dialog must never carry the previous decision's rationale —
-  // pasting one rejection's reason onto the next one is worse than blank.
   useEffect(() => {
     if (open) {
       setNote('');
@@ -88,17 +53,12 @@ export const ApprovalDecisionDialog = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Both real decisions carry a rationale; only `cancel` is exempt. The policy
-  // lives HERE rather than at each call site, so a new surface cannot quietly
-  // ship a laxer version of the same decision.
   const takesNote = kind !== 'cancel';
   const needsNote = takesNote;
 
   const run = async () => {
     const trimmed = note.trim();
     if (needsNote && !trimmed) {
-      // Through the ONE refusal mechanism: toast + the field marked, named and
-      // focused, so "why can't I submit" is never a hunt.
       guard.block(
         'note',
         kind === 'reject'
@@ -113,7 +73,6 @@ export const ApprovalDecisionDialog = ({
       await onConfirm(trimmed);
       onClose();
     } catch {
-      // Stay open. The caller surfaces the error; the typed rationale survives.
     } finally {
       setBusy(false);
     }
@@ -168,9 +127,6 @@ export const ApprovalDecisionDialog = ({
           <Button
             variant={kind === 'reject' ? 'destructive' : 'default'}
             onClick={run}
-            // Deliberately NOT disabled on an empty reason: a greyed-out button
-            // explains nothing. Clicking it routes through the guard, which
-            // says what is missing and puts the cursor in the field.
             disabled={busy}
           >
             {busy ? 'Saving…' : confirmLabel}

@@ -1,10 +1,3 @@
-/**
- * People we know there: our contacts at the company, each with the band their
- * own relationship-health score gives (the score is the contact's; this card
- * never computes a second one), then the leaders research names who are not
- * in our records yet — each with Add as a contact, which opens the ONE shared
- * contact quick-create prefilled with the name, title and this account.
- */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -17,12 +10,9 @@ import { SourceLink } from './SourceLink';
 
 export const PeopleWeKnowCard = ({ people, found = [], accountId, accountName, onAdded }: {
   people: BriefPerson[];
-  /** People research found who are not among our contacts. */
   found?: BriefPersonFound[];
-  /** The account a found person is added to (Add as a contact needs it). */
   accountId?: string;
   accountName?: string;
-  /** After a found person becomes a contact (the brief refetches). */
   onAdded?: () => void;
 }) => {
   const [adding, setAdding] = useState<BriefPersonFound | null>(null);

@@ -1,17 +1,9 @@
-/**
- * Pieces the three AE-ramp blocks share: the type chips, a segmented switch,
- * and the not-loaded states. Every figure these blocks print was computed by
- * the server (`staffing_ramp_service` over the Formula Library); nothing here
- * does arithmetic on an amount — it only prints it.
- */
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Panel } from '@/components/staffing/StaffingUI';
 import { fmtMoney } from '@/components/staffing/staffingMoney';
 import type { RemoteState } from '@/lib/api/useRemoteData';
 
-/** The four requirement types, short labels for a chip row. Values are the
- *  server's `staffing_type` keys; '' means every type. */
 export const RAMP_TYPES: { value: string; label: string }[] = [
   { value: '', label: 'All types' },
   { value: 'tm_consulting', label: 'T&M' },
@@ -20,21 +12,15 @@ export const RAMP_TYPES: { value: string; label: string }[] = [
   { value: 'sow_package', label: 'SOW' },
 ];
 
-/** Which money columns a type filter shows. Money is shown BY TYPE and never
- *  added across, so a column that cannot hold the selected type is hidden:
- *  weekly GP is T&M + Enterprise, hiring fees are Full-Time, project profit is
- *  SOW. '' (every type) shows them all. */
 export const moneyColumnsFor = (type: string) => ({
   weeklyGp: !type || type === 'tm_consulting' || type === 'enterprise_account',
   hiringFees: !type || type === 'full_time',
   sowProfit: !type || type === 'sow_package',
 });
 
-/** The weekly-GP column's type label for the chosen filter. */
 export const weeklyGpTypes = (type: string, short = false) =>
   type === 'tm_consulting' ? 'T&M' : type === 'enterprise_account' ? 'Enterprise' : short ? 'T&M + Ent.' : 'T&M + Enterprise';
 
-/** A row of mutually exclusive buttons (period switch, type chips). */
 export const Segmented = ({
   options, value, onChange, label, testid,
 }: {
@@ -64,11 +50,6 @@ export const Segmented = ({
   </div>
 );
 
-/**
- * What a block shows while its request is not answered. A failure must never
- * read as "nothing to show" — an unanswered request cannot support that claim.
- * Returns null once there is data to render.
- */
 export const NotLoaded = ({
   state, title, action,
 }: { state: RemoteState<unknown>; title: string; action?: ReactNode }) => {
@@ -98,11 +79,9 @@ export const NotLoaded = ({
   return null;
 };
 
-/** "$12.5K → $6.3K" — a total and its weighted figure, both server-made. */
 export const totalWeighted = (total: number | null, weighted: number | null): string =>
   total === null && weighted === null ? '—' : `${fmtMoney(total)} → ${fmtMoney(weighted)}`;
 
-/** Money at stake on an attention item, in the unit the server named. */
 export const stakeLabel = (
   money: { amount: number | null; unit: 'week' | 'fee' | 'project' | 'project_ends' } | null,
 ): string => {

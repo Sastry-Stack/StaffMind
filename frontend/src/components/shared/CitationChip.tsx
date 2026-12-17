@@ -1,9 +1,3 @@
-/**
- * CitationChip — the shared evidence-citation pill. Renders a clickable Link
- * when the citation maps to a route (citationHref), otherwise a plain chip.
- * Reused by Ask StaffMind, StaffMind dock, and the approval cards so a citation
- * looks and behaves the same everywhere (rule 12).
- */
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { citationHref, citationLabel, citationDisplay, citationUrl } from '@/lib/citations';
@@ -16,15 +10,12 @@ export function CitationChip({
   className,
 }: {
   cite: string;
-  /** The cited record's own name, when the turn carried one. Absent for engine
-   *  evidence refs and for synthetic sources, which fall back to the kind. */
   name?: string;
   className?: string;
 }) {
   const href = citationHref(cite);
   const label = citationDisplay(cite, name);
   const full = name?.trim() ? `${name.trim()} (${cite})` : citationLabel(cite);
-  // A source page cited by its address opens that page, outside the app.
   const external = citationUrl(cite);
   if (external) {
     return (

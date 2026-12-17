@@ -1,14 +1,3 @@
-/**
- * AttachmentPanel — ONE reusable Documents surface for every StaffMind record.
- *
- * Mounted (unchanged pages) on Account, Contact, Lead and Opportunity. Direct-
- * to-blob upload: initiate → PUT bytes straight to the short-lived grant URL
- * (raw XHR, so no bearer token ever reaches storage, and we get progress) →
- * complete. Storage paths / SAS are never shown. Documents carry a fixed
- * CATEGORY (Contract / Proposal / …) + normalised free-text TAGS, editable
- * after upload and filterable in the list. Actions are role-gated to mirror the
- * backend (write = the parent entity's write roles; delete = manager+).
- */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -33,25 +22,8 @@ import { ConfirmActionDialog } from '@/components/shared/ConfirmActionDialog';
 
 type Props = { entityType: DocumentEntityType; entityId: string };
 
-/** Imperative handle so a page's own "Upload Documents" quick-action (e.g.
- *  Leads' What You Can Do row) can open the native file picker directly
- *  instead of just scrolling to this panel and leaving the user to find the
- *  Upload button themselves. The picker then flows into the SAME staged →
- *  UploadDialog (category + tags) → upload path as clicking Upload here —
- *  no parallel upload trigger, just a shortcut into the existing one. */
 export type AttachmentPanelHandle = { openUploadPicker: () => void };
 
-/**
- * Fired after any successful document mutation so OTHER mounted panels
- * reload. Two panels can show the same documents at once — the Promote
- * dialog's uploader over the lead record's own panel, or a converted lead
- * mirroring the deal's files — and each kept only its own state, so an
- * upload looked like it had failed until a page refresh. (Users then
- * uploaded again: that is where duplicate rows came from.)
- *
- * Listeners reload unconditionally rather than matching on entity, because
- * a write to one record legitimately changes another's list (the mirror).
- */
 export const DOCUMENTS_CHANGED_EVENT = 'staffmind:documents-changed';
 
 const announceDocumentsChanged = () =>
@@ -59,12 +31,8 @@ const announceDocumentsChanged = () =>
 
 type Upload = { key: string; name: string; pct: number; error?: string };
 
-// One cap, stated where the upload is performed.
 const MAX_BYTES = MAX_UPLOAD_BYTES;
 
-// Friendly labels for the keys in document_rules.DOCUMENT_CATEGORIES. The
-// backend validates the SHAPE of a category, not its membership, so this is a
-// suggestion list — users may add their own type (see CUSTOM_VALUE).
 const CATEGORY_LABELS: Record<string, string> = {
   rfp_rfi: 'RFP / RFI',
   requirements: 'Requirements',
@@ -83,10 +51,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
-// Which types to OFFER per record. A lead converts on evidence (an RFI, a
-// requirements doc, an approval); invoices and SOWs belong to the deal. Every
-// key is still accepted everywhere — this only orders the suggestions so the
-// relevant ones are not buried.
 const SUGGESTED_BY_ENTITY: Record<DocumentEntityType, string[]> = {
   lead: ['rfp_rfi', 'requirements', 'meeting_notes', 'budget_approval',
          'email_approval', 'proposal', 'quote', 'presentation', 'case_study',
@@ -99,19 +63,13 @@ const SUGGESTED_BY_ENTITY: Record<DocumentEntityType, string[]> = {
   contact: ['meeting_notes', 'email_approval', 'presentation', 'nda', 'other'],
 };
 
-/** Sentinel for the "type your own" option in the type <select>. */
 const CUSTOM_VALUE = '__custom__';
 
-/** Mirror of document_rules.normalize_category — so the label we show after a
- *  custom entry matches the key the server will actually store. Like the
- *  server, it does NOT truncate; the input is length-capped instead, so an
- *  over-long type can't be typed rather than being silently shortened. */
 export function normalizeCategory(raw: string): string {
   return raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 const MAX_CATEGORY_LEN = 32;
 
-/** Title-case an org-authored key that has no shipped label. */
 const humanizeCategory = (v: string) =>
   v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
@@ -135,23 +93,15 @@ function humanSize(n: number | null): string {
 function canWriteFor(entityType: DocumentEntityType, role?: string | null): boolean {
   if (entityType === 'lead') return canWriteLeads(role);
   if (entityType === 'contact') return canWriteContacts(role);
-  return canWritePipeline(role); // account | opportunity
+  return canWritePipeline(role);
 }
 
-/** The role tuple governing writes on this record type — the same mapping the
- *  backend's `_WRITE_ROLES` uses, needed by the document self-delete rule. */
 function writeRolesFor(entityType: DocumentEntityType): readonly string[] {
   if (entityType === 'lead') return LEAD_WRITE_ROLES;
   if (entityType === 'contact') return CONTACT_WRITE_ROLES;
-  return PIPELINE_WRITE_ROLES; // account | opportunity
+  return PIPELINE_WRITE_ROLES;
 }
 
-/**
- * ONE type picker for both dialogs (rule 12) — suggestions for this record,
- * any org-authored type already in use, plus "Add a custom type…". Emits the
- * normalized key, never the raw text, so a typed type and a picked type are
- * the same value.
- */
 function CategorySelect({
   entityType, value, onChange, extra = [],
 }: {
@@ -161,8 +111,6 @@ function CategorySelect({
   extra?: string[];
 }) {
   const suggested = SUGGESTED_BY_ENTITY[entityType] ?? SUGGESTED_BY_ENTITY.account;
-  // Types already on this record (or on this document) stay selectable even
-  // when they are not in the suggestion list for the entity.
   const options = Array.from(new Set([...suggested, ...extra.filter(Boolean)]));
   const custom = value !== '' && !options.includes(value);
 
@@ -206,15 +154,13 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
   const [error, setError] = useState<string | null>(null);
   const [uploads, setUploads] = useState<Record<string, Upload>>({});
   const [dragging, setDragging] = useState(false);
-  const [filter, setFilter] = useState<string>(''); // '' = all categories
-  const [staged, setStaged] = useState<File[] | null>(null); // files awaiting labels
+  const [filter, setFilter] = useState<string>('');
+  const [staged, setStaged] = useState<File[] | null>(null);
   const [editing, setEditing] = useState<DocumentRecord | null>(null);
   const [deleting, setDeleting] = useState<DocumentRecord | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useImperativeHandle(ref, () => ({
-    // Mirrors the Upload button's own `canWrite` gate — a quick-action
-    // trigger must not do something the click-through button wouldn't.
     openUploadPicker: () => { if (canWrite) inputRef.current?.click(); },
   }), [canWrite]);
 
@@ -229,7 +175,6 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
 
   useEffect(() => { setDocs(null); void load(); }, [load]);
 
-  // Reload when any panel anywhere reports a change (see the event's docstring).
   useEffect(() => {
     const onChanged = () => { void load(); };
     window.addEventListener(DOCUMENTS_CHANGED_EVENT, onChanged);
@@ -244,10 +189,6 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
   ) => {
     try {
       setUpload(key, { pct: 0, error: undefined });
-      // The sequence (initiate -> PUT -> complete, and abandoning its own
-      // stub on failure) lives in lib/api/uploadDocument, because attaching
-      // the MSA during account CREATE needs it too and there must not be two
-      // copies of the cleanup.
       await uploadDocument({
         entityType, entityId, file,
         category: category || null, tags,
@@ -255,21 +196,14 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
       });
       setUploads((u) => { const n = { ...u }; delete n[key]; return n; });
       toast.success(`Uploaded ${file.name}`);
-      // Clear any active filter: a file typed differently from what is being
-      // filtered would land outside the visible list, which reads as a failed
-      // upload — and that is how people end up uploading the same file twice.
       setFilter('');
       await load();
       announceDocumentsChanged();
     } catch (e) {
-      // uploadDocument has already abandoned its own incomplete document, so
-      // there is nothing to tidy here — only something to say.
       setUpload(key, { error: formatApiError(e) });
     }
   }, [entityType, entityId, load]);
 
-  // Selecting/dropping files STAGES them — we ask for type + tags first, then
-  // upload with those labels applied (classify at upload, not after).
   const addFiles = useCallback((files: FileList | File[]) => {
     const arr = Array.from(files);
     if (arr.length) setStaged(arr);
@@ -305,55 +239,28 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
   };
 
   const activeUploads = Object.values(uploads);
-  // Persisted list shows only settled documents — transient pending/uploaded/
-  // scanning states are covered by the in-flight progress cards above, so they
-  // never linger here as ghost "Uploading…" rows.
   const LISTED = ['ready', 'archived', 'failed'];
   const settled = (docs ?? []).filter((d) => LISTED.includes(d.status));
   const visible = settled.filter((d) => !filter || d.category === filter);
-  // Filter by what is actually HERE — listing the whole catalog offered mostly
-  // dead options, and would miss org-authored types entirely.
   const presentCategories = Array.from(
     new Set(settled.map((d) => d.category).filter(Boolean) as string[]),
   ).sort((a, b) => (categoryLabel(a) ?? a).localeCompare(categoryLabel(b) ?? b));
-  // A filter whose type has left the record (re-typed, archived, deleted) would
-  // hide everything behind a control that is itself no longer rendered — an
-  // inescapable empty list. Drop it.
   const presentKey = presentCategories.join('|');
   useEffect(() => {
     if (filter && !presentCategories.includes(filter)) setFilter('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, presentKey]);
-  // A mirrored row is the SAME document, shown from a related record (a
-  // converted lead displaying the deal's files). It stays fully actionable —
-  // the badge says where it lives, and the server authorizes every write
-  // against its real parent anyway, so there is nothing to gain by making the
-  // user navigate to the deal just to delete a file.
   const canEdit = (_d: DocumentRecord) => canWrite;
-  // Mirrors the server's two-rule gate (document_rules.self_delete_refusal,
-  // then the manager+ fallback). This used to grant the uploader case only for
-  // `status === 'failed'` and check only one of the two ownership columns, so
-  // it was already narrower than the backend it claimed to mirror.
   const canRemove = (d: DocumentRecord) =>
     canDelete || canSelfDeleteDocument(d, user, writeRolesFor(entityType));
 
   return (
-    // min-w-0 so the panel can shrink inside a flex/grid parent (e.g. the
-    // Promote dialog, whose DialogContent is a grid) instead of forcing its
-    // content-width onto the container.
     <div className="min-w-0 space-y-3" data-testid="attachment-panel">
-      {/* flex-wrap: in a narrow host the filter + Upload drop to their own
-          line rather than overflowing off the edge. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold flex items-center gap-2">
           <FileText className="h-4 w-4 text-primary" /> Documents
         </h3>
         <div className="flex items-center gap-2">
-          {/* Shown only when there is genuinely something to filter. With one
-              type on the record it offered a single option and, sitting next to
-              Upload, read as "choose the type of the file I'm adding" — the
-              type is chosen in the upload dialog (custom types included), never
-              here. The funnel icon says which of the two this is. */}
           {presentCategories.length > 1 && (
             <span className="flex items-center gap-1 text-muted-foreground">
               <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -400,7 +307,6 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
         </div>
       )}
 
-      {/* in-flight uploads */}
       {activeUploads.map((u) => (
         <div key={u.key} className="rounded-md border p-2 text-xs" data-testid="upload-row">
           <div className="flex items-center justify-between">
@@ -427,7 +333,6 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
         </div>
       ))}
 
-      {/* list */}
       {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
       {!error && docs === null && (
         <p className="text-xs text-muted-foreground" data-testid="doc-loading">Loading documents…</p>
@@ -447,8 +352,6 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
             <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                {/* min-w: in a narrow host (a dialog) the badges wrap to the
-                    next line instead of shaving the filename to two letters. */}
                 <span className="min-w-[7rem] truncate font-medium">{d.display_name}</span>
                 {categoryLabel(d.category) && (
                   <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
@@ -543,7 +446,6 @@ export const AttachmentPanel = forwardRef<AttachmentPanelHandle, Props>(function
   );
 });
 
-/** Edit a document's name + category + tags (shadcn Dialog — rule 10). */
 function EditDocumentDialog({
   doc, entityType, onClose, onSaved,
 }: {
@@ -617,7 +519,6 @@ function EditDocumentDialog({
   );
 }
 
-/** Ask for type + tags BEFORE uploading (labels apply to all staged files). */
 function UploadDialog({
   files, entityType, onClose, onConfirm,
 }: {

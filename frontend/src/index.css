@@ -1,6 +1,3 @@
-/* CSS-spec requires @import to precede any other rule. esbuild/postcss flag
-   ordering when @tailwind directives come first. */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -8,152 +5,106 @@
 
 @layer base {
   :root {
-    /* "Agentic Operations" light mode — cool slate canvas + ops-blue primary
-       (user-approved 2026-07-24 from the Agentic Operations View reference:
-       #F4F6FB bg · #fff cards · #2563EB primary · #0F172A ink · #64718A muted
-       · #15803D/#B45309/#B42318 semantic). */
-    --background: 222 47% 97%;
-    --foreground: 222 47% 11%;
-
+    --background: 220 20% 97%;
+    --foreground: 224 32% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-
+    --card-foreground: 224 32% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-
-    --primary: 221 83% 53%;
+    --popover-foreground: 224 32% 12%;
+    --primary: 229 74% 54%;
     --primary-foreground: 0 0% 100%;
-
-    --secondary: 220 25% 95%;
-    --secondary-foreground: 222 47% 11%;
-
-    --muted: 220 25% 95%;
-    --muted-foreground: 220 16% 44%;
-
-    --accent: 219 91% 96%;
-    --accent-foreground: 221 70% 35%;
-
-    --destructive: 4 77% 40%;
+    --secondary: 220 16% 94%;
+    --secondary-foreground: 224 32% 12%;
+    --muted: 220 16% 94%;
+    --muted-foreground: 220 11% 40%;
+    --accent: 229 80% 96%;
+    --accent-foreground: 229 60% 36%;
+    --destructive: 0 72% 42%;
     --destructive-foreground: 0 0% 100%;
-
-    --success: 143 64% 29%;
+    --success: 152 62% 28%;
     --success-foreground: 0 0% 100%;
-
-    --warning: 26 90% 37%;
+    --warning: 30 92% 36%;
     --warning-foreground: 0 0% 100%;
-
-    --info: 221 83% 53%;
+    --info: 229 74% 54%;
     --info-foreground: 0 0% 100%;
+    --border: 220 14% 90%;
+    --input: 220 13% 83%;
+    --ring: 229 74% 54%;
+    --radius: 0.5rem;
 
-    /* Cool hairline borders (reference #ECEFF4). Cards are pure white on a
-       97% slate wash + carry a shadow, so a soft border reads cleanly here
-       (the old warm theme needed darker borders on its cream bg); inputs sit
-       a step darker so form fields keep a clear outline. */
-    --border: 218 27% 90%;
-    --input: 218 20% 84%;
-    --ring: 221 83% 53%;
-
-    --radius: 0.75rem;
-
-    --sidebar-background: 220 33% 99%;
-    --sidebar-foreground: 222 47% 11%;
-    --sidebar-primary: 221 83% 53%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 219 91% 96%;
-    --sidebar-accent-foreground: 221 70% 35%;
-    --sidebar-border: 218 27% 90%;
-    --sidebar-ring: 221 83% 53%;
+    --sidebar-background: 226 40% 10%;
+    --sidebar-foreground: 220 16% 78%;
+    --sidebar-primary: 229 90% 70%;
+    --sidebar-primary-foreground: 226 40% 10%;
+    --sidebar-accent: 226 30% 17%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 226 28% 18%;
+    --sidebar-ring: 229 90% 70%;
 
     --glass-bg: 0 0% 100% / 0.8;
-    --glass-border: 218 27% 90% / 0.6;
-    --gradient-primary: linear-gradient(135deg, hsl(221 83% 53%), hsl(217 91% 60%));
-    --gradient-accent: linear-gradient(135deg, hsl(26 90% 37%), hsl(15 80% 50%));
-    --gradient-success: linear-gradient(135deg, hsl(143 64% 29%), hsl(160 60% 38%));
-    --shadow-glow: 0 0 40px -10px hsl(221 83% 53% / 0.18);
-    /* Cool-toned card shadow so decks lift off the slate wash. */
-    --shadow-card: 0 1px 2px hsl(220 30% 30% / 0.05), 0 4px 16px hsl(220 30% 30% / 0.07);
-    /* Overlay elevation — for surfaces that float ABOVE page content (the
-       StaffMind dock). Deliberately several steps deeper than --shadow-card:
-       page cards and an overlay are both white here, so elevation is the
-       only thing that can tell them apart. */
-    --shadow-overlay:
-      0 2px 6px hsl(220 30% 30% / 0.08),
-      0 12px 28px hsl(220 30% 25% / 0.14),
-      0 28px 64px hsl(220 30% 25% / 0.16);
+    --glass-border: 220 14% 90% / 0.6;
+    --gradient-primary: linear-gradient(135deg, hsl(229 74% 54%), hsl(247 70% 58%));
+    --gradient-accent: linear-gradient(135deg, hsl(30 92% 36%), hsl(18 82% 46%));
+    --gradient-success: linear-gradient(135deg, hsl(152 62% 28%), hsl(165 55% 34%));
+    --shadow-glow: 0 0 40px -10px hsl(229 74% 54% / 0.18);
+    --shadow-card: 0 1px 2px hsl(224 30% 20% / 0.05), 0 2px 8px hsl(224 30% 20% / 0.05);
+    --shadow-overlay: 0 2px 6px hsl(224 30% 20% / 0.08), 0 12px 28px hsl(224 30% 20% / 0.14), 0 28px 64px hsl(224 30% 20% / 0.16);
 
-    --chart-1: 221 83% 53%;
-    --chart-2: 199 89% 48%;
-    --chart-3: 143 64% 29%;
-    --chart-4: 26 90% 42%;
-    --chart-5: 340 65% 50%;
+    --chart-1: 229 74% 54%;
+    --chart-2: 190 80% 38%;
+    --chart-3: 152 62% 28%;
+    --chart-4: 30 92% 42%;
+    --chart-5: 330 65% 50%;
   }
 
   .dark {
-    /* Dark twin of the Agentic Operations palette — deep slate + blue-500
-       (the reference is light-only; this is its derived night mode). */
-    --background: 222 47% 7%;
-    --foreground: 214 32% 91%;
-
-    --card: 222 40% 10%;
-    --card-foreground: 214 32% 91%;
-
-    --popover: 222 40% 10%;
-    --popover-foreground: 214 32% 91%;
-
-    --primary: 217 91% 60%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 220 25% 15%;
-    --secondary-foreground: 214 32% 91%;
-
-    --muted: 220 25% 15%;
-    --muted-foreground: 218 15% 65%;
-
-    --accent: 220 25% 15%;
-    --accent-foreground: 214 32% 91%;
-
-    --destructive: 4 70% 45%;
-    --destructive-foreground: 214 32% 91%;
-
-    --success: 143 55% 42%;
+    --background: 226 36% 7%;
+    --foreground: 220 20% 92%;
+    --card: 226 32% 10%;
+    --card-foreground: 220 20% 92%;
+    --popover: 226 32% 10%;
+    --popover-foreground: 220 20% 92%;
+    --primary: 229 90% 68%;
+    --primary-foreground: 226 40% 8%;
+    --secondary: 226 24% 16%;
+    --secondary-foreground: 220 20% 92%;
+    --muted: 226 24% 16%;
+    --muted-foreground: 220 12% 66%;
+    --accent: 226 24% 16%;
+    --accent-foreground: 220 20% 92%;
+    --destructive: 0 70% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 44%;
     --success-foreground: 0 0% 100%;
+    --warning: 34 92% 52%;
+    --warning-foreground: 226 40% 8%;
+    --info: 229 90% 68%;
+    --info-foreground: 226 40% 8%;
+    --border: 226 22% 18%;
+    --input: 226 22% 20%;
+    --ring: 229 90% 68%;
 
-    --warning: 32 90% 50%;
-    --warning-foreground: 0 0% 100%;
+    --sidebar-background: 226 40% 6%;
+    --sidebar-foreground: 220 16% 74%;
+    --sidebar-primary: 229 90% 70%;
+    --sidebar-primary-foreground: 226 40% 8%;
+    --sidebar-accent: 226 28% 14%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 226 24% 14%;
+    --sidebar-ring: 229 90% 70%;
 
-    --info: 217 91% 60%;
-    --info-foreground: 0 0% 100%;
-
-    --border: 220 25% 17%;
-    --input: 220 25% 17%;
-    --ring: 217 91% 60%;
-
-    --sidebar-background: 222 45% 8%;
-    --sidebar-foreground: 214 32% 91%;
-    --sidebar-primary: 217 91% 60%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 25% 15%;
-    --sidebar-accent-foreground: 214 32% 91%;
-    --sidebar-border: 220 25% 17%;
-    --sidebar-ring: 217 91% 60%;
-
-    --glass-bg: 222 40% 10% / 0.8;
-    --glass-border: 214 32% 91% / 0.08;
-    --gradient-primary: linear-gradient(135deg, hsl(217 91% 60%), hsl(213 94% 68%));
-    --shadow-glow: 0 0 40px -10px hsl(217 91% 60% / 0.3);
+    --glass-bg: 226 32% 10% / 0.8;
+    --glass-border: 220 20% 92% / 0.08;
+    --gradient-primary: linear-gradient(135deg, hsl(229 90% 68%), hsl(247 85% 72%));
+    --shadow-glow: 0 0 40px -10px hsl(229 90% 68% / 0.3);
     --shadow-card: 0 1px 3px hsl(0 0% 0% / 0.2), 0 6px 16px hsl(0 0% 0% / 0.3);
-    /* Dark twin: a shadow alone barely reads on a near-black page, so the
-       overlay also carries a hairline light rim to define its edge. */
-    --shadow-overlay:
-      0 0 0 1px hsl(0 0% 100% / 0.08),
-      0 2px 8px hsl(0 0% 0% / 0.45),
-      0 20px 48px hsl(0 0% 0% / 0.6);
+    --shadow-overlay: 0 0 0 1px hsl(0 0% 100% / 0.08), 0 2px 8px hsl(0 0% 0% / 0.45), 0 20px 48px hsl(0 0% 0% / 0.6);
 
-    --chart-1: 217 91% 60%;
-    --chart-2: 199 89% 55%;
-    --chart-3: 143 55% 45%;
-    --chart-4: 32 90% 55%;
-    --chart-5: 340 65% 58%;
+    --chart-1: 229 90% 68%;
+    --chart-2: 190 75% 50%;
+    --chart-3: 152 55% 46%;
+    --chart-4: 34 92% 55%;
+    --chart-5: 330 65% 62%;
   }
 }
 
@@ -164,26 +115,22 @@
 
   body {
     @apply bg-background text-foreground font-sans;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    -webkit-font-smoothing: auto;
+    font-family: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+    font-variant-numeric: tabular-nums;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
     @apply tracking-tight;
   }
 
   code, pre {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
   }
 
-  /* Placeholder vs filled-value contrast.
-     Default Tailwind/browser placeholder color is too close to the
-     foreground in dark mode — users couldn't tell whether a field was
-     empty (showing placeholder) or had an actual saved value. Force a
-     muted color + lower opacity on every <input>, <textarea>, and
-     <select> placeholder so the distinction is obvious in both themes. */
-  input::placeholder,
+    input::placeholder,
   textarea::placeholder {
     color: hsl(var(--muted-foreground));
     opacity: 0.55;
@@ -214,15 +161,7 @@
     box-shadow: var(--shadow-glow);
   }
 
-  /* Floating overlay surface — the ONE treatment for panels that sit ABOVE
-     page content (StaffMind dock). Page cards are `bg-card` + `.shadow-card`;
-     since --card is pure white and --background is a near-white wash, an
-     overlay reusing that treatment is indistinguishable from the page (the
-     "chat and background are overlapping" report). Three cues separate them:
-     deep overlay elevation, a translucent frosted base so whatever scrolls
-     behind is visibly blurred, and a crisp border. Use this instead of
-     hand-rolling a shadow/blur per overlay. */
-  .surface-overlay {
+    .surface-overlay {
     @apply border backdrop-blur-2xl;
     background: hsl(var(--popover) / 0.92);
     border-color: hsl(var(--border));
@@ -233,12 +172,7 @@
     border-color: hsl(0 0% 100% / 0.1);
   }
 
-  /* Attention variant of .surface-overlay — the overlay elevation PLUS the
-     primary halo, for a resting surface that must be found without hunting
-     (StaffMind dock on landing: an unaccented white bar at the foot of a
-     white page is easy to miss). Compose as `surface-overlay
-     surface-overlay-accent`; it must come second so its box-shadow wins. */
-  .surface-overlay-accent {
+    .surface-overlay-accent {
     border-color: hsl(var(--primary) / 0.28);
     box-shadow: var(--shadow-overlay), var(--shadow-glow);
   }
@@ -247,14 +181,7 @@
     border-color: hsl(var(--primary) / 0.38);
   }
 
-  /* Primary-FILLED overlay — the resting StaffMind launcher, which should read
-     as the app's AI affordance at a glance. Declared here rather than as a
-     `bg-primary` utility on the element because .surface-overlay sets its own
-     background in this same layer and would win on source order.
-     Light fills solid (#2563EB carries white text at 5.2:1); dark tints
-     instead, since --primary lightens to #3B82F6 there and white-on-solid
-     would drop to 3.7:1 — the same split the title strip makes. */
-  .surface-overlay-primary {
+    .surface-overlay-primary {
     background: hsl(var(--primary));
     border-color: hsl(var(--primary));
     box-shadow: var(--shadow-overlay), var(--shadow-glow);
@@ -275,21 +202,14 @@
     background: hsl(var(--primary) / 0.32);
   }
 
-  /* Browsers without backdrop-filter get an opaque base — a translucent
-     panel with no blur would be exactly the unreadable overlap we fixed. */
-  @supports not (backdrop-filter: blur(1px)) {
+    @supports not (backdrop-filter: blur(1px)) {
     .surface-overlay {
       background: hsl(var(--popover));
     }
   }
 
-  /* Pin the LIGHT-theme tokens for a subtree — regardless of dark mode.
-     Used on the gradient lead header so its chips/buttons stay
-     white-on-gradient (light styling) even when the app is in dark mode. */
-  .force-light {
-    /* Mirror the new Agentic-Ops light tokens (must stay in sync with :root)
-       so gradient hero headers read on-palette even in dark mode. */
-    --background: 222 47% 97%;
+    .force-light {
+        --background: 222 47% 97%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
@@ -341,7 +261,6 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

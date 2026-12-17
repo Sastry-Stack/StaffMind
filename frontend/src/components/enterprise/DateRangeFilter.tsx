@@ -1,11 +1,3 @@
-/**
- * DateRangeFilter — quick date-range presets + optional custom range.
- *
- * Emits { from, to } as ISO date strings (yyyy-mm-dd) or nulls for "Any time".
- * Presets cover the ranges sellers actually ask for; "Custom" reveals two
- * date inputs. Reusable across every grid (server filters on the entity's
- * date column).
- */
 import { useState } from 'react';
 import { CalendarRange } from 'lucide-react';
 import { localTodayISO } from '@/lib/format';
@@ -21,9 +13,6 @@ export interface DateRangeValue {
 
 export const EMPTY_RANGE: DateRangeValue = { preset: 'any', from: null, to: null };
 
-// Calendar arithmetic on yyyy-mm-dd LOCAL day strings (in the user's zone).
-// These are the days the user MEANS; the grid converts them to UTC instant
-// bounds (instantRangeToUtc) before filtering an instant column.
 const addDays = (isoDay: string, days: number): string => {
   const [y, m, d] = isoDay.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -38,7 +27,6 @@ const firstOfQuarter = (isoDay: string): string => {
   return `${y}-${String(q).padStart(2, '0')}-01`;
 };
 
-/** Compute [from,to] LOCAL day bounds for a preset, in the user's timezone. */
 export function rangeForPreset(preset: string): { from: string | null; to: string | null } {
   const today = localTodayISO();
   switch (preset) {
@@ -85,11 +73,6 @@ export const DateRangeFilter = ({
 
   return (
     <div className="flex items-center gap-2">
-      {/* shadcn Select, not a native <select>. A native one renders the
-          OPERATING SYSTEM's menu — Segoe UI on Windows, its own blue
-          highlight, square corners, no dark-mode awareness — so it was the
-          one control on the toolbar that ignored the product's theme while
-          sitting between two buttons that follow it. */}
       <Select value={value.preset} onValueChange={pick}>
         <SelectTrigger
           aria-label={`${label} range`}
@@ -125,18 +108,6 @@ export const DateRangeFilter = ({
 
 export default DateRangeFilter;
 
-// ── Facet-keyed variant ─────────────────────────────────────────────────────
-//
-// The toolbar control above drives the grid's single top-level `range` state
-// (dateFrom/dateTo). A grid can only have ONE of those, so a SECOND date
-// column — Est. Close beside Created — needs its range to ride a facet key
-// like every other filter.
-//
-// Encoded as `preset:from:to` for the same reason AmountFacet encodes its
-// bounds into one string: `GridFilterState.facets` is Record<string,string>,
-// so riding a facet key means saved views persist it with no schema change.
-// The PRESET is kept, not just the resolved days, so "this quarter" stays a
-// rolling window rather than freezing to the dates it meant when saved.
 
 export const encodeDateFacet = (v: DateRangeValue): string =>
   v.preset === 'any' ? '' : `${v.preset}:${v.from ?? ''}:${v.to ?? ''}`;
@@ -144,8 +115,6 @@ export const encodeDateFacet = (v: DateRangeValue): string =>
 export const decodeDateFacet = (raw: string | null | undefined): DateRangeValue => {
   if (!raw) return EMPTY_RANGE;
   const [preset, from, to] = raw.split(':');
-  // A stored preset is RE-RESOLVED against today, so a saved view's "this
-  // quarter" follows the calendar instead of the quarter it was saved in.
   if (preset && preset !== 'custom') {
     const r = rangeForPreset(preset);
     return { preset, from: r.from, to: r.to };
@@ -153,12 +122,10 @@ export const decodeDateFacet = (raw: string | null | undefined): DateRangeValue 
   return { preset: preset || 'any', from: from || null, to: to || null };
 };
 
-/** The control itself, with no popover — for a column-header funnel. */
 export const DateRangeFacetBody = ({
   label, value, onChange,
 }: {
   label: string;
-  /** The facet string (see encodeDateFacet). '' = no filter. */
   value: string;
   onChange: (v: string) => void;
 }) => (
@@ -171,10 +138,4 @@ export const DateRangeFacetBody = ({
   </div>
 );
 
-/** The day AFTER an ISO day string — for APIs whose upper bound is EXCLUSIVE.
- *
- *  The pickers above hand back INCLUSIVE days ("to 31 March" means the 31st),
- *  but a period boundary like `close_date_to` is half-open so a deal cannot
- *  fall in two quarters. Converting at the call site, once, beats every caller
- *  remembering — and forgetting silently drops the last day of the range. */
 export const dayAfter = (isoDay: string): string => addDays(isoDay, 1);

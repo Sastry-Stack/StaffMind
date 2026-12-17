@@ -41,15 +41,10 @@ const toArticle = (r: RemoteRecord): Article => ({
 
 const AUTHOR_ROLES = ['sales_manager', 'sales_ops', 'marketing_lead', 'exec', 'org_admin', 'super_admin'];
 
-// Renders inside the Settings → Knowledge Base tab (System Settings owns the
-// page-level header; this is the panel content only — no title of its own).
 export const KnowledgeBasePanel = () => {
   const state = useRemoteData<Article[]>(
     ['knowledge', 'list'],
     () => KnowledgeApi.list().then((rows) => (Array.isArray(rows) ? rows : []).map(toArticle)),
-    // An empty list is a valid "ok" here — the inner page renders its own
-    // empty placeholder *with* the New Article button, so authors can
-    // create the first article instead of dead-ending on a Refresh card.
     { isEmpty: () => false },
   );
   return (
@@ -160,7 +155,6 @@ const KnowledgeInner = ({ remote }: { remote: Article[] }) => {
         )}
       </div>
 
-      {/* Search + category filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -237,7 +231,6 @@ const KnowledgeInner = ({ remote }: { remote: Article[] }) => {
         </div>
       )}
 
-      {/* Reader modal */}
       <Dialog open={!!open} onOpenChange={(o) => { if (!o) setSelected(null); }}>
         {open && (
           <DialogContent className="flex max-h-[88vh] w-full max-w-2xl flex-col gap-0 p-0">
@@ -272,7 +265,6 @@ const KnowledgeInner = ({ remote }: { remote: Article[] }) => {
         )}
       </Dialog>
 
-      {/* Create / Edit modal */}
       <Dialog open={!!draft} onOpenChange={(o) => { if (!o && !saving) setDraft(null); }}>
         {draft && (
           <DialogContent className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 p-0">

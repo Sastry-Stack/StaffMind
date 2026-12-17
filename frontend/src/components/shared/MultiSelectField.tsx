@@ -1,28 +1,3 @@
-/**
- * MultiSelectField — the ONE multi-select FORM control (CLAUDE.md rule 12).
- *
- * The codebase already had two single-purpose selection controls and neither
- * fits a form field that holds several values:
- *
- *   • `EntityPicker` (components/pickers) is single-select — picking closes
- *     the popover and replaces the value.
- *   • `FacetFilter` / `FacetValueList` (components/enterprise) IS multi, but
- *     it is a GRID FILTER: its value is a comma-joined query-param string and
- *     its first row is "All …", meaning *no filter*. In a form, "none
- *     selected" and "all values" are opposite answers, so reusing it here
- *     would have shipped a control whose empty state reads as the wrong one.
- *
- * So this is the form-field shape, deliberately built once: an array value, a
- * trigger that shows what is chosen (removable chips, never a bare count), a
- * searchable checklist that STAYS OPEN while you pick — the entire point of a
- * multi-select is choosing several without reopening — and a clear-all.
- *
- * It reuses the pickers' `EntityOption` shape and the same Popover + Command
- * internals, so a form mixing the two reads as one family rather than two.
- *
- * The next multi-value field (industries, tags, regions on a report) uses THIS
- * — a second implementation is a defect, not a feature.
- */
 import { useMemo, useState } from 'react';
 import { AlertCircle, Check, ChevronDown, Loader2, X } from 'lucide-react';
 
@@ -39,29 +14,18 @@ import type { EntityOption } from '@/components/pickers';
 import { cn } from '@/lib/utils';
 
 type Props = {
-  /** Selected ids. Order is preserved in the order the user picked them. */
   value: string[];
   onChange: (ids: string[]) => void;
   options: EntityOption[];
   placeholder?: string;
   disabled?: boolean;
-  /** True while the caller is still fetching `options`. */
   loading?: boolean;
-  /** Shown when the caller's fetch failed — an honest error beats an empty list
-   *  that reads as "nothing to choose". */
   error?: string | null;
   emptyMessage?: string;
-  /** How many chips to render before collapsing the rest into "+N more".
-   *  Keeps a long selection from growing the trigger to three lines. */
   maxChips?: number;
   className?: string;
   testid?: string;
-  /** Extra classes for the popover list. The default binds its width to the
-   *  TRIGGER, which truncates every long option when the trigger is deliberately
-   *  compact — pass e.g. `min-w-[20rem]` so the list can be wider than the
-   *  control that opens it. Opt-in, so existing callers keep the tied width. */
   contentClassName?: string;
-  /** Forwarded to the trigger so `useFieldGuard.mark()` can flag this field. */
   id?: string;
   'aria-invalid'?: boolean;
   'aria-describedby'?: string;
@@ -86,9 +50,6 @@ export const MultiSelectField = ({
 }: Props) => {
   const [open, setOpen] = useState(false);
 
-  // Resolve ids → options ONCE per render, and drop ids whose option is gone
-  // (an offering deactivated between load and pick). A chip that can't name
-  // itself would otherwise render as a blank pill.
   const chosen = useMemo(() => {
     const byId = new Map(options.map((o) => [o.id, o]));
     return value.map((id) => byId.get(id)).filter((o): o is EntityOption => !!o);
@@ -101,20 +62,6 @@ export const MultiSelectField = ({
   const overflow = chosen.length - shown.length;
 
   return (
-    // `modal` is REQUIRED, not cosmetic — and this control shipped without it,
-    // which is the same defect EntityPicker fixed on 2026-08-25 (see the note
-    // there). Radix Dialog is modal by default and wraps itself in
-    // react-remove-scroll, which blocks wheel and touch scrolling everywhere
-    // except its own subtree. PopoverContent is portaled to document.body,
-    // i.e. OUTSIDE that subtree, so the list renders a scrollbar and the wheel
-    // event is swallowed: only the first few rows are ever reachable. A modal
-    // Popover mounts its own scroll lock LAST, which whitelists its own content
-    // and hands scrolling back.
-    //
-    // It stayed latent because the comment below claims "the same layering +
-    // sizing contract as EntityPicker" and the sizing half was copied while
-    // this half was not. Found when the regions list reached 14 entries — the
-    // first list in this control long enough to need scrolling at all.
     <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger asChild>
         <button
@@ -133,8 +80,6 @@ export const MultiSelectField = ({
             className,
           )}
         >
-          {/* min-w-0 so a long offering name truncates instead of widening the
-              trigger past the dialog (the grid min-content blowout). */}
           <span className="flex min-w-0 flex-wrap items-center gap-1 py-0.5">
             {chosen.length === 0 ? (
               <span className="text-muted-foreground">{placeholder}</span>
@@ -147,9 +92,6 @@ export const MultiSelectField = ({
                   >
                     <span className="truncate">{o.label}</span>
                     {!disabled && (
-                      // A <button> inside the trigger button is invalid HTML,
-                      // so this is a role="button" span with propagation
-                      // stopped — removing a chip must not open the popover.
                       <span
                         role="button"
                         tabIndex={-1}
@@ -203,10 +145,6 @@ export const MultiSelectField = ({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        // Same layering + sizing contract as EntityPicker: z-[70] clears the
-        // z-50 dialog this usually opens inside, and the popover binds its
-        // height to the space actually available so it scrolls internally
-        // instead of bleeding past the modal frame.
         className={cn(
           'z-[70] w-[--radix-popover-trigger-width] overflow-hidden p-0 flex flex-col',
           contentClassName,
@@ -238,8 +176,6 @@ export const MultiSelectField = ({
                     <CommandItem
                       key={opt.id}
                       value={`${opt.label} ${opt.hint ?? ''} ${opt.id}`}
-                      // No setOpen(false): picking several without reopening
-                      // is the whole reason this control exists.
                       onSelect={() => toggle(opt.id)}
                       aria-selected={on}
                       className="flex items-center gap-2"

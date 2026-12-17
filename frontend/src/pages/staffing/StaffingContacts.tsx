@@ -1,9 +1,3 @@
-/**
- * Contacts — the Staffing view of the ONE Contacts destination (V1 screens
- * 3a list · 3b detail). The people we talk to; a Hiring manager flag marks
- * those who can open positions. Last contact and next follow-up keep anyone
- * from being forgotten.
- */
 import { useCallback, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -64,16 +58,10 @@ const StaffingContacts = () => {
   return contactId ? <ContactDetail id={contactId} onBack={() => open(null)} /> : <ContactList onOpen={open} />;
 };
 
-// ─── List (3a) ───────────────────────────────────────────────────────────────
 
 const ContactList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
-  // Defaults OFF. A page called "Contacts" that silently shows a subset is a
-  // page disagreeing with itself: the card above read 17 while the grid said
-  // 16, and nothing on screen explained the gap except a chip that looks like
-  // something you turned on. The filter stays — it is useful — it just no
-  // longer applies itself.
   const [hmOnly, setHmOnly] = useState(false);
   const [gridKey, setGridKey] = useState(0);
   const sum = useRemoteData(['staffing', 'sum-contacts', gridKey], () => StaffingScreens.contactsSummary(), { isEmpty: () => false });
@@ -165,7 +153,6 @@ const ContactList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   );
 };
 
-// ─── Detail (3b) ─────────────────────────────────────────────────────────────
 
 const ContactDetail = ({ id, onBack }: { id: string; onBack: () => void }) => {
   const [k, setK] = useState(0);
@@ -284,7 +271,6 @@ const ContactBody = ({ contact, refreshKey, reload }: { contact: ContactRow; ref
           <ActivityFeed kind="contact" id={contact.id} refreshKey={refreshKey} />
         </Panel>
       </div>
-      {/* News on the contact's company; renders only while research is on. */}
       <NewsCard compact kind="contacts" recordId={contact.id} />
 
       <StaffingContactDialog open={edit} onClose={() => setEdit(false)} contact={contact} onSaved={reload} />

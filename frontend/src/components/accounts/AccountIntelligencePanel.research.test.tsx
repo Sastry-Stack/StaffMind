@@ -1,10 +1,3 @@
-/**
- * With company research on, the panel is the brief's snippet: what the company
- * does and its key figures, each sourced, with a link to the brief — read from
- * the glance, which never starts research. Neither the snippet nor Enrich shows
- * until the org's settings are read (no Enrich that turns into something else
- * under the cursor).
- */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -49,7 +42,7 @@ describe('AccountIntelligencePanel with company research', () => {
     expect(within(snippet).getByText('$4.68B')).toBeInTheDocument();
     expect(within(snippet).getByRole('link', { name: /Open the brief/ })).toHaveAttribute('href', '/brief/accounts/a1');
     expect(glance).toHaveBeenCalledWith('a1');
-    expect(brief).not.toHaveBeenCalled(); // viewing an account never starts research
+    expect(brief).not.toHaveBeenCalled();
     expect(screen.queryByText(/Use this|lives in the Brief/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Enrich/ })).toBeNull();
   });

@@ -1,11 +1,3 @@
-/**
- * Agent Ops · Autonomous Ops — the nightly review of the whole book.
- *
- * Surfaces the EXISTING /operations/latest (MVP-5): the composed review + its
- * escalations, verbatim. Time-independent (it's the single latest cycle), so
- * the header shows the review's real "as of" timestamp instead of a window
- * picker. Leadership-gated server-side.
- */
 import { AlertTriangle, Sparkles, Moon } from 'lucide-react';
 import { Markdown } from '@/lib/markdown';
 import { EvidencePill } from '@/components/enterprise';
@@ -61,7 +53,6 @@ const Review = ({ review }: { review: OperationsReview }) => {
         <span>{asOfStamp(review.as_of)}</span>
       </div>
 
-      {/* The composed narrative (verbatim from the Revenue Controller et al.). */}
       {review.narrative && (
         <div className="rounded-xl border border-border bg-card p-5 shadow-card">
           <div className="mb-2 flex items-center gap-2">
@@ -72,7 +63,6 @@ const Review = ({ review }: { review: OperationsReview }) => {
         </div>
       )}
 
-      {/* Escalations — real, capped, each with why + evidence. */}
       <div>
         <div className="mb-2 flex items-center justify-between">
           <h3 className="text-sm font-semibold">Escalations</h3>

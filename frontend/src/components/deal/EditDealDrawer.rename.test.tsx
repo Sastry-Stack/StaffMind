@@ -1,23 +1,3 @@
-/**
- * Renaming a deal from the Edit drawer.
- *
- * The name was write-once until 2026-10-28 — absent from the service, the
- * router payload and the schema — so a typo caught after save had no
- * correction path anywhere in the product.
- *
- * It was then added to the grid cell and the deal heading but NOT here, and
- * the gap was reported immediately: "once I am inside the opp -> click on edit
- * -> I don't see an option to edit the opp name". This drawer is where people
- * look, so this is the surface worth pinning.
- *
- * Two properties matter beyond "the field exists":
- *
- *   * a RESEND is not a rename. The PATCH body is a minimal diff, so an
- *     unchanged name must not appear in it at all — the same mistake that made
- *     `ContactService.update` refuse ordinary edits the same week.
- *   * a too-short name is refused HERE, with a sentence, rather than being
- *     posted so the API can answer 422 about a field the user can see.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -96,12 +76,8 @@ describe('EditDealDrawer — renaming the deal', () => {
   }, 30_000);
 
   it('does NOT send the name when it was not changed', async () => {
-    // The body is a minimal diff. A resend is not a rename — and on the
-    // contact form the equivalent round-trip was what refused ordinary edits.
     renderDrawer();
     await screen.findByTestId('input-deal-name');
-    // Change something ELSE so there is a PATCH to inspect. The currency
-    // select is used because the TCV input has no associated label.
     fireEvent.change(screen.getByDisplayValue('USD'), { target: { value: 'EUR' } });
     fireEvent.click(screen.getByRole('button', { name: /Save/i }));
 

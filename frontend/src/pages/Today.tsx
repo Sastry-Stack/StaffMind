@@ -1,18 +1,3 @@
-/**
- * Today — the seller's front door (MISSION-005, 005 §4).
- *
- * Quiet and focused, NOT a dashboard: a single ranked queue of the things
- * that genuinely need this person, composed server-side from real work
- * products (engine approvals, Deal Coach worries, Scribe commitments,
- * executed intents, the notification stream). The 10-second rule per card:
- * what → why now → one action. Ranking is deterministic and explainable —
- * every card can show its priority.why and the three components.
- *
- * Honest states: skeleton while loading, error + Retry when down, and a
- * calm empty state when nothing needs the user. Dismiss/snooze is
- * optimistic with rollback (same pattern as NotificationCenter mark-read).
- * Refresh is manual + on window focus — event-driven, no polling loops.
- */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -50,7 +35,6 @@ import { StaffMindDock } from '@/components/staffmind/StaffMindDock';
 import { TodayRail } from '@/components/today/TodayRail';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
-// ─── Presentation maps ───────────────────────────────────────────────────────
 
 const typeConfig: Record<TodayItemType, { icon: LucideIcon; label: string; chip: string }> = {
   approval:     { icon: ShieldCheck,   label: 'Approval',     chip: 'bg-primary/10 text-primary' },
@@ -58,24 +42,15 @@ const typeConfig: Record<TodayItemType, { icon: LucideIcon; label: string; chip:
   commitment:   { icon: CalendarClock, label: 'Commitment',   chip: 'bg-info/10 text-info' },
   ai_completed: { icon: CheckCircle2,  label: 'AI completed', chip: 'bg-success/10 text-success' },
   what_changed: { icon: Bell,          label: 'What changed', chip: 'bg-muted text-muted-foreground' },
-  // MISSION-006 — the Revenue Controller's portfolio insights (leadership).
   revenue_insight: { icon: TrendingUp, label: 'Revenue', chip: 'bg-destructive/10 text-destructive' },
-  // L0 recommendation — qualified lead awaiting the human convert decision.
   lead_conversion: { icon: Inbox, label: 'Convert?', chip: 'bg-primary/10 text-primary' },
-  // MVP-4 — the owner's own customers needing attention (self-scoped).
   customer_renewal: { icon: RefreshCw,  label: 'Renewal', chip: 'bg-info/10 text-info' },
   customer_health:  { icon: HeartPulse, label: 'Customer health', chip: 'bg-warning/10 text-warning' },
-  // Marketing's own gate on the lead — lives on the Lead entity, never the
-  // Action Engine, so Today is the only queue that surfaces it.
   mql_review: { icon: ClipboardCheck, label: 'MQL review', chip: 'bg-primary/10 text-primary' },
-  // Sales's own gate, once MQL has cleared — same reasoning, different role.
   sql_review: { icon: BadgeCheck, label: 'SQL review', chip: 'bg-success/10 text-success' },
-  // Material news on the company of the viewer's own open lead or deal.
   research_news: { icon: Newspaper, label: 'News', chip: 'bg-info/10 text-info' },
 };
 
-// Which employee produced the item — AIInsightStrip source-pill treatment,
-// held at text-xs (≥12px per 005 §10).
 const SOURCE_LABELS: Record<string, string> = {
   action_engine: 'action engine',
   deal_coach: 'deal coach',
@@ -86,8 +61,6 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 const sourceLabel = (s: string) => SOURCE_LABELS[s] ?? s.replace(/_/g, ' ');
 
-// Humanize the server's "…in NNNh" phrasing — hours past a couple of days
-// read as robotic ("139h"). Convert to days so due dates are legible.
 const prettyDuration = (s: string): string =>
   s.replace(/\bin (\d+)h\b/g, (_m, h) => {
     const hours = Number(h);
@@ -96,10 +69,6 @@ const prettyDuration = (s: string): string =>
     return `in ~${days} day${days === 1 ? '' : 's'}`;
   });
 
-// ─── Per-card action wiring ──────────────────────────────────────────────────
-// One primary action per card, mapped from action.kind. review_audit renders
-// an inline expander instead of navigating — no audit page exists yet, and we
-// don't ship dead ends.
 
 const actionLabel: Record<TodayItem['action']['kind'], string> = {
   open_approval: 'Review approval',
@@ -113,10 +82,8 @@ const actionLabel: Record<TodayItem['action']['kind'], string> = {
   open_brief: 'Open the brief',
 };
 
-// ─── Evidence chips ──────────────────────────────────────────────────────────
 
 
-// ─── Dismiss / snooze overflow menu ─────────────────────────────────────────
 
 const DismissMenu = ({
   onDismiss,
@@ -145,7 +112,6 @@ const DismissMenu = ({
   </DropdownMenu>
 );
 
-// ─── The card ────────────────────────────────────────────────────────────────
 
 const TodayCard = ({
   item,
@@ -155,10 +121,8 @@ const TodayCard = ({
   onDecide,
 }: {
   item: TodayItem;
-  /** Top-of-queue treatment — the one thing to look at first. */
   emphasized: boolean;
   onDismiss: (item: TodayItem, reason: TodayDismissReason, snoozeHours?: number) => void;
-  /** Complete a commitment task inline (open_task cards only). */
   onComplete?: (item: TodayItem) => void;
   onDecide?: (item: TodayItem, decision: 'approve' | 'reject') => void;
 }) => {
@@ -171,8 +135,6 @@ const TodayCard = ({
   const runAction = () => {
     switch (item.action.kind) {
       case 'open_approval':
-        // M-13 — deep link straight to the approval card, never a dead-end
-        // at the list page (Approvals.tsx consumes ?open=).
         navigate(item.action.approval_id
           ? `/approvals?open=${item.action.approval_id}`
           : '/approvals');
@@ -181,19 +143,15 @@ const TodayCard = ({
         if (item.action.opportunity_id) navigate(`/deals/${item.action.opportunity_id}`);
         break;
       case 'open_task':
-        // Tasks live on the Activities surface; no per-task deep link exists yet.
         navigate('/activities');
         break;
       case 'open_lead':
-        // Deep-link to the lead's grand page — the human converts there.
         if (item.action.lead_id) navigate(`/leads?lead_id=${item.action.lead_id}`);
         break;
       case 'open_customer':
-        // Deep-link to the account's workspace panel (Accounts consumes ?account_id=).
         if (item.action.account_id) navigate(`/accounts?account_id=${item.action.account_id}`);
         break;
       case 'open_brief':
-        // The record's brief; opening it marks the news seen, so the card goes.
         if (item.action.brief_kind && item.action.record_id) {
           navigate(`/brief/${item.action.brief_kind}/${item.action.record_id}`);
         }
@@ -217,7 +175,6 @@ const TodayCard = ({
       }`}
       data-testid="today-card"
     >
-      {/* Row 1 — what: type + source + pinned flag, overflow menu */}
       <div className="flex items-start gap-3">
         <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${cfg.chip}`}>
           <Icon className="h-4 w-4" />
@@ -238,16 +195,12 @@ const TodayCard = ({
           <h3 className={`mt-1.5 leading-snug ${emphasized ? 'text-base font-semibold' : 'text-sm font-semibold'}`}>
             {item.title}
           </h3>
-          {/* why now — the one-line justification */}
           <p className="mt-0.5 text-sm text-foreground/80">{prettyDuration(item.why_now)}</p>
           {item.detail && <p className="mt-1 text-sm text-muted-foreground">{item.detail}</p>}
         </div>
         <DismissMenu onDismiss={(reason, hours) => onDismiss(item, reason, hours)} />
       </div>
 
-      {/* Row 2 — evidence + ranking explainer (meta, left-aligned with the
-          content column). Actions get their OWN row below so the footer never
-          zigzags between inline and wrapped layouts (user-flagged alignment). */}
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 pl-11">
         <EvidenceChips refs={item.evidence_refs} />
         <button
@@ -258,13 +211,8 @@ const TodayCard = ({
         </button>
       </div>
 
-      {/* Row 3 — actions, always right-aligned on their own line. */}
       <div className="mt-2.5 pl-11">
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {/* Action colour = meaning, not decoration: green = go (approve/
-              done), red = stop (decline), and the ONE filled blue button is the
-              primary "open/act" CTA — consistent on every card (emphasis of the
-              top item lives in the card ring, not the button). */}
           {item.action.kind === 'open_task' && item.action.task_id && onComplete && (
             <Button
               size="sm"
@@ -301,8 +249,6 @@ const TodayCard = ({
         </div>
       </div>
 
-      {/* Ranking explainer — priority.why + the three components, verbatim
-          from the deterministic backend rules. Nothing on Today is unexplained. */}
       {showWhy && (
         <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground sm:ml-11">
           <p>{item.priority.why}</p>
@@ -315,8 +261,6 @@ const TodayCard = ({
         </div>
       )}
 
-      {/* Inline audit record for review_audit — honest: no audit page exists
-          yet, so the intent id + evidence refs render right here. */}
       {showAudit && item.action.kind === 'review_audit' && (
         <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3 text-xs sm:ml-11">
           <p className="font-semibold text-foreground">Audit record — governed action trail</p>
@@ -337,7 +281,6 @@ const TodayCard = ({
   );
 };
 
-// Compact row for the collapsed "More" section — same data, less ceremony.
 const TodayCompactRow = ({
   item,
   onDismiss,
@@ -354,7 +297,6 @@ const TodayCompactRow = ({
   const Icon = cfg.icon;
   const runAction = () => {
     switch (item.action.kind) {
-      // M-13 — deep link straight to the approval card (?open= consumed by Approvals.tsx).
       case 'open_approval': navigate(item.action.approval_id ? `/approvals?open=${item.action.approval_id}` : '/approvals'); break;
       case 'open_deal': if (item.action.opportunity_id) navigate(`/deals/${item.action.opportunity_id}`); break;
       case 'open_task': navigate('/activities'); break;
@@ -365,7 +307,7 @@ const TodayCompactRow = ({
       case 'open_brief':
         if (item.action.brief_kind && item.action.record_id) navigate(`/brief/${item.action.brief_kind}/${item.action.record_id}`);
         break;
-      case 'review_audit': break; // compact rows have no expander — handled below
+      case 'review_audit': break;
     }
   };
   return (
@@ -417,20 +359,15 @@ const TodayCompactRow = ({
   );
 };
 
-// ─── The page ────────────────────────────────────────────────────────────────
 
 const Today = () => {
   useDocumentTitle('Today');
   const state = useRemoteData<TodayQueueResponse>(
     ['today', 'queue'],
     TodayApi.queue,
-    // The envelope always has as_of/dismissed_count; "empty" here means no
-    // items, which we render ourselves as the calm nothing-needs-you state.
     { isEmpty: () => false },
   );
 
-  // Manual refresh + refetch on window focus. Event-driven only — no
-  // polling intervals. Ref keeps the mount-once listener on the live retry.
   const retryRef = useRef(state.retry);
   retryRef.current = state.retry;
   useEffect(() => {
@@ -439,18 +376,12 @@ const Today = () => {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
-  // Optimistic dismiss with rollback (NotificationCenter mark-read pattern):
-  // hide locally, POST, un-hide + toast on failure.
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [moreOpen, setMoreOpen] = useState(false);
   const [showCapture, setShowCapture] = useState(false);
-  // The approval card's Approve / Decline open this rather than deciding —
-  // the confirm step is what stops a queue from becoming a rubber stamp.
   const [decision, setDecision] = useState<
     { item: TodayItem; kind: 'approve' | 'reject' } | null
   >(null);
-  // Type filter — lets the user focus the queue on one kind of work (mirrors
-  // the pipeline filter strip). 'all' = the full ranked queue.
   const [typeFilter, setTypeFilter] = useState<'all' | TodayItemType>('all');
 
   const dismiss = async (item: TodayItem, reason: TodayDismissReason, snoozeHours?: number) => {
@@ -474,28 +405,17 @@ const Today = () => {
     }
   };
 
-  // Governance from the queue WITHOUT the page-hop to /approvals (see it →
-  // decide it), but never in one click. Approving here executes server-side —
-  // for a customer send that means a real email leaves the building — so the
-  // card's buttons OPEN the shared decision dialog and the decision is made
-  // there, with its reason. Declining used to post the literal string
-  // "Declined from Today", which told whoever prepared the work nothing at all.
   const askDecision = (item: TodayItem, kind: 'approve' | 'reject') => {
     if (!item.action.approval_id) return;
     setDecision({ item, kind });
   };
 
-  // Same optimistic pattern as completeTask; approve rides the existing
-  // approve→execute chain server-side. Throws on failure so the dialog stays
-  // open with the reviewer's typed rationale intact.
   const decideApproval = async (item: TodayItem, kind: 'approve' | 'reject', note: string) => {
     const approvalId = item.action.approval_id;
     if (!approvalId) return;
     setHidden((prev) => new Set(prev).add(item.fingerprint));
     try {
       if (kind === 'approve') {
-        // The dialog guarantees a non-blank note now, so this always carries a
-        // rationale into the ledger — no `undefined` fallback to fall back to.
         await ApprovalRequests.approve(approvalId, note);
         toast.success('Approved — executing', { description: item.title });
       } else {
@@ -514,8 +434,6 @@ const Today = () => {
     }
   };
 
-  // Complete a commitment task inline (open_task cards). Optimistic hide;
-  // refetch to resync the queue and any downstream counts.
   const completeTask = async (item: TodayItem) => {
     const taskId = item.action.task_id;
     if (!taskId) return;
@@ -539,12 +457,10 @@ const Today = () => {
     if (!data) return { primary: [] as TodayItem[], more: [] as TodayItem[], hiddenCount: 0 };
     const p = data.primary.filter((i) => !hidden.has(i.fingerprint));
     const m = data.more.filter((i) => !hidden.has(i.fingerprint));
-    // Locally-hidden items still present in the payload + server-side actives.
     const local = [...data.primary, ...data.more].filter((i) => hidden.has(i.fingerprint)).length;
     return { primary: p, more: m, hiddenCount: data.dismissed_count + local };
   }, [data, hidden]);
 
-  // Type-filter chip definitions + counts over the full visible queue.
   const { typeCounts, primaryF, moreF } = useMemo(() => {
     const all = [...primary, ...more];
     const counts: Record<string, number> = {};
@@ -553,7 +469,6 @@ const Today = () => {
     return { typeCounts: counts, primaryF: primary.filter(keep), moreF: more.filter(keep) };
   }, [primary, more, typeFilter]);
 
-  // Chip order + labels — only render a chip when the queue has that kind.
   const filterChips: Array<{ key: 'all' | TodayItemType; label: string }> = [
     { key: 'all', label: 'All' },
     { key: 'approval', label: 'Approvals' },
@@ -579,12 +494,6 @@ const Today = () => {
             <Button size="sm" data-tour="today-log-meeting" onClick={() => setShowCapture(true)}>
               <Plus className="mr-1.5 h-4 w-4" /> Log a meeting
             </Button>
-            {/* Bind the spinner to `refreshing`, NOT `status === 'loading'`:
-                the latter is true only on the first load, so a manual refresh
-                of already-loaded data spun nothing and the button read as
-                broken. Disabled while in flight (no double-fire) and confirms
-                on completion, because a refresh whose data is unchanged is
-                otherwise invisible. */}
             <Button
               size="sm"
               variant="ghost"
@@ -603,18 +512,10 @@ const Today = () => {
         }
       />
 
-      {/* Purpose line — page-level (full width) so BOTH columns start their
-          content at the same height below it. The workspace controls live in
-          the rail header beside "Your workspace" (user-requested). */}
       <p className="text-sm text-muted-foreground">
         Your prioritized queue — the most important thing that needs you is first. Act on a card or dismiss it to clear it.
       </p>
 
-      {/* The cockpit: the ranked queue (primary) is capped to a comfortable
-          reading width on the left; the personalized widget board takes the
-          rest and REFLOWS 1→2→3+ columns by the actual width available (so wide
-          screens fill in, not pad). Stacks to one column — queue first — on
-          narrow screens. */}
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <div className="min-w-0 space-y-4 lg:w-[540px] lg:shrink-0">
       <RemoteBoundary state={state} loadingRows={4}>
@@ -626,7 +527,6 @@ const Today = () => {
             className="space-y-4"
           >
             {primary.length === 0 && more.length === 0 ? (
-              // Genuinely nothing — calm, honest, and pointing forward.
               <div data-testid="today-empty">
                 <EmptyState
                   icon={Sun}
@@ -647,10 +547,6 @@ const Today = () => {
               </div>
             ) : (
               <>
-                {/* Filter strip — focus the queue on one kind of work (same
-                    pattern as the pipeline strips). Only kinds present show.
-                    min-h-9 matches the rail's header row so the first card and
-                    the first tile start LEVEL (user-flagged alignment). */}
                 <div data-tour="today-filters" className="flex min-h-9 flex-wrap content-center items-center gap-1.5">
                   {filterChips
                     .filter((c) => c.key === 'all' || (typeCounts[c.key] ?? 0) > 0)
@@ -679,7 +575,6 @@ const Today = () => {
                     <button onClick={() => setTypeFilter('all')} className="text-primary hover:underline">Show all</button>
                   </p>
                 ) : (<>
-                {/* The queue — one vertical list, top item emphasized */}
                 <div data-tour="today-queue" className="space-y-3">
                   {primaryF.map((item, idx) => (
                     <TodayCard
@@ -693,7 +588,6 @@ const Today = () => {
                   ))}
                 </div>
 
-                {/* More — collapsed by default; compact rows */}
                 {moreF.length > 0 && (
                   <div>
                     <button
@@ -717,7 +611,6 @@ const Today = () => {
                 )}
                 </>)}
 
-                {/* Dismissed/snoozed are hidden, never deleted — say so. */}
                 {(hiddenCount > 0 || queue.dismissed_count > 0) && (
                   <p className="text-xs text-muted-foreground/80">
                     {hiddenCount} dismissed or snoozed item{hiddenCount === 1 ? '' : 's'} hidden.
@@ -731,16 +624,11 @@ const Today = () => {
       </RemoteBoundary>
         </div>
 
-        {/* The personalized widget board — pin/hide/reorder from Customize
-            (trigger + timeline sit beside "Your workspace" in the rail). */}
         <aside data-tour="today-rail" className="min-w-0 flex-1">
           <TodayRail />
         </aside>
       </div>
 
-      {/* Ask StaffMind — the omnipresent command bar (Gemini-style), pinned to the
-          bottom of the page. Ask, draft, or ACT — every mutation still routes
-          through the governed engine (approve → execute → audit). */}
       <div className="sticky bottom-4 z-30">
         <StaffMindDock variant="bottom" />
       </div>
@@ -751,9 +639,6 @@ const Today = () => {
         onCaptured={() => state.retry()}
       />
 
-      {/* The SHARED decision dialog (rule 12) — same confirm + reason rules the
-          Approvals page applies, so deciding from the queue is not a weaker
-          form of governance than deciding from the governance screen. */}
       {decision && (
         <ApprovalDecisionDialog
           open
@@ -769,17 +654,10 @@ const Today = () => {
           confirmLabel={decision.kind === 'approve' ? 'Approve & execute' : 'Decline'}
           noteLabel={decision.kind === 'approve' ? 'Approval note *' : 'Reason for declining *'}
         >
-          {/* What the card already showed, restated so the decision is made
-              against the facts rather than from memory of the row above. One
-              line: three stacked rows read as a section to work through, when
-              this is a single short fact you glance at before deciding. */}
           {decision.item.detail && (
             <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs">
               <span className="font-medium text-foreground">Deciding:</span>
               <span className="text-muted-foreground">{decision.item.detail}</span>
-              {/* The deadline is the one part of this line that changes what
-                  you should do about it, so it carries the warning tone rather
-                  than sitting in the same grey as the amount. */}
               {decision.item.why_now && (
                 <span className="font-medium text-warning">{decision.item.why_now}</span>
               )}

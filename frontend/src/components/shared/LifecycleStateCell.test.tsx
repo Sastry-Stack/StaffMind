@@ -1,11 +1,3 @@
-/**
- * LifecycleStateCell + the shared stage vocabulary.
- *
- * The Opportunities list used to render stage as flat muted text while the
- * board rendered a coloured pill, so the same deal read differently depending
- * on where you saw it — and a $0-risk detail like a PROVISIONAL win was
- * indistinguishable from a booked one. These pin the shared treatment.
- */
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
@@ -20,7 +12,6 @@ describe('LifecycleStateCell', () => {
       <LifecycleStateCell state="developing" label={STAGE_LABEL.developing} dotClass={STAGE_DOT.developing} />,
     );
     expect(screen.getByText('Developing')).toBeInTheDocument();
-    // The colour is carried by the dot — that is what makes the stage scannable.
     expect(container.querySelector('.bg-info')).toBeTruthy();
     expect(container.querySelector('.rounded-full.border')).toBeNull();
   });
@@ -58,7 +49,6 @@ describe('opportunity stage vocabulary', () => {
       expect(STAGE_DOT[stage]).toBeTruthy();
       expect(STAGE_LABEL_SHORT[stage]).toBeTruthy();
     }
-    // The compact form drops "Closed" for funnel headers, keeps the rest.
     expect(STAGE_LABEL_SHORT.closed_won).toBe('Won');
     expect(STAGE_LABEL_SHORT.qualifying).toBe('Qualifying');
   });

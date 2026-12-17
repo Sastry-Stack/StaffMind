@@ -1,12 +1,3 @@
-/**
- * Every deck must land on the records it counts.
- *
- * Found live: tiles drilled to the BARE page — "Won this quarter" on the
- * Opportunities strip navigated to /opportunities, i.e. the page the user was
- * already on. The click appeared to do nothing, the same class of defect as the
- * old same-page "View deal" link. Targets now carry the funnel filter, and both
- * list pages read `?filter=` from the URL.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -39,7 +30,6 @@ describe('KPI deck drill-through', () => {
   });
 
   it('carries a FILTER, not just the bare page', () => {
-    // The regression: '/opportunities' alone is where the user already is.
     render(
       <MemoryRouter>
         <KpiTileGrid

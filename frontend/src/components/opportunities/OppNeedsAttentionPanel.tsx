@@ -1,35 +1,9 @@
-/**
- * OppNeedsAttentionPanel — the "Needs you now" queue for the Opportunities page.
- *
- * Additive, read-only surface (mirrors the Leads NeedsAttentionPanel). It lists
- * OPEN deals that need a human's attention now and, per deal, shows WHY (a tag)
- * plus a one-click "Open deal" into the Deal Workspace — where the GOVERNED
- * actions (stage moves, close, log activity) already live. It composes existing
- * opportunity fields only: no new business logic, no mutation here.
- *
- * "Needs you now" rule (deterministic, real fields — no fake AI, no estimates).
- * A deal qualifies when it is OPEN (stage ≠ closed_won / closed_lost) AND any of:
- *   1. its expected close date is OVERDUE (in the past), or
- *   2. its expected close date is DUE SOON (within 7 days), or
- *   3. it has gone STALE — no activity for ≥ 14 days (age measured from
- *      lastActivity when parseable, else createdAt), or
- *   4. its rating (heat) is COLD or COMATOSE (going cold).
- * The first matching reason (in the order above) becomes the card's tag, so the
- * most urgent signal shows. `isOppWaiting` is exported so the page's header
- * badge counts the SAME set this panel lists (one brain).
- *
- * Styling is the existing app design system only — semantic tokens
- * (bg-card / border-border / shadow-card, destructive/warning/info chips,
- * gradient-primary CTA), rounded-lg/md. No new colours or fonts.
- */
 import { AlertTriangle, ChevronRight, Clock, X } from 'lucide-react';
 import { stageLabel } from '@/lib/opportunityStages';
 import type { Opportunity } from '@/lib/types';
 
-// Cap the cards so the queue stays a glanceable prompt, not a second table.
 const CAP = 6;
 
-// Windows for the rule above.
 const DUE_SOON_DAYS = 7;
 const STALE_DAYS = 14;
 
@@ -45,7 +19,6 @@ type Reason = { label: string; tone: keyof typeof chipTone };
 const isOpenOpp = (o: Opportunity): boolean =>
   o.stage !== 'closed_won' && o.stage !== 'closed_lost';
 
-// Whole-number day delta (now → date). Positive = future, negative = past.
 const daysUntil = (iso: string | null | undefined): number | null => {
   if (!iso) return null;
   const ms = Date.parse(iso);
@@ -53,7 +26,6 @@ const daysUntil = (iso: string | null | undefined): number | null => {
   return Math.round((ms - Date.now()) / 86_400_000);
 };
 
-// Age in days since the most recent touch (lastActivity, else createdAt).
 const staleDays = (o: Opportunity): number | null => {
   const basis = o.lastActivity || o.createdAt;
   if (!basis) return null;
@@ -62,8 +34,6 @@ const staleDays = (o: Opportunity): number | null => {
   return Math.max(0, Math.floor((Date.now() - ms) / 86_400_000));
 };
 
-/** The single most-urgent reason a deal needs attention, or null. Exported
- *  logic is shared with `isOppWaiting` so the badge + panel always agree. */
 const attentionReason = (o: Opportunity): Reason | null => {
   if (!isOpenOpp(o)) return null;
   const dUntilClose = daysUntil(o.expectedClose);
@@ -82,7 +52,6 @@ const attentionReason = (o: Opportunity): Reason | null => {
   return null;
 };
 
-/** Shared predicate: a deal is "waiting on you" when it has a reason. */
 export const isOppWaiting = (o: Opportunity): boolean => attentionReason(o) !== null;
 
 export const OppNeedsAttentionPanel = ({
@@ -91,10 +60,7 @@ export const OppNeedsAttentionPanel = ({
   onClose,
 }: {
   opps: Opportunity[];
-  /** Open the Deal Workspace (parent navigates to /deals/:id) — governed
-   *  actions live there, so the card opens rather than acts. */
   onOpen: (id: string) => void;
-  /** Dismiss the panel (the page owns the open/closed state). */
   onClose: () => void;
 }) => {
   const items = opps
@@ -148,9 +114,6 @@ export const OppNeedsAttentionPanel = ({
                   {stageLabel(opp.stage)}
                 </span>
                 {(() => {
-                  // Age since the last touch — mirrors the Leads panel's clock
-                  // chip (how long the deal has been waiting), with an overdue
-                  // flag once it passes the staleness mark.
                   const age = staleDays(opp);
                   if (age === null) return null;
                   const overdue = age >= STALE_DAYS;

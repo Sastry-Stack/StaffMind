@@ -1,29 +1,3 @@
-/**
- * Mission Control — the leadership surface (MISSION-007, 005 §7).
- *
- * Movement-FIRST and composition-ONLY: every block renders a specialist's
- * verbatim output (Revenue Controller movement + read, Deal Coach worry
- * ranking, the approval store, the forecast-call brief the backend already
- * assembled). Nothing here computes revenue, risk, or ranking — the sources
- * own their numbers and their ordering; this page owns the calm.
- *
- * Block accounting (005 §7: ≤6 major blocks per mode; movement is always #1):
- *   1. Movement since last snapshot
- *   2. Revenue Controller read
- *   3. Top risks (Coach worries + high-severity portfolio insights)
- *   4. Forecast call brief (executive mode folds the scenario-bands
- *      unavailable-note into this block's header to stay within budget)
- *   5. Machine health (revops mode only)
- *   6. Ask StaffMind
- * Approval bottlenecks render as a compact strip between blocks 3 and 4 —
- * 005 §7's own classification ("approval bottlenecks appear in all modes as
- * a strip"), which keeps every mode, revops included, at ≤6 major blocks.
- *
- * Honest states: skeletons while loading; error + Retry when down; when a
- * rep lands here the backend 403s and we show its message plus the way to
- * their own surface (/today) — never a dead end. Refresh is manual + on
- * window focus (Today's pattern) — no polling loops.
- */
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -52,9 +26,7 @@ import { formatDateTime } from '@/lib/format';
 import { Markdown } from '@/lib/markdown';
 import useDocumentTitle from '@/hooks/useDocumentTitle';
 
-// ─── Small shared helpers (presentation only — no computation of substance) ──
 
-// "5m ago" style relative timestamp (same helper as Today.tsx).
 const relativeTime = (iso: string | null | undefined): string => {
   if (!iso) return '—';
   const t = Date.parse(iso);
@@ -67,8 +39,6 @@ const relativeTime = (iso: string | null | undefined): string => {
   return formatDateTime(t);
 };
 
-// SLA due phrasing — future deadlines read "due in …", breached ones "…"
-// (the PAST SLA badge already shouts; the text stays factual).
 const slaPhrase = (iso: string | null): string => {
   if (!iso) return 'no SLA recorded';
   const t = Date.parse(iso);
@@ -79,15 +49,11 @@ const slaPhrase = (iso: string | null): string => {
   return mins >= 0 ? `due in ${span}` : `due ${span} ago`;
 };
 
-// 'gone_quiet' → 'Gone quiet'; 'intent.send_follow_up_email' → 'Send follow up email'.
 const humanizeCode = (code: string): string => {
   const words = code.replace(/^intent\./, '').replace(/[._]/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-// Signed compact figure for the movement deltas. The backend's weighted
-// figures arrive without a currency tag, so we render the number honestly
-// (no invented symbol) with the full value in the tooltip.
 const signedCompact = (n: number): string => {
   const sign = n > 0 ? '+' : n < 0 ? '−' : '';
   const abs = Math.abs(n);
@@ -101,10 +67,7 @@ const signedCompact = (n: number): string => {
 const deltaTone = (n: number): string =>
   n > 0 ? 'text-success' : n < 0 ? 'text-destructive' : 'text-muted-foreground';
 
-// Evidence chips — truncated with the full ref in a tooltip (Today's pattern).
 
-// Block shell — one calm card per major block, icon + title + optional
-// header extras, consistent across the whole surface.
 const Block = ({
   icon: Icon,
   title,
@@ -134,12 +97,7 @@ const MODE_LABELS: Record<MissionMode, string> = {
   revops: 'RevOps',
 };
 
-// ─── Block 1 — Movement since last snapshot ──────────────────────────────────
 
-// Compact named rows for the movement attribution lists. `signed` renders
-// the figure as a colored delta (resized deals carry a real signed delta);
-// entered/left show the verbatim weighted figure, neutral — a deal can
-// leave the open book by being WON, so we never editorialize its color.
 const MovementNamedRows = ({
   heading,
   rows,
@@ -179,7 +137,6 @@ const MovementNamedRows = ({
 
 const MovementBlock = ({ movement }: { movement: MissionMovement }) => {
   if (!movement.baseline) {
-    // Fewer than two snapshots — the honest note, never an empty chart.
     return (
       <Block icon={Activity} title="Movement since last snapshot" testId="mc-movement">
         <div className="flex items-start gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-4">
@@ -207,7 +164,6 @@ const MovementBlock = ({ movement }: { movement: MissionMovement }) => {
         ) : undefined
       }
     >
-      {/* The two headline deltas — large, signed, colored by sign. */}
       <div className="grid grid-cols-2 gap-4 sm:max-w-md">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Won</p>
@@ -231,8 +187,6 @@ const MovementBlock = ({ movement }: { movement: MissionMovement }) => {
         </div>
       </div>
 
-      {/* Attribution — who entered, who left, who resized. Compact named
-          rows straight from the Controller's diff; each opens the deal. */}
       {((movement.entered_pipeline?.length ?? 0) > 0
         || (movement.left_pipeline?.length ?? 0) > 0
         || (movement.resized?.length ?? 0) > 0) && (
@@ -262,16 +216,12 @@ const MovementBlock = ({ movement }: { movement: MissionMovement }) => {
   );
 };
 
-// ─── Block 2 — Revenue Controller read ───────────────────────────────────────
 
 const severityBadge: Record<ControllerInsight['severity'], string> = {
   high: 'bg-destructive/10 text-destructive',
   medium: 'bg-warning/10 text-warning',
 };
 
-// Insight row — the DealCoachCard risk-row treatment: severity badge,
-// humanized code, evidence lines with the figures, "Do: {action}", and a
-// collapsed expander for impact + expected outcome.
 const InsightRow = ({ insight }: { insight: ControllerInsight }) => {
   const [open, setOpen] = useState(false);
   return (
@@ -288,7 +238,6 @@ const InsightRow = ({ insight }: { insight: ControllerInsight }) => {
         </span>
         <p className="text-xs font-semibold leading-snug">{humanizeCode(insight.code)}</p>
       </div>
-      {/* Evidence lines — these carry the actual figures, verbatim. */}
       {insight.evidence.length > 0 && (
         <ul className="mt-1.5 space-y-0.5">
           {insight.evidence.map((line, i) => (
@@ -349,14 +298,6 @@ const ControllerReadBlock = ({ read }: { read: ControllerRead | null }) => (
       </p>
     ) : (
       <div className="space-y-4">
-        {/* The Controller's narrative — rendered via the same safe, subset
-            Markdown component used by Book of Business's executive briefing
-            and the Deal Coach's read (lib/markdown.tsx): no raw HTML path,
-            just a small bold/italic/list syntax parsed into React elements.
-            The backend prompt explicitly asks for a "read_markdown" field,
-            and the deterministic fallback emits the same bold-marker syntax,
-            so this renders correctly whether the LLM or the fallback
-            produced it. */}
         {read.narrative && (
           <Markdown text={read.narrative} className="text-sm leading-relaxed text-foreground/90" />
         )}
@@ -378,13 +319,6 @@ const ControllerReadBlock = ({ read }: { read: ControllerRead | null }) => (
   </Block>
 );
 
-// ─── Block 3 — Top risks ─────────────────────────────────────────────────────
-// Two labeled sub-lists rendered AS-IS: the Deal Coach's worry ranking and
-// the Controller's portfolio insights each arrive in their source's own
-// order, and we do NOT re-sort or merge them — the sources own their
-// ranking (composition law). Portfolio insights are filtered to HIGH
-// severity here only to avoid duplicating block 2, which already renders
-// the full insight list with coaching detail.
 
 const TopRisksBlock = ({
   worries,
@@ -393,7 +327,7 @@ const TopRisksBlock = ({
   worries: MissionControlResponse['blocks']['top_risks']['coach_worries'];
   insights: ControllerInsight[];
 }) => {
-  const highInsights = insights.filter((i) => i.severity === 'high'); // filter, never re-order
+  const highInsights = insights.filter((i) => i.severity === 'high');
   return (
     <Block icon={AlertTriangle} title="Top risks" testId="mc-top-risks">
       <div className="grid gap-4 lg:grid-cols-2">
@@ -461,7 +395,6 @@ const TopRisksBlock = ({
   );
 };
 
-// ─── Approval bottlenecks — the strip (005 §7: a strip in all modes) ─────────
 
 const ApprovalsStrip = ({ approvals }: { approvals: MissionApprovalBottleneck[] }) => (
   <Block
@@ -513,7 +446,6 @@ const ApprovalsStrip = ({ approvals }: { approvals: MissionApprovalBottleneck[] 
   </Block>
 );
 
-// ─── Forecast call brief (+ the executive scenario-bands note) ───────────────
 
 const ForecastBriefBlock = ({
   brief,
@@ -527,8 +459,6 @@ const ForecastBriefBlock = ({
     title="Forecast call brief"
     testId="mc-forecast-brief"
     headerExtra={
-      // Executive mode: the scenario-bands unavailable note lives in this
-      // block's header area (005 §7 budget — it does not get its own block).
       scenarioBandsNote ? (
         <span className="basis-full text-xs text-muted-foreground sm:basis-auto">
           Scenario bands: {scenarioBandsNote}
@@ -544,7 +474,6 @@ const ForecastBriefBlock = ({
           <p className="text-sm text-muted-foreground">{brief.movement_note}</p>
         )}
 
-        {/* The agenda — the leader's pre-call one-pager, numbered. */}
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Agenda</p>
           <ol className="mt-1.5 list-decimal space-y-1 pl-5">
@@ -602,12 +531,11 @@ const ForecastBriefBlock = ({
   </Block>
 );
 
-// ─── Machine health (revops mode) — honesty as UI ────────────────────────────
 
 const circuitTone: Record<string, string> = {
-  closed: 'border-success/40 bg-success/10 text-success',        // flowing
-  half_open: 'border-warning/40 bg-warning/10 text-warning',     // probing
-  open: 'border-destructive/40 bg-destructive/10 text-destructive', // tripped
+  closed: 'border-success/40 bg-success/10 text-success',
+  half_open: 'border-warning/40 bg-warning/10 text-warning',
+  open: 'border-destructive/40 bg-destructive/10 text-destructive',
 };
 
 const MachineHealthBlock = ({
@@ -649,7 +577,6 @@ const MachineHealthBlock = ({
         </div>
       )}
 
-      {/* Feeds that do not exist yet, said plainly — honesty as UI. */}
       {health.absent_honestly.length > 0 && (
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Not yet wired:</p>
@@ -664,10 +591,6 @@ const MachineHealthBlock = ({
   </Block>
 );
 
-// ─── Ask StaffMind block ────────────────────────────────────────────────────────
-// Prompts navigate to Ask StaffMind with the question pre-filled via router
-// state (AIAssistant reuses its example-ask path: draft + focus — the user
-// still reads and sends it themselves; nothing auto-sends).
 
 const StaffMindBlock = ({ prompts }: { prompts: string[] }) => {
   const navigate = useNavigate();
@@ -691,7 +614,6 @@ const StaffMindBlock = ({ prompts }: { prompts: string[] }) => {
   );
 };
 
-// ─── 403 — reps are pointed at their own surface, never a dead end ───────────
 
 const LeadershipOnlyCard = ({ message }: { message?: string }) => (
   <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-6" data-testid="mc-leadership-only">
@@ -711,19 +633,15 @@ const LeadershipOnlyCard = ({ message }: { message?: string }) => (
   </div>
 );
 
-// ─── The page ────────────────────────────────────────────────────────────────
 
 const MissionControl = () => {
   useDocumentTitle('Mission Control');
   const state = useRemoteData<MissionControlResponse>(
     ['mission-control', 'briefing'],
     MissionControlApi.briefing,
-    // The envelope always carries mode/as_of/blocks; block-level absence is
-    // rendered honestly inside each block, never as a page-level empty.
     { isEmpty: () => false },
   );
 
-  // Manual refresh + refetch on window focus (Today's pattern) — no polling.
   const retryRef = useRef(state.retry);
   retryRef.current = state.retry;
   useEffect(() => {
@@ -736,7 +654,6 @@ const MissionControl = () => {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      {/* Header — title, mode chip, as-of, quiet refresh */}
       <PageHeader
         title="Mission Control"
         icon={Radar}
@@ -778,7 +695,6 @@ const MissionControl = () => {
               transition={{ duration: 0.25 }}
               className="space-y-4"
             >
-              {/* Block 1 — always Movement (005 §7 layout law). */}
               <MovementBlock movement={briefing.blocks.movement} />
               <ControllerReadBlock read={briefing.blocks.controller_read} />
               <TopRisksBlock

@@ -1,7 +1,3 @@
-/**
- * Where a role's open positions stand (Srikanth, 2026-12-08: "3 positions, all
- * 3 won't be submitted in one go — how do we show some are still sourcing?").
- */
 import { describe, it, expect } from 'vitest';
 import type { StaffingPosition } from '@/lib/api/endpoints';
 import { positionName, positionNo, positionSpread, positionStage, spreadLabel } from './positionStages';
@@ -14,7 +10,6 @@ const seat = (outcome: string, kind?: string): StaffingPosition => ({
 describe('position numbers (2026-12-09: each role counts from 1)', () => {
   it('shows the number within the role, not the opportunity-wide seq', () => {
     expect(positionNo({ seq: 5, number: 1 })).toBe(1);
-    // An older payload with no number still prints something true.
     expect(positionNo({ seq: 5 })).toBe(5);
     expect(positionName({ seq: 6, number: 2 }, '.NET Developer')).toBe('Position 2 of .NET Developer');
     expect(positionName({ seq: 6, number: 2 })).toBe('Position 2');

@@ -1,9 +1,3 @@
-/**
- * A source: its title (opens the page) and its date ("as of …" when the page
- * states none and the date is the day it was read). Hovering shows the
- * sentence the fact or item came from — every researched value on the brief
- * is cited through this one component.
- */
 import type { ResearchSource } from '@/lib/api/endpoints';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -14,8 +8,6 @@ const host = (url: string) => {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
 };
 
-/** Only a web page is a link: a `javascript:` or `data:` URL in a source is
- *  rendered as text, never as something a click would run. */
 export const isWebUrl = (url: string): boolean => {
   try {
     const { protocol } = new URL(url);
@@ -28,8 +20,6 @@ export const isWebUrl = (url: string): boolean => {
 export const SourceLink = ({ source, className, compact = false }: {
   source: ResearchSource;
   className?: string;
-  /** Name the site only ("sec.gov"); the full title is on hover. For tight
-   *  places such as the key figures under a company's name. */
   compact?: boolean;
 }) => {
   const label = compact ? host(source.url) : (source.title || host(source.url));
@@ -50,8 +40,6 @@ export const SourceLink = ({ source, className, compact = false }: {
   return (
     <span className={cn('inline-flex flex-wrap items-baseline gap-x-1 text-xs text-muted-foreground', className)}>
       {source.quote ? (
-        // Own provider: the tooltip works wherever a card is rendered (tests,
-        // drawers), not only under the app shell's provider.
         <TooltipProvider delayDuration={150}>
           <Tooltip>
             <TooltipTrigger asChild>{link}</TooltipTrigger>

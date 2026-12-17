@@ -1,19 +1,3 @@
-/**
- * Add a followed-only subject to our records — the one action the Following
- * feed and both Following tables offer for something we follow but do not hold.
- *
- * A company opens the shared AccountQuickCreateModal with its name filled in;
- * a person opens the shared ContactQuickCreateModal with their name split into
- * first and last. A contact cannot exist without an account, and a followed
- * person carries none, so the person path first asks which account they are at
- * (the shared AccountPicker) before the contact form opens. No create form is
- * re-implemented here (rule 12). The quick-create forms carry no website or
- * LinkedIn page, so the create-time join may not recognise the subject: once the
- * record exists, this names the pair to the server (`Research.join`, R22), which
- * joins them and replaces any subject the create made for the record before its
- * run starts — one company or person, paid for once. `onAdded` lets the caller
- * read the list again.
- */
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -32,7 +16,6 @@ import { cardActionClass } from './BriefCard';
 import { splitName } from './format';
 
 export const AddFollowedRecord = ({ subjectId, name, kind, onAdded }: {
-  /** The followed subject the new record is made from. */
   subjectId: string;
   name: string;
   kind: 'company' | 'person';
@@ -46,7 +29,6 @@ export const AddFollowedRecord = ({ subjectId, name, kind, onAdded }: {
     close();
     try {
       const out = await Research.join(subjectId, { kind: recordKind, record_id: recordId });
-      // Not joining is an answer, not a failure: say it once, plainly.
       if (!out.joined && out.reason) toast(out.reason);
     } catch (err) {
       toast.error(formatApiError(err, 'The new record could not be joined to what you follow'));

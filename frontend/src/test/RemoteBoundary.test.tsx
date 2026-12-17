@@ -1,12 +1,3 @@
-/**
- * RemoteBoundary's empty-state must be able to carry a primary action.
- *
- * Found live: a fresh org's first-ever visit to a list page (Leads,
- * Accounts, ...) hits the `empty` branch, which rendered ONLY a title,
- * message, and a Refresh button — no way to create the first record.
- * The underlying DS primitive (`EmptyState`) already supports an
- * `action` slot; RemoteBoundary's wrapper just never threaded it through.
- */
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { RemoteBoundary } from "@/lib/api/RemoteBoundary";

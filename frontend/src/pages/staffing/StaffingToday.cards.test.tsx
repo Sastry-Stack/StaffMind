@@ -1,9 +1,3 @@
-/**
- * The top cards lead with the WORK - open leads, open opportunities,
- * positions won, meetings - and the account book follows (Manny, 2026-12-11
- * review: "put them on the other side and move the account stuff to the
- * right"; "I'd like to see the meetings ... by week and by month").
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';

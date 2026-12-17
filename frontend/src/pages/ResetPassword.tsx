@@ -1,14 +1,3 @@
-/**
- * Standalone password-reset page.
- *
- * Lives at /reset-password and is the landing page for the link emailed by
- * POST /auth/forgot-password. The token is in the query string; this page
- * collects a new password and POSTs to /auth/reset-password, then redirects
- * to / so the user can sign in with the new credentials.
- *
- * Not gated by ProtectedRoute — the whole point is that the user can't
- * authenticate yet. Token validity is enforced server-side.
- */
 
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -29,8 +18,6 @@ const ResetPassword = () => {
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // If the user lands here without a token in the URL, send them back to /
-  // — there's nothing useful this page can do otherwise.
   useEffect(() => {
     if (!token) {
       const t = setTimeout(() => navigate('/', { replace: true }), 1200);
@@ -38,7 +25,6 @@ const ResetPassword = () => {
     }
   }, [token, navigate]);
 
-  // Mirror server-side rules so the user gets immediate feedback.
   const validate = (): string | null => {
     if (pw.length < 12) return 'Password must be at least 12 characters.';
     if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw) || !/[!@#$%^&*()_+\-=\[\]{};:'",.<>/?\\|`~]/.test(pw))
@@ -56,8 +42,6 @@ const ResetPassword = () => {
     try {
       await Auth.resetPassword({ token, new_password: pw, confirm_password: confirm });
       setDone(true);
-      // Linger long enough for the user to read the success banner, then
-      // bounce to the landing page so they can sign in fresh.
       setTimeout(() => navigate('/', { replace: true }), 2500);
     } catch (err) {
       const e = err as { response?: { data?: { error?: { message?: string } } }; message?: string };

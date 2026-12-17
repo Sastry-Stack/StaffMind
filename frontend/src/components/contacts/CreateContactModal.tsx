@@ -1,14 +1,3 @@
-/**
- * CreateContactModal — extracted verbatim from pages/Contacts.tsx so it's
- * importable from ContactEditDrawer.tsx (the Contacts grid's row-action
- * "Edit details" needs the same form outside the page). Already served
- * both create AND edit via the `isEdit`/`source` props before this move —
- * that part already followed CLAUDE.md rule 12 (one form, no parallel
- * edit implementation). This is a pure extraction: same markup, same
- * behavior, same bespoke account/owner picker dropdowns (not the shared
- * EntityPicker) — that debt is tracked separately (task_027c84d5),
- * intentionally not touched here to keep this a low-risk move.
- */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search, Building, Plus, UserMinus, Calendar } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -38,36 +27,21 @@ export const CreateContactModal = ({
 }: {
   source?: Contact | null;
   isEdit?: boolean;
-  /** In-flight guard — a double-click on Create used to POST twice and
-   *  mint duplicate contacts (every other create surface disables while
-   *  busy). */
   submitting?: boolean;
   accounts: AccountPickerItem[] | null;
   loadingAccounts: boolean;
   users: UserDirectoryItem[] | null;
   loadingUsers: boolean;
-  /** Set when this caller may NOT reassign — the picker is replaced by this
-   *  sentence. Null (the default) keeps the picker, so the create flow and
-   *  every manager are unaffected. */
   ownerLockedReason?: string | null;
   defaultOwnerId: string | null;
   onClose: () => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>, opts: { addAnother?: boolean }) => void;
 }) => {
-  // `source` pre-populates the form. isEdit → PATCH the same contact (heading +
-  // button + email prefill change); otherwise `source` means Clone (new record).
   const isClone = !!source && !isEdit;
 
-  // Account picker state — replaces the raw UUID input. Selecting a row
-  // stores both the id (submitted via hidden input) and the display name
-  // (rendered as the picker's current value).
   const [selectedAccountId, setSelectedAccountId] = useState<string>(source?.accountId ?? '');
   const [accountPickerOpen, setAccountPickerOpen] = useState(false);
   const [accountQuery, setAccountQuery]           = useState('');
-  // Inline "+ New account" (rule 11 whole-scenario / rule 12 shared component):
-  // a contact for a company not yet in the StaffMind must NOT dead-end. Newly created
-  // accounts are held locally and merged into the picker so they're immediately
-  // selectable without a round-trip.
   const [showNewAccount, setShowNewAccount] = useState(false);
   const [extraAccounts, setExtraAccounts] = useState<AccountPickerItem[]>([]);
   const mergedAccounts = useMemo(
@@ -100,9 +74,6 @@ export const CreateContactModal = ({
     return [...list].sort((a, b) => a.name.localeCompare(b.name));
   }, [mergedAccounts, accountQuery]);
 
-  // Lifecycle stage drives the Lead status dropdown — cascading select.
-  // When the lifecycle changes, lead_status is reset to "" if the currently
-  // chosen value isn't valid for the new bucket.
   const [draftLifecycle, setDraftLifecycle]   = useState<string>(source?.lifecycleStage ?? '');
   const [draftLeadStatus, setDraftLeadStatus] = useState<string>(source?.contactLeadStatus ?? '');
   const leadStatusBucket = useMemo(
@@ -117,7 +88,6 @@ export const CreateContactModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftLifecycle]);
 
-  // Owner picker — same searchable-dropdown pattern as the account picker.
   const [selectedOwnerId, setSelectedOwnerId] = useState<string>(
     source?.ownerUserId ?? defaultOwnerId ?? '',
   );
@@ -146,21 +116,14 @@ export const CreateContactModal = ({
     return [...list].sort((a, b) => a.full_name.localeCompare(b.full_name));
   }, [users, ownerQuery]);
 
-  // Last interaction date pre-fills from the stored value (Edit / Clone) but
-  // defaults BLANK on a fresh create — auto-filling "today" fabricated a
-  // touchpoint that never happened. The field stays visible + optional.
   const defaultInteractionDate = source?.lastInteractionAt
     ? source.lastInteractionAt.slice(0, 10)
     : '';
 
-  // Split source.name into first/last for Clone pre-fill.
   const sourceParts = (source?.name ?? '').trim().split(/\s+/);
   const sourceFirst = sourceParts[0] ?? '';
   const sourceLast  = sourceParts.slice(1).join(' ');
 
-  // Track whether the next submit is "Create and add another". Set on
-  // button click via a ref so the value is synchronous and available in
-  // the form's onSubmit handler.
   const addAnotherRef = useRef(false);
 
   return (
@@ -169,24 +132,17 @@ export const CreateContactModal = ({
         side="right"
         className="flex w-full flex-col gap-0 overflow-hidden border-l border-border bg-card p-0 sm:w-[640px] sm:max-w-none lg:w-1/2"
       >
-        {/* Sticky header — matches the HubSpot Create-Contact panel pattern:
-            simple title only, divider line, no subtitle, built-in X on the right. */}
         <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
           <SheetTitle className="truncate text-lg font-bold">
             {isEdit ? `Edit ${source!.name}` : isClone ? `Clone "${source!.name}"` : 'Create Contact'}
           </SheetTitle>
         </SheetHeader>
 
-        {/* Scrollable form — flat single column, no section headers, generous
-            spacing between fields. Order matches the HubSpot reference:
-            Email → First name → Last name → Contact owner → Job title →
-            then the additional fields below. */}
         <form
           id="create-contact-form"
           onSubmit={(e) => onSubmit(e, { addAnother: addAnotherRef.current })}
           className="flex-1 overflow-y-auto px-6 py-5 space-y-4"
         >
-          {/* Row 1 — First / Last name (the primary identifier — highlighted). */}
           <div className="grid grid-cols-2 gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-primary">First name *</label>
@@ -209,7 +165,6 @@ export const CreateContactModal = ({
             </div>
           </div>
 
-          {/* Row 2 — Email / Phone */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-foreground">Email *</label>
@@ -233,7 +188,6 @@ export const CreateContactModal = ({
             </div>
           </div>
 
-          {/* Row 3 — Job title / Contact owner */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-foreground">Job title</label>
@@ -246,11 +200,6 @@ export const CreateContactModal = ({
             <div ref={ownerRef} className="relative">
               <label className="mb-1.5 block text-sm font-semibold text-foreground">Contact owner</label>
             {ownerLockedReason ? (
-              /* LOCKED, AND IT SAYS SO. Previously this rendered an empty
-                 picker beside a red "Failed to load user directory" — an
-                 error for a rule, which reads as the product being broken.
-                 No hidden input either: the owner is simply not submitted,
-                 so the save carries no reassignment at all. */
               <>
                 <div
                   className="flex h-10 w-full items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-muted-foreground"
@@ -335,7 +284,6 @@ export const CreateContactModal = ({
             </div>
           </div>
 
-          {/* Row 4 — Primary company (full width — picker dropdown is wide) */}
           <div ref={pickerRef} className="relative">
             <label className="mb-1.5 block text-sm font-semibold text-foreground">Primary company *</label>
             <button
@@ -399,8 +347,6 @@ export const CreateContactModal = ({
                     </button>
                   ))}
                 </div>
-                {/* Whole-scenario: never dead-end on a company not yet in the
-                    StaffMind — the shared inline "+ New account" (rule 12). */}
                 <button
                   type="button"
                   onClick={() => { setAccountPickerOpen(false); setShowNewAccount(true); }}
@@ -434,14 +380,6 @@ export const CreateContactModal = ({
             )}
           </div>
 
-          {/* Row 5 — Lifecycle stage / Lead status (cascading). The Lead
-              status options narrow to what's valid for the chosen lifecycle
-              stage. Picking a new lifecycle clears Lead status if the
-              current value isn't valid in the new bucket.
-              EDIT-ONLY: hygiene fields reps skip/fake on the daily create
-              path — they stay capturable via Edit (the drawer reuses this
-              form with isEdit). Absent fields are safe: both submit handlers
-              read FormData with `|| ''` and only send truthy values. */}
           {isEdit && (
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -460,9 +398,6 @@ export const CreateContactModal = ({
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-foreground">Lead status</label>
-              {/* Free-text with suggestions: lead_status is a plain String(40)
-                  label (no enum/FK), so users can pick a curated value OR type
-                  their own. The datalist keeps the curated options one click away. */}
               <input
                 type="text"
                 name="lead_status"
@@ -484,7 +419,6 @@ export const CreateContactModal = ({
           </div>
           )}
 
-          {/* Row 6 — Role / Preferred channel (channel is edit-only hygiene) */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-foreground">Role</label>
@@ -519,11 +453,6 @@ export const CreateContactModal = ({
             Champion / Blocker / User aren't persisted as separate fields yet.
           </p>
 
-          {/* Row 8 — Notes. Standing context about the person, not a dated
-              event: "reports to the CFO, hates morning slots". An Activity of
-              type Note is the dated kind and lives on the timeline; this is
-              the sentence you want in front of you on the next call, and it
-              deliberately does not count toward relationship health. */}
           <div>
             <label htmlFor="contact-notes" className="mb-1.5 block text-sm font-semibold text-foreground">Notes</label>
             <textarea
@@ -536,21 +465,12 @@ export const CreateContactModal = ({
             />
           </div>
 
-          {/* Row 7 — LinkedIn + primary flag.
-              Both arrived with the account page's own "Add contact" form and
-              existed in NEITHER form here, so a LinkedIn URL or a primary
-              flag set there could never afterwards be corrected: the data was
-              write-once by accident. They render in create AND edit, because
-              a field you can set and not change is the bug being fixed. */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="contact-linkedin-url" className="mb-1.5 block text-sm font-semibold text-foreground">LinkedIn URL</label>
               <input
                 id="contact-linkedin-url"
                 name="linkedin_url"
-                // Deliberately NOT type="url": that makes the browser block the
-                // whole form on "linkedin.com/in/jane", which is what people
-                // actually type. The value is normalized on submit instead.
                 type="text"
                 inputMode="url"
                 defaultValue={source?.linkedinUrl ?? ''}
@@ -560,10 +480,6 @@ export const CreateContactModal = ({
             </div>
             <div className="flex items-end pb-2">
               <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
-                {/* A hidden "false" ahead of the box so an UNCHECKED box still
-                    posts a value. Without it FormData omits the key entirely
-                    and the handler cannot tell "unticked" from "field absent",
-                    which is how a primary flag would survive being cleared. */}
                 <input type="hidden" name="is_primary" value="false" />
                 <input
                   type="checkbox"
@@ -577,11 +493,6 @@ export const CreateContactModal = ({
             </div>
           </div>
 
-          {/* Last interaction date — native HTML date picker with our own
-              Calendar icon trigger on the left, plus a separate "Today"
-              button outside the input on the right. The browser's built-in
-              calendar indicator is hidden via the contacts-date-input class
-              so we don't double up on icons. */}
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-foreground">Last interaction date</label>
             <div className="flex items-stretch gap-2">
@@ -621,9 +532,6 @@ export const CreateContactModal = ({
                 Today
               </button>
             </div>
-            {/* Local CSS to hide the browser's native calendar-picker icon
-                on the right edge of <input type="date">; we render our own
-                icon as a button on the left. Scoped via the unique class. */}
             <style>{`
               .contacts-date-input::-webkit-calendar-picker-indicator { opacity: 0; cursor: pointer; }
               .contacts-date-input::-webkit-inner-spin-button { display: none; }
@@ -634,11 +542,6 @@ export const CreateContactModal = ({
           </div>
         </form>
 
-        {/* Sticky footer — three buttons matching the HubSpot reference:
-            Create (primary), Create and add another (secondary), Cancel
-            (tertiary). The add-another mode keeps the panel open and clears
-            only identity fields so the user can keep adding under the same
-            account / owner / lifecycle context. */}
         <div className="flex items-center gap-2 border-t border-border px-6 py-4">
           <button
             type="submit"

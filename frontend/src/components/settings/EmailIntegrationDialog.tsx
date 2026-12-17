@@ -1,12 +1,3 @@
-/**
- * EmailIntegrationDialog — THE per-org email provider form.
- *
- * Extracted from Contacts.tsx (rule 12): it was page-embedded there while the
- * natural home for provider configuration is Settings. Both surfaces now render
- * this one component — the Contacts "connect email" banner and
- * Settings → Email Integration — so there is a single form, a single set of
- * field guards, and one place where the encrypted-password semantics live.
- */
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Mail } from 'lucide-react';
@@ -49,9 +40,6 @@ export const EmailIntegrationDialog = ({
   );
   const [smtpUsername,    setSmtpUsername]    = useState<string>(current?.smtp_username ?? '');
   const [smtpPassword,    setSmtpPassword]    = useState<string>('');
-  // We never echo the stored password back from the server, so we need a
-  // "touched" flag to distinguish "leave existing password alone" from
-  // "user intentionally cleared the field".
   const [smtpPasswordTouched, setSmtpPasswordTouched] = useState<boolean>(false);
   const [smtpUseStarttls,     setSmtpUseStarttls]     = useState<boolean>(
     current?.smtp_use_starttls ?? true,
@@ -61,10 +49,6 @@ export const EmailIntegrationDialog = ({
 
   const isConnected   = !!current?.is_connected;
   const authConfigured = !!current?.smtp_auth_configured;
-  // SMTP credential block applies to any provider routed through an
-  // authenticated SMTP relay — currently 'smtp', 'outlook_365' (when the
-  // admin chooses the SMTP submission path over OAuth — see v2 §FR-EI-05)
-  // and 'gmail' (Workspace SMTP relay).
   const showSmtpBlock = provider === 'smtp' || provider === 'outlook_365' || provider === 'gmail';
 
   const handleSave = async () => {
@@ -85,10 +69,6 @@ export const EmailIntegrationDialog = ({
         smtp_host: showSmtpBlock && smtpHost.trim() ? smtpHost.trim() : null,
         smtp_port: showSmtpBlock && smtpPort.trim() ? Number(smtpPort) : null,
         smtp_username: showSmtpBlock && smtpUsername.trim() ? smtpUsername.trim() : null,
-        // Password handling matches the backend contract:
-        //   - untouched (undefined) → preserve existing ciphertext
-        //   - touched but empty ('') → explicitly clear
-        //   - touched with value     → encrypt + store
         smtp_password: smtpPasswordTouched ? smtpPassword : undefined,
         smtp_use_starttls: showSmtpBlock ? smtpUseStarttls : true,
         notes: notes.trim() || null,
@@ -106,9 +86,6 @@ export const EmailIntegrationDialog = ({
     }
   };
 
-  // Disconnect confirmation moved to a local in-app ConfirmDialog (no
-  // native window.confirm chrome). The original handleDisconnect now just
-  // opens the modal; doDisconnect does the actual API call.
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
   const handleDisconnect = () => {
     if (!isAdmin) {
@@ -316,7 +293,6 @@ export const EmailIntegrationDialog = ({
           </div>
         </div>
 
-        {/* Disconnect confirmation — in-app modal */}
         <ConfirmDialog
           open={showDisconnectConfirm}
           title="Disconnect email integration"

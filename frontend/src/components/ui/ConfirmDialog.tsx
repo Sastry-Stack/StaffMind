@@ -1,16 +1,3 @@
-/**
- * ConfirmDialog — reusable in-app confirmation modal.
- *
- * Replaces `window.confirm` so the browser's "localhost says…" chrome never
- * appears in the product. Rebuilt on shadcn <Dialog> (rule 10 — no
- * hand-rolled overlays): same props API as the original hand-rolled
- * version, so its callers didn't change. Focus trap, ESC, scroll lock,
- * and the scrim now come from the one shared primitive.
- *
- * Pass `destructive` to switch the primary button to red — used for delete
- * confirms. Supply `icon` and `title`; `message` accepts any ReactNode so
- * callers can embed counts, lists, etc.
- */
 import { type ReactNode } from 'react';
 
 import {

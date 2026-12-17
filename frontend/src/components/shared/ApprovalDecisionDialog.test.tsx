@@ -1,13 +1,3 @@
-/**
- * ApprovalDecisionDialog — the confirm-and-say-why step in front of every
- * governed decision.
- *
- * These pin the two rules that make an approval queue governance rather than a
- * rubber stamp: nothing decides on a single click, and EVERY decision carries a
- * written basis — approvals as well as rejections. Today used to do neither:
- * its card approved on click and posted the literal string "Declined from
- * Today" as the rationale.
- */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -59,7 +49,6 @@ describe('ApprovalDecisionDialog', () => {
 
     await waitFor(() =>
       expect(screen.getByText(/reason is required/i)).toBeInTheDocument());
-    // The decision must NOT have gone through.
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
@@ -71,8 +60,6 @@ describe('ApprovalDecisionDialog', () => {
   });
 
   it('leaves the confirm button ENABLED so the refusal can explain itself', () => {
-    // A greyed-out button says "no" without saying why. Clicking routes through
-    // the guard, which names the missing field and focuses it.
     setup();
     expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
   });
@@ -87,8 +74,6 @@ describe('ApprovalDecisionDialog', () => {
   });
 
   it('refuses to APPROVE without a note either', async () => {
-    // Mandatory on both sides (2026-08-12). An approval is the decision that
-    // authorised an irreversible act, so the ledger has to say on what basis.
     const { onConfirm } = setup({ kind: 'approve', confirmLabel: 'Approve & execute' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve & execute' }));
@@ -117,8 +102,6 @@ describe('ApprovalDecisionDialog', () => {
   });
 
   it('stays open with the typed reason intact when the decision fails', async () => {
-    // Losing a carefully-worded rejection to a 409 would teach reviewers to
-    // write nothing at all.
     const onConfirm = vi.fn().mockRejectedValue(new Error('409'));
     const onClose = vi.fn();
     render(

@@ -1,20 +1,3 @@
-/**
- * RemoteBoundary — declarative wrapper around RemoteState<T>.
- *
- * Renders the right UI for each state. As of Enterprise Experience 1.0 (Wave 2)
- * the state UIs are DELEGATED to the single design-system state primitives in
- * `@/components/enterprise` (LoadingState / EmptyState / ErrorState /
- * PermissionDenied) so there is ONE implementation across the app. The named
- * card exports below are kept as thin compatibility wrappers for the pages that
- * import them directly (RevenueAttainment, Approvals, Contacts).
- *
- *   loading    → LoadingState
- *   forbidden  → PermissionDenied
- *   down       → ErrorState (offline)
- *   empty      → EmptyState
- *   partial    → PartialDataBanner + children(data)
- *   ok         → children(data)
- */
 import { ReactNode } from 'react';
 import { AlertTriangle, RefreshCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -29,20 +12,10 @@ import type { RemoteState } from './useRemoteData';
 interface RemoteBoundaryProps<T> {
   state: RemoteState<T>;
   children: (data: T) => ReactNode;
-  /** Custom empty-state copy. Defaults to a generic message. */
   emptyMessage?: string;
-  /** Custom empty-state title. */
   emptyTitle?: string;
-  /**
-   * Primary action rendered in the empty state (e.g. "+ New Lead"). A
-   * first-ever visit to a list page hits this branch — without an action
-   * slot there was no way to create the first record from the empty page.
-   * Falls back to the Refresh retry button when omitted.
-   */
   emptyAction?: ReactNode;
-  /** Skeleton rows (default 3). */
   loadingRows?: number;
-  /** Render compact skeleton (used inline). */
   compact?: boolean;
 }
 
@@ -90,9 +63,6 @@ export function RemoteBoundary<T>({
   return <>{children(state.data)}</>;
 }
 
-// ─── Compatibility wrappers — delegate to the DS state primitives ────────────
-// Kept so existing direct imports keep working; there is now a single visual
-// implementation behind them.
 
 export function BackendDownCard({ onRetry, error }: { onRetry: () => void; error?: Error }) {
   return <ErrorState offline onRetry={onRetry} detail={error?.message} />;
@@ -116,7 +86,6 @@ export function EmptyStateCard({
   return <EmptyState title={title} message={message} onRetry={onRetry} action={action} />;
 }
 
-// ─── Partial data banner (no DS equivalent — inline banner, not a full state) ─
 
 export function PartialDataBanner({
   reason,

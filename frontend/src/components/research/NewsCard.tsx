@@ -1,14 +1,3 @@
-/**
- * News: every item with its tone, kind and source; "New" on what reached us
- * since this person last looked; "one source, unconfirmed" on a rumour; the
- * rest a page at a time from the server (`GET /research/items`), never a
- * client-side cap.
- *
- * `compact` is the same card on a record's page: shown only while research is
- * on, it reads the first few items itself and sends the rest to the brief. It
- * never marks anything seen (only opening the brief does), so it shows no
- * "New" tags.
- */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
@@ -22,9 +11,7 @@ import { BriefCard, Tag, cardActionClass } from './BriefCard';
 import { KIND_LABELS, TONE_LABELS, itemsParam, shortDate } from './format';
 import { SourceLink } from './SourceLink';
 
-/** The brief shows the first page; "Show more" asks for the next one. */
 export const NEWS_PAGE_SIZE = 20;
-/** A record's page shows this many; the brief has the rest. */
 export const COMPACT_NEWS_PAGE_SIZE = 3;
 
 const toneOf = (tone: string) =>
@@ -53,8 +40,6 @@ type FullProps = {
   kind: BriefKind;
   recordId: string;
   news: BriefOut['news'];
-  /** New since this person last looked — kept by the page for the whole visit,
-   *  because marking the brief viewed resets the server's list. */
   newIds: ReadonlySet<string>;
   compact?: false;
 };
@@ -66,8 +51,6 @@ export const NewsCard = (props: FullProps | CompactProps) => {
   return <BriefNews kind={kind} recordId={recordId} news={news} newIds={newIds} />;
 };
 
-/** A record's page renders nothing (and reads nothing) unless the org has
- *  research switched on — the BriefButton rule. */
 const CompactWhenOn = ({ kind, recordId }: { kind: BriefKind; recordId: string }) =>
   useResearchEnabled() ? <CompactNews kind={kind} recordId={recordId} /> : null;
 
@@ -115,7 +98,6 @@ const BriefNews = ({ kind, recordId, news, newIds }: FullProps) => {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
 
-  // A reloaded brief starts the list again from its first page.
   useEffect(() => { setMore([]); setPage(1); }, [news]);
 
   const shown = [...news.items, ...more];

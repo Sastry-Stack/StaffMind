@@ -3,11 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
-// Destination of the Entra SSO redirect (src/routers/auth.py::sso_callback).
-// The access token rides the URL FRAGMENT, never a query param — fragments
-// never reach the server, request logs, or a Referer header; only this
-// client-side effect ever reads it, and it's stripped from the URL bar the
-// moment it's captured, whether or not a token was actually found.
 const SsoComplete = () => {
   const { completeSso } = useAuth();
   const navigate = useNavigate();
@@ -15,7 +10,7 @@ const SsoComplete = () => {
   const ran = useRef(false);
 
   useEffect(() => {
-    if (ran.current) return; // a token is single-use — guard StrictMode's double-invoke
+    if (ran.current) return;
     ran.current = true;
 
     const match = /token=([^&]+)/.exec(window.location.hash);

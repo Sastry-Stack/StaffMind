@@ -1,21 +1,3 @@
-/**
- * Sign-in domains, on the platform org panel.
- *
- * The screen exists because of a real failure: a user on a `@pinacca.in`
- * address could not sign in, their account was perfect, and the domain was
- * simply not claimed. Nothing in the product could add it — the only `domain`
- * field reachable by an operator wrote a column no login path reads.
- *
- * Three properties are worth pinning:
- *
- *   * an org with NO domains says so in the strongest terms available, because
- *     that state means nobody can sign in at all and it must not render as a
- *     tidy "nothing here yet";
- *   * a refusal from the server lands ON the field, not in a floating toast —
- *     "that domain belongs to someone else" is about the thing they typed;
- *   * the Add button is never disabled for an empty value. A grey button
- *     refuses silently (CLAUDE.md rule 12); let the click land and answer it.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -47,7 +29,6 @@ const domain = (id: string, name: string, primary = false) => ({
   created_at: '2026-01-01T00:00:00Z',
 });
 
-/** Render, then open the org's details so the domains section mounts. */
 const openDetails = async () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -84,8 +65,6 @@ describe('PlatformOrgsPanel — sign-in domains', () => {
   }, 30_000);
 
   it('puts a server refusal ON the field, not just in a toast', async () => {
-    // A 409 is about the value they typed. Floating it above the form is how
-    // someone retypes the same domain three times.
     api.claimDomain.mockRejectedValue(
       new Error("'pinacca.in' is already claimed by another organization."),
     );
@@ -109,7 +88,6 @@ describe('PlatformOrgsPanel — sign-in domains', () => {
   }, 30_000);
 
   it('states plainly that an org with no domains cannot be signed into', async () => {
-    // NOT a neutral empty state. This one means nobody can get in.
     api.domains.mockResolvedValue({ items: [] });
     await openDetails();
     expect(await screen.findByText(/nobody can sign in/i)).toBeInTheDocument();

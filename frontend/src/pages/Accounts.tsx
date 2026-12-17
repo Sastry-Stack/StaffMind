@@ -8,8 +8,6 @@ import { ConfirmActionDialog } from '@/components/shared/ConfirmActionDialog';
 import { ImportDataModal } from '@/components/shared/ImportDataModal';
 import { AccountDedupWarning, useAccountDedup } from '@/components/shared/AccountDedupWarning';
 import { BookmarkToggle } from '@/components/shared/BookmarkToggle';
-// This page has its own "Add contact" form that posts the same contact
-// columns, so it uses the same normalizer the Contacts forms use (rule 12).
 import { normalizeUrl } from '@/components/contacts/contactFormShared';
 import { PanelNote } from '@/components/shared/PanelNote';
 import { ExplainedHealthCard, humanizeHealthCode } from '@/components/shared/ExplainedHealthCard';
@@ -61,27 +59,9 @@ import { AttachmentPanel, type AttachmentPanelHandle } from '@/components/shared
 import { LogActivityModal } from '@/components/LogActivityModal';
 import type { Contact, Opportunity } from '../lib/types';
 
-// The enrichment agent sometimes answers a field with an explained non-
-// answer ("unknown — multiple unrelated 'TestCom' entities found...")
-// rather than leaving it null. That string is truthy, so a plain "is it
-// set" check would offer it up as something Accept writes verbatim into
-// the account — apply_enrichment blindly truncates+writes industry with
-// no semantic check (action_engine.py), so this is the only guard. Revenue
-// band has its own backend guard (invalid enum value raises), but the same
-// client-side check keeps the dialog's own "will be saved" claim honest
-// for both fields.
-// Live-verified gap: the agent doesn't always lead with "unknown" — it can
-// write a full explanation instead ("Multiple ambiguous matches found: (1)
-// Electric Power Engineering ... (2) Technical Testing & Analysis ...").
-// A real industry/revenue-band value is a short label; an explanation reads
-// like prose (long, enumerated, or naming its own uncertainty) — catch that
-// shape rather than just a fixed set of leading words.
 const ENRICH_EXPLANATION_PATTERN =
   /\b(multiple|ambiguous|cannot|can't|unable|without a|disambiguat|no single|not (be )?determin|uncertain|entities)\b/i;
 const isUnusableEnrichValue = (v: unknown): boolean => {
-  // Accepts `unknown` because it is fed straight from model output. A
-  // non-string that reaches here is by definition not a usable field value —
-  // and the previous `string` signature meant an object crashed on .trim().
   if (!v) return true;
   if (typeof v !== 'string') return true;
   const t = v.trim();
@@ -111,24 +91,14 @@ const tierColors: Record<string, string> = {
   growth: 'bg-info/10 text-info border-info/20',
 };
 
-// ─── Customer Workspace (MVP-4) render helpers ────────────────────────────────
-// The health card itself now lives in components/shared/ExplainedHealthCard
-// (rule 12 — one card for every explained score), which owns the band→colour
-// mapping. Colour is still keyed off the BACKEND band, never a client
-// threshold; health is the backend EXPLAINED score; renewal is never a
-// probability.
 type CustomerHealthBand = 'healthy' | 'watch' | 'at_risk';
 
-// snake_case / code → readable title. Re-exported from the shared card so this
-// page and the card can never humanize the same label two different ways.
 const cwHumanize = humanizeHealthCode;
 
 const Accounts = () => {
   const state = useRemoteData(
     ['accounts', 'list'],
     () => AccountsApi.list({ page_size: 200 }).then((r) => unwrapList(r, toAccount)),
-    // Empty list is a valid "ok" — the inner page renders an Add Account
-    // button even on an empty org so the first account can be created.
     { isEmpty: () => false },
   );
 
@@ -150,13 +120,6 @@ const AccountsInner = ({
   const canImportAccounts = canImport('account', user?.role);
   const [showImport, setShowImport] = useState(false);
 
-  // Selection lives in the URL (`?account_id=`), not a bare useState — the
-  // old code read the param once then STRIPPED it ("so refresh doesn't keep
-  // re-opening it"), which meant a normal row click never wrote the URL at
-  // all: reload always bounced back to the list, and browser Back skipped
-  // over the whole Accounts page because opening an account never pushed a
-  // history entry. Deriving straight from searchParams fixes both; every
-  // call site below keeps calling setSelectedAccountId(id | null) unchanged.
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedAccountId = searchParams.get('account_id');
   const setSelectedAccountId = useCallback((id: string | null) => {
@@ -167,22 +130,11 @@ const AccountsInner = ({
     });
   }, [setSearchParams]);
 
-  // A stale/deleted account_id is NOT validated against `remoteAccounts`
-  // here on purpose — that list refetches asynchronously (e.g. right after
-  // creating a new account, via `retry()`), so checking membership against
-  // whatever snapshot happens to be in scope at this instant raced a
-  // freshly-created account's own id and wrongly declared it "not found"
-  // before the refetch had caught up. `AccountDetailById` already does its
-  // own authoritative GET /accounts/{id} and renders a real 404 through
-  // RemoteBoundary — that's the one place a bad id gets caught.
   const lastScrolledAccountIdRef = useRef<string | null>(null);
   useEffect(() => {
     const requested = searchParams.get('account_id');
     if (!requested) { lastScrolledAccountIdRef.current = null; return; }
     if (lastScrolledAccountIdRef.current === requested) return;
-    // The /activities calendar always appends this hash — scrollIntoView
-    // once the detail panel has had a tick to mount (the section isn't in
-    // the DOM yet when the browser's own hash-scroll fires).
     if (window.location.hash === '#activity-history') {
       lastScrolledAccountIdRef.current = requested;
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -195,34 +147,23 @@ const AccountsInner = ({
     }
   }, [searchParams]);
 
-  // Inline create-account modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftRegionId, setDraftRegionId] = useState('');
-  // UAT fix 2026-08-25: was free text; now the catalog FK behind a searchable picker.
   const [draftIndustryTypeId, setDraftIndustryTypeId] = useState('');
   const [draftDomain, setDraftDomain] = useState('');
-  // Account fundamentals captured up-front (0044) — all optional.
   const [draftWebsite, setDraftWebsite] = useState('');
   const [draftPhone, setDraftPhone] = useState('');
   const [draftEmployees, setDraftEmployees] = useState('');
   const [draftRevenue, setDraftRevenue] = useState('');
   const [draftParentId, setDraftParentId] = useState('');
   const [draftDescription, setDraftDescription] = useState('');
-  // Optional goal, set up in the same breath as the account — a goal needs
-  // a real account_id to attach to, so this fires as a second call right
-  // after the account is created (still one form, one submit, from the
-  // user's side). Leave the name blank to skip it entirely.
   const [draftGoalName, setDraftGoalName] = useState('');
   const [draftGoalFiscalYear, setDraftGoalFiscalYear] = useState(String(new Date().getFullYear()));
   const [draftGoalCurrency, setDraftGoalCurrency] = useState('USD');
   const [draftGoalTargetTcv, setDraftGoalTargetTcv] = useState('');
   const [savingAccount, setSavingAccount] = useState(false);
   const createGuard = useFieldGuard<'name' | 'region'>();
-  // Inline "+ New" from the create form's pickers (rule 12 shared modals).
-  // Region create is a catalog write — admin-gated; parent-account create is
-  // open to anyone who can create accounts. reloadKey bumps force the picker
-  // to refetch so the freshly-created value appears + is auto-selected.
   const isAdmin = user?.role === 'org_admin' || user?.role === 'super_admin';
   const [showNewRegion, setShowNewRegion] = useState(false);
   const [showNewParent, setShowNewParent] = useState(false);
@@ -230,17 +171,10 @@ const AccountsInner = ({
   const [regionReload, setRegionReload] = useState(0);
   const [parentReload, setParentReload] = useState(0);
   const [industryReload, setIndustryReload] = useState(0);
-  // Advisory fuzzy near-match check while typing the new account's name.
   const createDupes = useAccountDedup(draftName, showCreateModal);
 
   const accounts = remoteAccounts.map((r) => ({ ...r, tier: tierLabel(r.revenueBand) }));
 
-  // SUMMARY DECK from the server (2026-08-21). These five tiles summed the
-  // fetched array, capped at page_size=200, under a strapline that says "backed
-  // by live aggregates": a 1,000-account book showed "Total Accounts 200",
-  // "Total Contacts 208", and an Open Pipeline Value of $150 — the open deals
-  // of the first 200 accounts. The page fallback below keeps the deck alive
-  // while the aggregate loads, and it is explicitly the page, not the book.
   const deckState = useRemoteData(['kpis', 'accounts'], () => EntityKpis.accounts());
   const deck = deckState.status === 'ok' ? deckState.data : undefined;
 
@@ -256,8 +190,6 @@ const AccountsInner = ({
     return Number.isFinite(ts) && (Date.now() - ts) < 1000 * 60 * 60 * 24 * 30;
   }).length;
   const totalAccounts = deck?.total ?? accounts.length;
-  // The band -> tier mapping lives in `tierLabel` only, so counting
-  // "enterprise" means asking it which bands carry that label.
   const enterpriseCount = deck
     ? Object.entries(deck.bands)
         .filter(([band]) => tierLabel(band) === 'enterprise')
@@ -302,12 +234,9 @@ const AccountsInner = ({
       if (draftDescription.trim()) body.description = draftDescription.trim();
       const saved = await AccountsApi.create(body);
       const newId = String(saved.id ?? '');
-      retry(); // refetch the list so aggregates land too
+      retry();
       toast.success(`Account "${name}" created`);
 
-      // Optional goal — only fires if the user actually typed a name; a
-      // failure here doesn't undo the account (it's already real), but it
-      // does need its own honest error rather than a silent drop.
       const goalName = draftGoalName.trim();
       if (newId && goalName) {
         try {
@@ -342,8 +271,6 @@ const AccountsInner = ({
         description="360° view of your accounts, backed by live aggregates"
         actions={
           <div className="flex items-center gap-2">
-            {/* Import is admin-only for accounts (mirrors `_IMPORT_ROLES`);
-                creating one is not. Two gates, two controls. */}
             {canImportAccounts && (
               <button
                 onClick={() => setShowImport(true)}
@@ -365,9 +292,6 @@ const AccountsInner = ({
         }
       />
 
-      {/* Grand account workspace — a selected account opens as a full-width
-          page (reusing AccountDetailPanel) with a Back link, instead of the
-          cramped side column. The list + summary hide while viewing one. */}
       {selectedAccountId && (
         <div className="w-full space-y-4">
           <button
@@ -376,8 +300,6 @@ const AccountsInner = ({
           >
             <ArrowLeft className="h-4 w-4" /> Back to Accounts
           </button>
-          {/* Fetch the account BY ID so the detail is stable — it no longer
-              unmounts (resetting its tabs) when the list query refetches. */}
           <AccountDetailById
             id={selectedAccountId}
             onClose={() => setSelectedAccountId(null)}
@@ -388,9 +310,6 @@ const AccountsInner = ({
 
       {!selectedAccountId && (
       <>
-      {/* Summary deck — the enterprise-standard MetricCard (rule 12: one
-          canonical stat-tile surface, matching Book of Business / Quota
-          Attainment / Regional Performance). */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <MetricCard
           icon={Building}
@@ -433,7 +352,6 @@ const AccountsInner = ({
       </>
       )}
 
-      {/* Create account modal — shadcn Dialog (rule 10: no hand-rolled overlays). */}
       <Dialog open={showCreateModal} onOpenChange={(o) => { if (!o && !savingAccount) setShowCreateModal(false); }}>
         <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto">
               <DialogHeader>
@@ -450,7 +368,6 @@ const AccountsInner = ({
                       {...createGuard.mark('name')}
                       placeholder="e.g. Acme Inc." className={inp} />
                   </div>
-                  {/* Advisory fuzzy near-match check (the server still 409s exact dupes). */}
                   <AccountDedupWarning candidates={createDupes} />
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -467,9 +384,6 @@ const AccountsInner = ({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className={lbl}>Industry</label>
-                      {/* Searchable catalog picker with self-serve "+ Add new
-                          industry" in the popover footer (UAT fix 2026-08-25) —
-                          a missing industry is never a dead end. */}
                       <IndustryTypePicker
                         value={draftIndustryTypeId}
                         reloadKey={industryReload}
@@ -525,10 +439,6 @@ const AccountsInner = ({
                       className={`${inp} resize-none`} />
                   </div>
 
-                  {/* Optional goal — set up for the account in the same
-                      submit, so a goal doesn't require a separate trip back
-                      to the account's page afterward. Leave the name blank
-                      to skip it. */}
                   <div className="rounded-lg border border-dashed border-border p-3">
                     <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
                       <Target className="h-3 w-3 text-primary" /> Set a goal (optional)
@@ -575,9 +485,6 @@ const AccountsInner = ({
         </DialogContent>
       </Dialog>
 
-      {/* Inline "+ New" from the create form's Region / Parent-account pickers
-          — the ONE shared quick-create modals (rule 12). onCreated selects the
-          new value and bumps the picker's reloadKey so it appears immediately. */}
       <RegionQuickCreateModal
         open={showNewRegion}
         onClose={() => setShowNewRegion(false)}
@@ -594,9 +501,6 @@ const AccountsInner = ({
         onCreated={(i) => { setDraftIndustryTypeId(i.id); setIndustryReload((k) => k + 1); }}
       />
 
-      {/* Import — THE shared flow (file -> mapping -> preview -> confirm),
-          the same component Leads mounts and the same governed backend as
-          Settings -> Bulk Import. Not a per-page copy (rule 12). */}
       <ImportDataModal
         open={showImport}
         onClose={() => setShowImport(false)}
@@ -608,20 +512,6 @@ const AccountsInner = ({
   );
 };
 
-// ─── Customer Intelligence (MVP-4 Customer Workspace) ─────────────────────────
-// Rendered inside the account detail panel ONLY when the account is an active
-// customer. ONE read (GET /customer-workspace/{id}) returns the AI-composed
-// customer operating system; every element traces to that payload. Read-only.
-// COMPOSITION only — no client-side recompute of health / renewal / revenue.
-// Honest-absence states are rendered explicitly (no contract, unknown renewal,
-// no expansion, empty timeline) rather than faked or spun forever.
-// Shared "loading/down/forbidden" chrome for every card that reads the
-// customer-workspace query — kept in ONE place so the four cards that
-// subscribe to it (health/contract/renewal tiles below + this deep-dive
-// section) render identical non-ok states instead of four hand-rolled
-// copies. All four share the SAME cache entry (react-query, keyed on
-// ['customer-workspace', accountId]) — this is more subscribers to one
-// read, never a second fetch.
 const CustomerWorkspaceSlot = ({
   accountId, title, icon: Icon, children,
 }: {
@@ -673,9 +563,6 @@ const CustomerWorkspaceSlot = ({
   return <>{children(state.data, state.retry)}</>;
 };
 
-// Explained Health — same anatomy as the Deal Workspace / Contact
-// Relationship Health (rule 12, ONE shared card). No outer wrapper here:
-// ExplainedHealthCard already renders its own full card chrome.
 const CustomerHealthCard = ({ accountId }: { accountId: string }) => (
   <CustomerWorkspaceSlot accountId={accountId} title="Account Health" icon={HeartPulse}>
     {(ws) => (
@@ -693,7 +580,6 @@ const CustomerHealthCard = ({ accountId }: { accountId: string }) => (
   </CustomerWorkspaceSlot>
 );
 
-// Contract status — honest absence when no won contract yet.
 const CustomerContractCard = ({ accountId }: { accountId: string }) => (
   <CustomerWorkspaceSlot accountId={accountId} title="Contract Summary" icon={FileText}>
     {(ws) => {
@@ -758,8 +644,6 @@ const CustomerContractCard = ({ accountId }: { accountId: string }) => (
   </CustomerWorkspaceSlot>
 );
 
-// Renewal readiness — NEVER a probability. 'unknown' ⇒ no executed
-// contract dates synced from CLM yet (honest absence).
 const CustomerRenewalCard = ({ accountId }: { accountId: string }) => (
   <CustomerWorkspaceSlot accountId={accountId} title="Renewal Readiness" icon={RefreshCw}>
     {(ws) => {
@@ -817,9 +701,6 @@ const CustomerRenewalCard = ({ accountId }: { accountId: string }) => (
   </CustomerWorkspaceSlot>
 );
 
-// Deep-dive AI surface (Expansion / Commitments / Next Best Action / Risks /
-// Timeline / Memory) — opens on demand in the shared AiInsightsDrawer from
-// the hero's "…" menu, never stapled above the calm essentials (rule 10).
 const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
   const state = useRemoteData<CustomerWorkspaceRecord>(
     ['customer-workspace', accountId],
@@ -872,7 +753,6 @@ const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
 
   return (
     <div className="space-y-4">
-      {/* Expansion signals — honest absence when there is no whitespace. */}
       <div>
         <div className="mb-2">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
@@ -896,7 +776,6 @@ const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
         )}
       </div>
 
-      {/* Open commitments — with overdue flag. */}
       <div>
         <div className="mb-2">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
@@ -931,7 +810,6 @@ const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
         )}
       </div>
 
-      {/* Next best action — action + why + source pill. */}
       <div className="rounded-xl border border-primary/25 bg-card dark:bg-primary/5 p-4 shadow-card">
         <div className="mb-2 flex items-center gap-2">
           <TrendingUp className="h-4 w-4 text-primary" />
@@ -952,7 +830,6 @@ const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
         )}
       </div>
 
-      {/* Risks — relayed verbatim from the Deal Coach (never re-derived). */}
       {ws.risks.length > 0 && (
         <div>
           <div className="mb-2">
@@ -980,7 +857,6 @@ const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
         </div>
       )}
 
-      {/* Living timeline (compact) — newest-first; honest absence when empty. */}
       <div>
         <div className="mb-2">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
@@ -1010,7 +886,6 @@ const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
         )}
       </div>
 
-      {/* Memory — meeting summaries composed from the customer's opportunities. */}
       <div>
         <div className="mb-2">
           <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
@@ -1027,11 +902,6 @@ const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
               <div key={m.cite} className="rounded-lg border border-border p-2.5 text-xs">
                 <p className="text-xs font-medium text-muted-foreground">{formatDate(m.date)}</p>
                 {m.summary && (
-                  // The composer feeds this from the Scribe's `summary_markdown`
-                  // (customer_workspace_service), so it goes through the shared
-                  // renderer — raw `##`/`**` must never reach the card. Height
-                  // clamp instead of line-clamp: line-clamp needs a single text
-                  // box and can't clamp the renderer's block children.
                   <div className="mt-0.5 max-h-[3.4rem] overflow-hidden text-foreground/90">
                     <Markdown text={m.summary} />
                   </div>
@@ -1048,8 +918,6 @@ const CustomerIntelligenceDeepDive = ({ accountId }: { accountId: string }) => {
   );
 };
 
-// Fetch a single account by id → the grand detail. Decoupled from the paged
-// list query, so a list refetch never unmounts the open workspace.
 const AccountDetailById = ({ id, onClose, onContactChanged }: {
   id: string;
   onClose: () => void;
@@ -1076,29 +944,6 @@ const AccountDetailById = ({ id, onClose, onContactChanged }: {
   );
 };
 
-/**
- * One label/value row in the AI-enrichment readout.
- *
- * A fixed label column with a LEFT-aligned value, rather than
- * `justify-between` + `text-right`: the enrichment's values vary wildly in
- * length — "unknown" next to a full sentence explaining why no company could be
- * identified — and right-aligning prose leaves a ragged left edge. Extracted
- * because three rows shared the markup verbatim.
- */
-/**
- * Anything the agent returned, as text React can actually render.
- *
- * The enrichment output is free-form JSON from a language model, not a typed
- * contract. `notes` is declared `string` and arrives as an OBJECT — the model
- * decided to nest {revenue, employee_count, domain, country, headquarters}
- * under it — and rendering that crashed the whole Accounts page with
- * "Objects are not valid as a React child". The TypeScript types describe the
- * shape we ASKED for; only this guards the shape we GET.
- *
- * Objects become `key: value` lines rather than "[object Object]": the agent
- * put real research in there, and swallowing it to avoid a crash would throw
- * away the thing the panel exists to show.
- */
 const asText = (v: unknown): string => {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string') return v;
@@ -1116,7 +961,6 @@ const asText = (v: unknown): string => {
 const EnrichRow = ({ label, value }: { label: string; value: unknown }) => (
   <div className="flex gap-3">
     <span className="w-28 shrink-0 text-muted-foreground">{label}</span>
-    {/* asText, not `value`: every caller here is passing model output. */}
     <span className="min-w-0 flex-1 whitespace-pre-wrap font-medium">{asText(value)}</span>
   </div>
 );
@@ -1130,7 +974,6 @@ const AccountDetailPanel = ({
 }) => {
   const { user } = useAuth();
   const canDelete = !!user && ['sales_manager', 'exec', 'org_admin', 'super_admin'].includes(user.role);
-  // CRUD lifecycle (soft-delete-only). One confirm dialog drives all three.
   const [lifecycleAction, setLifecycleAction] = useState<null | 'deactivate' | 'reactivate' | 'delete'>(null);
   const isInactive = account.status === 'inactive';
   const runLifecycle = async () => {
@@ -1155,8 +998,6 @@ const AccountDetailPanel = ({
     { enabled: !!account.id },
   );
 
-  // Goals — account-level aspirations (rule: created here, TAGGED onto
-  // opportunities from the Deal Goals card, never created from a deal).
   const goalsState = useRemoteData<GoalLike[]>(
     ['goals', 'by-account', account.id],
     () => GoalsApi.list({ account_id: account.id, page_size: 50 }).then((r) => unwrapList(r, toGoalLike)),
@@ -1164,9 +1005,6 @@ const AccountDetailPanel = ({
   );
   const [showAddGoal, setShowAddGoal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalLike | null>(null);
-  // Per-goal rollup (target vs won vs gap) — GET /goals/{id}/rollup, fetched
-  // once the goal list lands. Rule 5: gap is computed ONCE server-side via
-  // the Formula Library; this is display-only, never re-derived here.
   const [goalRollups, setGoalRollups] = useState<Record<string, GoalRollup>>({});
   const [rollupsLoading, setRollupsLoading] = useState(false);
   const goalsForRollup = goalsState.status === 'ok' || goalsState.status === 'partial' ? goalsState.data : null;
@@ -1179,43 +1017,20 @@ const AccountDetailPanel = ({
       .finally(() => setRollupsLoading(false));
   }, [goalsForRollup]);
 
-  // ─── Edit-account modal ───────────────────────────────────────────
-  // Edit form is the shared AccountEditDrawer (rule 12 — one canonical edit
-  // implementation, also used by AccountsGrid's row-action "Edit details").
   const [showEditAccount, setShowEditAccount] = useState(false);
 
-  // ─── AGT-01 Enrichment ─────────────────────────────────────────────
-  // Click "Enrich with AI" → calls POST /agents/enrich with account_id →
-  // shows the LLM's structured guess (industry / revenue_band /
-  // employee_count / decision_makers / recent_news) below the button.
-  // Result is informational; admin can copy individual fields into the
-  // account via the existing edit flow.
   type EnrichResult = {
     industry?: string | null;
     revenue_band?: string | null;
     employee_count?: number | string | null;
     decision_makers?: Array<string | { name?: string; title?: string; source_url?: string }> | null;
-    // Claude returns recent_news as either:
-    //   • a plain string,
-    //   • an array of strings,
-    //   • an array of objects (typically { title/headline, date, source/url, summary }).
-    // The renderer below normalises all three shapes to a readable string per item.
     recent_news?: Array<string | Record<string, unknown>> | string | null;
     sources?: string[] | null;
     confidence_self_assessment?: number | null;
-    // `unknown`, not `string`: the model returns whatever it likes here —
-    // observed as a nested object of research notes. Rendered via asText().
     notes?: unknown;
     _meta?: { web_search_used?: boolean };
   };
   const [enriching, setEnriching] = useState(false);
-  // Seconds spent on the current run. A live web-search research call takes up
-  // to ~220s server-side (claude_adapter caps tools calls there; nginx and the
-  // client both allow 240s), and the dialog used to show a bare "Researching…"
-  // for the whole time — so a slow run and a stuck one looked identical, which
-  // is what "sometimes it just keeps searching" was. Showing the clock does not
-  // make it faster; it makes it legible, and it means the user can tell the
-  // difference between working and hung.
   const [enrichElapsed, setEnrichElapsed] = useState(0);
   useEffect(() => {
     if (!enriching) return;
@@ -1227,27 +1042,11 @@ const AccountDetailPanel = ({
     return () => clearInterval(t);
   }, [enriching]);
   const [enrichResult, setEnrichResult] = useState<EnrichResult | null>(null);
-  // True while we look up the cached prior-run result; lets the UI show
-  // "Loading saved enrichment…" instead of the empty "click Run" state
-  // momentarily before the cached payload arrives.
   const [loadingCachedEnrich, setLoadingCachedEnrich] = useState(false);
-  // Captured at the moment of the cached run so the UI can label "Saved
-  // <date>" alongside the result — makes it clear when the data was pulled.
   const [enrichedAt, setEnrichedAt] = useState<string | null>(null);
-  // Bumped when an enrichment is ACCEPTED so the stored-intelligence panel
-  // refetches — approving is exactly when new intelligence appears.
   const [intelReloadKey, setIntelReloadKey] = useState(0);
-  // Collapse-by-default — the enrichment can be tall (decision-makers,
-  // recent news, sources). Show ~4 lines, then user clicks Show more.
   const [enrichExpanded, setEnrichExpanded] = useState(false);
-  // The floating "full size" review dialog — moved out of its own grid card
-  // (rule 10, AI-on-demand) and into a header trigger instead.
   const [showEnrichDialog, setShowEnrichDialog] = useState(false);
-  // The AgentDecision this result lives in, so Accept/Decline can act on
-  // the SAME governed record the backend already tracks — never a
-  // parallel apply-my-own-PATCH path. hitl_status mirrors the decision's
-  // real state (pending/approved/rejected) so a re-opened, already-decided
-  // result doesn't ask the user to decide twice.
   const [enrichDecisionId, setEnrichDecisionId] = useState<string | null>(null);
   const [enrichDecisionStatus, setEnrichDecisionStatus] = useState<string | null>(null);
   const [applyingEnrichDecision, setApplyingEnrichDecision] = useState(false);
@@ -1275,11 +1074,6 @@ const AccountDetailPanel = ({
     }
   };
 
-  // Accept = approve the SAME AgentDecision the backend already created;
-  // approving executes apply_enrichment through the Action Execution
-  // Engine in one governed step (never a separate ad-hoc PATCH here). Only
-  // industry + revenue_band are ever written by that intent — the dialog
-  // below says so explicitly, so Accept never promises more than it does.
   const handleAcceptEnrichment = async () => {
     if (!enrichDecisionId) return;
     setApplyingEnrichDecision(true);
@@ -1288,7 +1082,7 @@ const AccountDetailPanel = ({
       setEnrichDecisionStatus('approved');
       setIntelReloadKey((k) => k + 1);
       toast.success('Applied to the account — Industry and Revenue band updated.');
-      onContactChanged(); // refetches this account's own fields + the outer list
+      onContactChanged();
     } catch (err) {
       toast.error(formatApiError(err, 'Failed to apply the enrichment'));
     } finally {
@@ -1310,12 +1104,6 @@ const AccountDetailPanel = ({
     }
   };
 
-  // When the user opens a different account, clear the prior result and
-  // attempt to load any cached AGT-01 decision for the new account.
-  // Cached payloads come from agent_decisions (every run is logged there),
-  // so the user sees the last enrichment instantly without re-paying the
-  // LLM cost. If there's no prior decision, the empty state shows the
-  // "Run AGT-01" CTA as before.
   useEffect(() => {
     let cancelled = false;
     setEnrichResult(null);
@@ -1337,7 +1125,6 @@ const AccountDetailPanel = ({
           setEnrichDecisionStatus(dec.hitl_status ?? null);
         }
       } catch {
-        // Silently ignore — empty state still renders the Run button.
       } finally {
         if (!cancelled) setLoadingCachedEnrich(false);
       }
@@ -1345,24 +1132,12 @@ const AccountDetailPanel = ({
     return () => { cancelled = true; };
   }, [account.id]);
 
-  // ─── Activity Timeline + Log Activity modal ───────────────────────
-  // Bumps on every successful Log Activity → triggers a refetch in the
-  // ActivityTimeline below so the newly logged entry appears without a
-  // page refresh.
   const [showLogActivity, setShowLogActivity] = useState(false);
-  // Quick Actions' "Add Note" / "Schedule Meeting" are this SAME modal,
-  // just opened with a different starting activity type (rule 12 — one
-  // log-activity surface, not a parallel one per shortcut).
   const [logActivityInitialType, setLogActivityInitialType] = useState<'call' | 'note' | 'meeting'>('call');
   const [activityRefreshKey, setActivityRefreshKey] = useState(0);
-  // "…" menu → AI intelligence opens the SAME drawer via a ref (hideTrigger)
-  // instead of its own button, now that tabs are gone.
   const aiIntelRef = useRef<AiInsightsDrawerHandle>(null);
-  // Quick Actions' "Upload Document" opens the SAME Documents panel's
-  // picker directly (rule 12), instead of a second upload surface.
   const attachmentPanelRef = useRef<AttachmentPanelHandle>(null);
 
-  // Add-contact modal state
   const [showAddContact, setShowAddContact] = useState(false);
   const [cFirst, setCFirst] = useState('');
   const [cLast, setCLast] = useState('');
@@ -1382,15 +1157,6 @@ const AccountDetailPanel = ({
     setShowAddContact(true);
   };
 
-  /** Promote a researched decision-maker into a real Contact.
-   *
-   *  Opens the SAME add-contact modal as the panel's own button (rule 12), just
-   *  pre-filled. Deliberately NOT a silent create: the agent found a name and a
-   *  title on the public web and no email, and the form requires one — so a
-   *  human confirms who this is and how to reach them before they land in every
-   *  contact picker. The name is split first-token / remainder, which is a guess
-   *  the human sees and can correct, not a guess we store.
-   */
   const openAddContactFromResearch = (person: { name: string; title?: string }) => {
     const parts = (person.name || '').trim().split(/\s+/).filter(Boolean);
     setCFirst(parts[0] ?? '');
@@ -1398,8 +1164,6 @@ const AccountDetailPanel = ({
     setCEmail(''); setCPhone(''); setCLinkedIn('');
     setCTitle(person.title ?? '');
     setCIsPrimary(false);
-    // They were surfaced BECAUSE they are a decision-maker; pre-ticking it saves
-    // the step without asserting anything the research did not say.
     setCIsDecisionMaker(true);
     setCIsInfluencer(false);
     contactGuard.clear();
@@ -1426,12 +1190,10 @@ const AccountDetailPanel = ({
       };
       if (cPhone.trim()) body.phone = cPhone.trim();
       if (cTitle.trim()) body.title = cTitle.trim();
-      // Same normalizer the Contacts forms use (rule 12) — this form posts
-      // the same column, so it must accept the same input.
       if (cLinkedIn.trim()) body.linkedin_url = normalizeUrl(cLinkedIn);
       await ContactsApi.create(body);
       contactsState.retry();
-      onContactChanged(); // refresh outer list so the contact count updates
+      onContactChanged();
       setShowAddContact(false);
       toast.success(`Contact "${cFirst.trim()} ${cLast.trim()}" added`);
     } catch (err) {
@@ -1448,9 +1210,6 @@ const AccountDetailPanel = ({
       className="w-full"
     >
       <div className="space-y-6">
-        {/* Grand-record hero — one standard across Lead / Opportunity /
-            Account / Contact: a bordered hero card, an h-12 tinted icon, an
-            h2 title + subtitle, compact actions top-right. */}
         <div className="rounded-xl border border-border bg-card p-5 shadow-card">
         <div className="flex items-start justify-between">
           <div className="flex min-w-0 items-center gap-3">
@@ -1480,7 +1239,6 @@ const AccountDetailPanel = ({
             </div>
           </div>
           <div className="flex flex-col items-end gap-1.5">
-            {/* Row 1 — record lifecycle (view/edit/enable-disable/delete/close). */}
             <div className="flex items-center gap-1">
               <BriefButton kind="accounts" id={account.id} />
               <BookmarkToggle entityType="account" entityId={account.id} label={account.name} />
@@ -1491,7 +1249,6 @@ const AccountDetailPanel = ({
               >
                 <Pencil className="h-3 w-3" /> Edit
               </button>
-              {/* CRUD lifecycle (soft-delete-only) — enable/disable + delete. */}
               {isInactive ? (
                 <button onClick={() => setLifecycleAction('reactivate')}
                   title="Re-enable this account"
@@ -1514,12 +1271,6 @@ const AccountDetailPanel = ({
               )}
               <button onClick={onClose} className="rounded-md p-1 hover:bg-accent text-muted-foreground"><X className="h-4 w-4" /></button>
             </div>
-            {/* Row 2 — the two AI surfaces on this page, kept apart from
-                lifecycle actions and from each other's function: Enrich
-                (governed, writes industry/revenue_band on Accept) vs. AI
-                intelligence (read-only Customer Workspace deep-dive —
-                Expansion/Commitments/Next-Best-Action/Risks/Memory). Neither
-                is stapled above the data (rule 10) — both open on demand. */}
             <div className="flex items-center gap-1">
               {account.status === 'active_customer' && (
                 <button
@@ -1535,29 +1286,12 @@ const AccountDetailPanel = ({
         </div>
         </div>
 
-        {/* What a PREVIOUS approved run left behind — decision-makers, news and
-            their sources. Stored data about the account, not the transient
-            output of a run: closing the dialog used to be the moment all of it
-            was lost.
-
-            MOVED here 2026-08-19: it used to sit inside the header's right-hand
-            ACTION column, so it shared a flex row with the account name. As
-            plain text that only left it oddly right-aligned; once it became a
-            card with a two-column body it demanded real width and squeezed the
-            name to "A…". A full-width sibling below the header cannot disturb
-            either. */}
         <AccountIntelligencePanel
           accountId={account.id}
           reloadKey={intelReloadKey}
           onEnrich={() => setShowEnrichDialog(true)}
           enriching={enriching}
           onAddContact={openAddContactFromResearch}
-          // `contactsState` is already loaded for the Contacts panel below;
-          // passing it lets the research list label people the StaffMind already
-          // knows instead of offering to add them a second time. While it is
-          // loading (or if it failed, or is a partial page) we pass nothing, so
-          // every person shows "Add" — the safe direction: a duplicate the user
-          // can see beats silently hiding the only way to add someone.
           existingContacts={
             contactsState.status === 'ok' || contactsState.status === 'partial'
               ? contactsState.data
@@ -1566,10 +1300,6 @@ const AccountDetailPanel = ({
           accountIndustry={account.industry}
         />
 
-        {/* Mini stat row — the enterprise-standard MetricCard (rule 12),
-            matching the Deal Workspace's equivalent row. Each tile keeps its
-            explanatory tooltip via a wrapping title="" (hover anywhere on
-            the card, not just the label). */}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
           <div title="Sum of Total Contract Value across every open opportunity on this account. Click to view them.">
             <MetricCard
@@ -1587,8 +1317,6 @@ const AccountDetailPanel = ({
               href={`/opportunities?account_id=${account.id}&open_only=true`}
             />
           </div>
-          {/* Closed history (2026-08-04) — how many deals this account has
-              won/lost is a first-class question; open-only tiles hid it. */}
           <div title="Opportunities on this account closed as Won. Click to view them.">
             <MetricCard label="Won" value={account.wonOpps} sublabel="View won deals"
               href={`/opportunities?account_id=${account.id}&filter=closed_won`} />
@@ -1611,18 +1339,9 @@ const AccountDetailPanel = ({
           </div>
         </div>
 
-        {/* Flat dashboard grid (replaces the old Overview/Activity tab
-            split — one page, no tabs). Health/Contract/Renewal only exist
-            once there's a customer workspace to read (active_customer);
-            for a prospect they're an honest omission, not a fake card, so
-            the grid naturally reflows to 2 rows of 3 instead of 3. Activity
-            History + Documents follow as their own full-width rows below —
-            always visible now, never tab-gated. */}
         <div className="grid gap-4 lg:grid-cols-3">
           {account.status === 'active_customer' && <CustomerHealthCard accountId={account.id} />}
 
-          {/* Account details — the enterprise field set (0044). Always shown,
-              prospect or customer, so the fundamentals are never buried. */}
           {(() => {
             const addr = [account.addressStreet1, account.addressStreet2, account.addressCity,
               account.addressState, account.addressPostalCode, countryName(account.country)]
@@ -1667,9 +1386,6 @@ const AccountDetailPanel = ({
             <div className="mb-2 flex items-center justify-between">
               <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
                 <Users className="h-3 w-3 text-primary" />
-                {/* "Contacts", not "Key Stakeholders" — users coming from D365
-                    look for the word Contacts and read its absence as a broken
-                    account↔contact mapping (2026-08-04). */}
                 Contacts{account.contacts ? ` (${account.contacts})` : ''}
               </p>
               <button
@@ -1700,9 +1416,6 @@ const AccountDetailPanel = ({
                 );
               }
               return (
-                // A long stakeholder list scrolls WITHIN the card instead of
-                // growing it — every card in the 3-col grid keeps a
-                // consistent height regardless of contact count.
                 <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
                   {rows.map(contact => (
                     <Link
@@ -1771,10 +1484,6 @@ const AccountDetailPanel = ({
                   </PanelNote>
                 );
               }
-              // A closed deal's history is part of the account's story — an
-              // account with 12 lost deals and 0 open is NOT "no opportunities"
-              // (2026-08-04: post-D365-import, whole account books were
-              // invisible here because only ACTIVE deals rendered).
               const CLOSED_SHOWN = 6;
               const closed = [...won, ...lost];
               return (
@@ -1782,8 +1491,6 @@ const AccountDetailPanel = ({
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     <span className="rounded-full border border-border px-2 py-0.5 font-medium">{open.length} open</span>
                     <span className="rounded-full border border-border px-2 py-0.5 font-medium text-emerald-600 dark:text-emerald-400">{won.length} won</span>
-                    {/* Lost is RED, not gray — gray read as neutral next to the
-                        green Won and the two were indistinguishable at a glance. */}
                     <span className="rounded-full border border-border px-2 py-0.5 font-medium text-destructive">{lost.length} lost</span>
                   </div>
                   {open.map(opp => (
@@ -1836,10 +1543,6 @@ const AccountDetailPanel = ({
             })()}
           </div>
 
-          {/* Goals — account-level aspirations. This is the ONE place a goal is
-              created (rule 12); the Deal Goals card on an opportunity only
-              tags/untags goals that already exist here, scoped to this same
-              account. */}
           <div className="rounded-xl border border-border bg-card p-4 shadow-card">
             <div className="mb-2 flex items-center justify-between">
               <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
@@ -1905,14 +1608,6 @@ const AccountDetailPanel = ({
             })()}
           </div>
 
-          {/* Quick Actions — three real actions, not four decorative ones.
-              "Schedule Meeting" is deliberately NOT a calendar integration —
-              this app only ever INGESTS Graph calendar data (006-INTEGRATIONS
-              §4: Calendars.Read, never write); it opens the SAME Log Activity
-              modal preset to a future-dated 'meeting', which the modal itself
-              already labels "Activity scheduled" on submit. "Add Note" is the
-              same modal preset to 'note'. Reusing the ONE log-activity surface
-              (rule 12), not three parallel fake buttons. */}
           <div className="rounded-xl border border-border bg-card p-4 shadow-card">
             <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
               <Sparkles className="h-3 w-3 text-primary" /> Quick Actions
@@ -1955,15 +1650,6 @@ const AccountDetailPanel = ({
           </>)}
         </div>
 
-      {/* Activity History + Documents — always visible now, no tab gate.
-          The Activity card is now the SHARED RecordHistoryCard, which adds a
-          Changes segment (audit history) beside the activity list. The card
-          owns the heading, so ActivityTimeline is told not to print its own. */}
-      {/* History + Documents side by side — the same pairing the Lead and the
-          Deal use, so all three records read alike (one design, all entities).
-          `fill` pins the history card to a fixed height so a long change list
-          scrolls INSIDE it rather than stretching the row and dragging
-          Documents down with it; `lg:items-stretch` keeps the pair level. */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
         <RecordHistoryCard
           entityType="accounts"
@@ -1988,19 +1674,13 @@ const AccountDetailPanel = ({
             />
           )}
         />
-        {/* Card, matching Documents on Lead / Contact / Deal (one design,
-            all entities — the UX consistency mandate). */}
         <div className="flex h-full min-h-0 flex-col overflow-y-auto rounded-xl border border-border bg-card p-5 shadow-card">
           <AttachmentPanel ref={attachmentPanelRef} entityType="account" entityId={account.id} />
         </div>
       </div>
 
-      {/* News on the company, under its history; renders only while research is on. */}
       <NewsCard compact kind="accounts" recordId={account.id} />
 
-      {/* Deep-dive AI surface (Expansion/Commitments/Next Best Action/Risks/
-          Memory) — opened on demand from the hero's "…" menu, hideTrigger
-          keeps this the ONE drawer instance (no parallel copy). */}
       {account.status === 'active_customer' && (
         <AiInsightsDrawer
           ref={aiIntelRef}
@@ -2013,16 +1693,6 @@ const AccountDetailPanel = ({
       )}
       </div>
 
-      {/* Enrich with AI — the floating review dialog (rule 10: AI-on-demand,
-          triggered from the header, never stapled above the data). Accept
-          approves the SAME AgentDecision the backend already created,
-          which executes apply_enrichment through the governed Action
-          Execution Engine — never a parallel ad-hoc PATCH here. Since
-          2026-08-19 that intent ALSO writes employee_count onto the account
-          and stores decision-makers / news / sources as account
-          intelligence, so this dialog no longer describes them as
-          "not saved" — it used to, and saying so now would be a lie about
-          what Accept does. */}
       <Dialog open={showEnrichDialog} onOpenChange={(o) => { if (!o) setShowEnrichDialog(false); }}>
         <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
@@ -2055,10 +1725,6 @@ const AccountDetailPanel = ({
             <div className="py-8 text-center">
               <p className="inline-flex items-center justify-center gap-1.5 text-sm italic text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" /> Researching…
-                {/* The elapsed clock is the whole point: a research call that
-                    searches the web legitimately runs for minutes, and without
-                    a moving number a slow run is indistinguishable from a dead
-                    one. */}
                 <span className="not-italic tabular-nums">{enrichElapsed}s</span>
               </p>
               <p className="mx-auto mt-2 max-w-sm text-xs text-muted-foreground">
@@ -2073,12 +1739,6 @@ const AccountDetailPanel = ({
 
           {enrichResult && !enriching && (
             <div className="space-y-3 text-sm">
-              {/* `web_search_used` records that the request was ALLOWED to
-                  search, not that anything was found or cited — so the "sources
-                  cited below" half of the claim has to be checked against the
-                  sources that are actually there. It promised citations over an
-                  empty result, which is the quiet kind of fake AI rule 3
-                  forbids. */}
               {enrichResult._meta?.web_search_used === true ? (
                 (Array.isArray(enrichResult.sources) && enrichResult.sources.length > 0) ? (
                   <p className="rounded-md border border-success/30 bg-success/10 px-2 py-1 text-xs text-success">
@@ -2095,17 +1755,9 @@ const AccountDetailPanel = ({
                 </p>
               ) : null}
 
-              {/* Will be written by apply_enrichment (the ONLY two fields
-                  that intent maps — see action_engine.py) if Accepted. An
-                  "unknown"-style non-answer is truthy but not a real value —
-                  isUnusableEnrichValue keeps this claim honest (it also
-                  drives the Accept button's disabled state below). */}
               {(() => {
                 const industryUsable = !isUnusableEnrichValue(enrichResult.industry);
                 const revenueBandUsable = !isUnusableEnrichValue(enrichResult.revenue_band);
-                // Mirrors _as_headcount server-side: a real integer or
-                // nothing. "about 5,000" counts, "unknown" and "50-200" do
-                // not — so the dialog promises exactly what will land.
                 const headcount = (() => {
                   const raw = enrichResult.employee_count;
                   if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 1 ? raw : null;
@@ -2141,13 +1793,6 @@ const AccountDetailPanel = ({
                 );
               })()}
 
-              {/* Decision-makers, news and sources are now KEPT — they are
-                  stored as account intelligence rather than written onto
-                  account columns (they are time-varying observations with
-                  provenance, not attributes of the account). This block also
-                  still surfaces an unusable industry/revenue_band answer, so
-                  nothing the agent said is hidden; it just isn't offered as
-                  something Accept will write into a field. */}
               <div className="rounded-lg border border-border p-3">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Kept as account intelligence · the agent's notes are not written into fields
@@ -2222,9 +1867,6 @@ const AccountDetailPanel = ({
                 </div>
               </div>
 
-              {/* Decide — Accept executes apply_enrichment (governed,
-                  audited); Decline rejects the same decision. Never
-                  auto-applied just by running the agent. */}
               {enrichDecisionStatus === 'pending' && (
                 <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                   <p className="text-xs text-muted-foreground">Review the fields above, then decide.</p>
@@ -2290,7 +1932,6 @@ const AccountDetailPanel = ({
         onUpdated={() => goalsState.retry()}
       />
 
-      {/* CRUD lifecycle confirm — the shared dialog (no per-page copy). */}
       <ConfirmActionDialog
         open={lifecycleAction !== null}
         onClose={() => setLifecycleAction(null)}
@@ -2324,8 +1965,6 @@ const AccountDetailPanel = ({
         initialType={logActivityInitialType}
       />
 
-      {/* Edit-account drawer — the ONE canonical edit implementation
-          (AccountsGrid's row-action "Edit details" uses the same component). */}
       <AccountEditDrawer
         open={showEditAccount}
         accountId={showEditAccount ? account.id : null}
@@ -2333,7 +1972,6 @@ const AccountDetailPanel = ({
         onSaved={() => { onContactChanged(); setShowEditAccount(false); }}
       />
 
-      {/* Add-contact modal */}
       <Dialog open={showAddContact} onOpenChange={(o) => { if (!o && !savingContact) setShowAddContact(false); }}>
         <DialogContent className="max-w-md gap-0 rounded-2xl sm:rounded-2xl border-border bg-card shadow-2xl">
               <div className="mb-4 flex items-center gap-2">

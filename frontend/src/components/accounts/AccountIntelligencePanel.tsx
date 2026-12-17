@@ -1,34 +1,3 @@
-/**
- * AccountIntelligencePanel — what an approved enrichment run left behind.
- *
- * Distinct from the "Enrich with AI" dialog, which RUNS the agent and shows a
- * transient result. This reads the STORED row, so decision-makers, news and
- * the source URLs behind them are still there tomorrow without paying for the
- * research again.
- *
- * Honest states, in the order they matter:
- *   - Nobody has researched this account -> say so, and say how to fix it.
- *   - Researched, but the run fell back to training data -> say that too. "We
- *     looked this up" and "we remembered it" are different claims and the
- *     reader decides how much to trust the row.
- *   - Researched -> every fact carries its source link where the run gave one.
- *
- * PRESENTATION, reworked 2026-08-19 after a real run was reported as "not user
- * friendly": the data was right and unreadable. Seventeen bare URLs stacked one
- * per line pushed the rest of the record off screen, five job titles ran
- * together into a paragraph, and a dead "+7 more" label looked clickable while
- * leaving those sources unreachable. So: two lines per person, headlines clamped
- * with date and publisher beneath, sources as site chips, and every truncation
- * behind a REAL toggle. Nothing was removed - long lists start collapsed.
- *
- * Promoting a decision-maker into a Contact is OFFERED, never automatic
- * (`onAddContact`, added 2026-08-19). A name a web search produced is a lead on
- * who to talk to, not someone we have a relationship with, so the button opens
- * the account's existing add-contact form pre-filled and the human confirms it -
- * quietly creating contacts from research would put unverified people into every
- * picker, and the research gives no email anyway. Without the handler the list
- * stays read-only.
- */
 import { useEffect, useState } from 'react';
 import {
   ChevronDown, ExternalLink, History, Loader2, Newspaper, Search, Sparkles,
@@ -44,10 +13,6 @@ import { cn } from '@/lib/utils';
 import { useOrgSettings } from '@/lib/useOrgSettings';
 import { AccountBriefSnippet } from '@/components/research/AccountBriefSnippet';
 
-/** Anything stored, as text React can render. The server coerces on write,
- *  but a panel that CRASHES the page on an unexpected shape is a worse
- *  failure than one that renders it plainly — this data originates from a
- *  language model, and its shape is a hope, not a guarantee. */
 export const asText = (v: unknown): string => {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string') return v;
@@ -62,11 +27,6 @@ export const asText = (v: unknown): string => {
   return String(v);
 };
 
-/** A bare URL is unreadable at a glance and costs a whole line each. Show the
- *  site ("zoominfo.com"), which is what a reader actually judges a source by,
- *  and keep the full URL on the href and the tooltip. */
-/** The last meaningful path segment, for telling two chips from the same site
- *  apart. Returns '' when the URL is just a domain. */
 const pathHint = (url: string): string => {
   try {
     const parts = new URL(url).pathname.split('/').filter(Boolean);
@@ -87,9 +47,6 @@ const siteOf = (url: string): string => {
   }
 };
 
-/** Collapse long lists behind a REAL toggle. The previous panel printed a
- *  "+7 more" line that looked clickable and wasn't, so those sources were
- *  simply unreachable. */
 const MoreToggle = ({ hidden, expanded, onToggle }: {
   hidden: number; expanded: boolean; onToggle: () => void;
 }) => {
@@ -116,10 +73,6 @@ const Section = ({ icon: Icon, title, children }: {
   </div>
 );
 
-/** Past this, research is old enough that a reader should be told. People move,
- *  funding lands, companies get acquired - and a nine-month-old run currently
- *  reads exactly like this morning's. Not a hard expiry: the data is still shown,
- *  it just stops presenting itself as current. */
 const STALE_AFTER_DAYS = 90;
 
 const ageInDays = (iso: string | null): number | null => {
@@ -129,8 +82,6 @@ const ageInDays = (iso: string | null): number | null => {
   return Math.floor((Date.now() - t) / 86_400_000);
 };
 
-/** "7 months" / "4 days" - coarse on purpose. The exact date is right next to
- *  it; what the reader needs here is the order of magnitude. */
 const coarseAge = (days: number): string => {
   if (days < 1) return 'today';
   if (days < 45) return `${days} day${days === 1 ? '' : 's'} ago`;
@@ -139,17 +90,11 @@ const coarseAge = (days: number): string => {
   return `over a year ago`;
 };
 
-/** Tokens that are decoration, not identity. Present on one side and absent on
- *  the other ("Dr. Jane Roe" from a web page vs "Jane Roe" in the StaffMind) they
- *  would defeat an otherwise exact match. */
 const NAME_NOISE = new Set([
   'mr', 'mrs', 'ms', 'miss', 'dr', 'prof', 'sir',
   'jr', 'sr', 'ii', 'iii', 'iv', 'phd', 'mba', 'cpa', 'cfa',
 ]);
 
-/** A name reduced to comparable parts: accents folded, case dropped,
- *  punctuation neutralised (O'Brien / Smith-Jones), honorifics and suffixes
- *  removed. Exported for the tests, which are the specification of the rule. */
 export const nameTokens = (raw: string): string[] =>
   raw
     .normalize('NFKD').replace(/[̀-ͯ]/g, '')
@@ -158,26 +103,6 @@ export const nameTokens = (raw: string): string[] =>
     .split(/\s+/)
     .filter((t) => t && !NAME_NOISE.has(t));
 
-/**
- * The contact this researched person already is, or null.
- *
- * DELIBERATELY CONSERVATIVE, because the two mistakes are not equal. Showing
- * "Add" for someone who IS already a contact costs a duplicate the user can see
- * and merge. Showing "Contact" for someone who is NOT silently removes the only
- * affordance for adding them, and the user has no way to tell it was wrong. So
- * this errs toward Add whenever identity is not plain:
- *
- *   - first AND last token must match; middle names and initials-as-middle are
- *     tolerated ("Mary Jane Watson" = "Mary Watson")
- *   - a single-token name NEVER matches: "David" is not evidence
- *   - an initial never stands in for a name: "J. Smith" is not "John Smith",
- *     because it is equally not "Jane Smith"
- *   - no fuzzy/nickname matching: "Bob" is not "Robert" here. Guessing that
- *     right some of the time is not worth being confidently wrong the rest
- *
- * Scope is the ONE account's contacts, passed in by the caller — a name
- * collision across the whole org says nothing about this relationship.
- */
 export const matchExistingContact = (
   researchedName: string,
   contacts: Contact[] | undefined,
@@ -195,10 +120,6 @@ export const matchExistingContact = (
   return null;
 };
 
-/** What a past run's recorded state means in plain words. These describe the
- *  DECISION ROW, not a downstream write: a decision can be accepted and have
- *  its actual application carried by an Action-Engine intent, so "Applied"
- *  would be claiming more than this data knows. */
 const RUN_OUTCOME: Record<string, string> = {
   approved: 'Accepted',
   rejected: 'Declined',
@@ -207,7 +128,6 @@ const RUN_OUTCOME: Record<string, string> = {
   expired: 'Expired unreviewed',
 };
 
-/** One past run of the research agent against this account. */
 type RunRow = {
   id: string;
   created_at: string;
@@ -215,8 +135,6 @@ type RunRow = {
   llm_provider: string;
 };
 
-/** Rows shown before a section needs opening. Three keeps a section reading as
- *  a summary rather than a dump; sources are chips, so more fit on a line. */
 const PREVIEW = 3;
 const SOURCE_PREVIEW = 8;
 
@@ -225,32 +143,13 @@ export const AccountIntelligencePanel = ({
   existingContacts, accountIndustry,
 }: {
   accountId: string;
-  /** Bump after an enrichment is approved so the stored row refreshes. */
   reloadKey?: number;
-  /** Opens the review dialog. The trigger lives HERE rather than in the record
-   *  header so the action sits with the thing it acts on: an empty panel that
-   *  says "run Enrich with AI" while the button lives elsewhere on the page
-   *  makes the reader hunt for it. */
   onEnrich?: () => void;
   enriching?: boolean;
-  /** Promote a researched decision-maker into a real Contact. Optional: without
-   *  it the list stays read-only, which is the correct default for a surface
-   *  that shows names a web search produced. */
   onAddContact?: (person: { name: string; title?: string }) => void;
-  /** The contacts ALREADY on this account, so a researched person the StaffMind
-   *  already knows is labelled instead of offered again. Omit it and every
-   *  person shows "Add" — the safe default (see `matchExistingContact`: a
-   *  duplicate is visible, a wrongly hidden action is not). */
   existingContacts?: Contact[];
-  /** The account's CURRENT industry. Used only to explain an absence: research
-   *  ran, yet the field is still blank, which looks like the panel silently
-   *  failed. It did not - the agent's answer was a description rather than a
-   *  value, so the write was refused. Saying so beats a bare dash. */
   accountIndustry?: string | null;
 }) => {
-  // Neither button until the org's settings are read: rendering Enrich while
-  // they load and then swapping it for Brief is a button that moves under the
-  // cursor, and Enrich is refused on the server while research is on.
   const settings = useOrgSettings();
   const settingsReady = settings.status === 'ok' || settings.status === 'partial';
   const researchEnabled = settingsReady && settings.data.research_available === true;
@@ -260,13 +159,7 @@ export const AccountIntelligencePanel = ({
   const [showAllMakers, setShowAllMakers] = useState(false);
   const [showAllNews, setShowAllNews] = useState(false);
   const [showAllSources, setShowAllSources] = useState(false);
-  /** Collapsed by default: this is reference material, and expanded it pushed
-   *  the rest of the record off screen. The header still states what is inside
-   *  (counts + when it was researched), so collapsing hides bulk, not the fact
-   *  that intelligence exists. */
   const [open, setOpen] = useState(false);
-  /** Past runs. Fetched lazily on FIRST open of the disclosure — most readers
-   *  want the current result, and a request nobody asked for is a request. */
   const [runs, setRuns] = useState<RunRow[] | null>(null);
   const [runsOpen, setRunsOpen] = useState(false);
   const [runsFailed, setRunsFailed] = useState(false);
@@ -275,31 +168,20 @@ export const AccountIntelligencePanel = ({
     let cancelled = false;
     setLoading(true);
     setFailed(false);
-    // Collapse again for a different account: carrying the previous account's
-    // expanded state over makes the next one open as a wall of text.
     setShowAllMakers(false);
     setShowAllNews(false);
     setShowAllSources(false);
-    // A different account's run history is not this one's.
     setRuns(null);
     setRunsOpen(false);
     setRunsFailed(false);
-    // Open automatically ONLY when a run has just been approved (reloadKey is
-    // bumped by the caller). Freshly researched data should be visible without
-    // a hunt; merely opening an account should not.
     setOpen(reloadKey > 0);
     AccountsApi.intelligence(accountId)
       .then((r) => { if (!cancelled) setRow(r); })
-      // A failed fetch is NOT "no intelligence" — saying "not researched yet"
-      // when we simply could not read it would be a confident wrong answer.
       .catch(() => { if (!cancelled) setFailed(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [accountId, reloadKey]);
 
-  /** The Enrich trigger, styled like the record's other small actions. While
-   *  company research is on the panel is the brief's snippet instead (below):
-   *  the old enrichment flow is refused on the server then. */
   const enrichButton = !settingsReady || researchEnabled ? null : onEnrich ? (
     <button
       type="button"
@@ -315,9 +197,6 @@ export const AccountIntelligencePanel = ({
     </button>
   ) : null;
 
-  /** Every state wears the same shell, so this reads as one panel whatever it
-   *  currently knows — a bare sentence floating under a card looked like a
-   *  layout accident rather than the empty state of something. */
   const Shell = ({ children }: { children: React.ReactNode }) => (
     <section className="rounded-xl border border-border bg-card shadow-card">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
@@ -330,8 +209,6 @@ export const AccountIntelligencePanel = ({
     </section>
   );
 
-  // With company research on, the brief is the one place research lives: the
-  // panel shows its slice (what they do, key figures) and links to it.
   if (researchEnabled) return <AccountBriefSnippet accountId={accountId} />;
 
   if (loading) {
@@ -344,8 +221,6 @@ export const AccountIntelligencePanel = ({
     );
   }
   if (failed) {
-    // NOT "no intelligence": saying "not researched yet" when we simply could
-    // not read it would be a confident wrong answer.
     return <Shell><span className="text-destructive">Couldn&apos;t load market intelligence.</span></Shell>;
   }
   if (!row || !row.captured_at) {
@@ -358,21 +233,10 @@ export const AccountIntelligencePanel = ({
 
   const makers = row.decision_makers ?? [];
   const sources = row.sources ?? [];
-  /** Match each researched person against the account's existing contacts ONCE
-   *  per render rather than inside the row, keyed by index so the row stays a
-   *  render. */
   const matched = new Map<number, Contact | null>(
     makers.map((m, i) => [i, matchExistingContact(asText(m.name), existingContacts)]),
   );
   const alreadyContacts = [...matched.values()].filter(Boolean).length;
-  /** NEWEST FIRST. The agent returns items in no particular order - a real run
-   *  came back 2024-12-02, 2024-12-03, 2025-03-17, 2025-05-06, 2026-01-01,
-   *  2025-09-21 - so the collapsed preview was showing the three OLDEST while
-   *  the most recent hid behind "Show all". A section titled "Recent news" has
-   *  to lead with the recent ones.
-   *
-   *  Undated items sort last rather than being dropped: an item we cannot date
-   *  is still news, and silently hiding it would lose research. */
   const news = [...(row.recent_news ?? [])].sort((a, b) => {
     const ta = Date.parse(asText(a.date));
     const tb = Date.parse(asText(b.date));
@@ -381,15 +245,11 @@ export const AccountIntelligencePanel = ({
     if (Number.isNaN(tb)) return -1;
     return tb - ta;
   });
-  /** The header has to be worth reading while collapsed, or collapsing just
-   *  hides the panel. Counts say what is inside without opening it. */
-  /** How many times each site appears, so repeats can be labelled apart. */
   const domainCounts = (row.sources ?? []).reduce((m, u) => {
     const d = siteOf(asText(u));
     return m.set(d, (m.get(d) ?? 0) + 1);
   }, new Map<string, number>());
 
-  /** Non-null only when the run is old enough to warn about. */
   const age = ageInDays(row.captured_at);
   const stale = age !== null && age > STALE_AFTER_DAYS ? age : null;
   const summary = [
@@ -400,8 +260,6 @@ export const AccountIntelligencePanel = ({
 
   return (
     <section className="rounded-xl border border-border bg-card shadow-card">
-      {/* The whole header is the toggle: a chevron-only hit area is a target
-          hunt, and this row has nothing else clickable in it. */}
       <div className="flex items-start gap-2 px-4 py-3">
       <button
         type="button"
@@ -415,9 +273,6 @@ export const AccountIntelligencePanel = ({
             <span className="text-xs font-semibold uppercase tracking-wider text-foreground">
               Market intelligence
             </span>
-            {/* Never hidden, collapsed or not: a training-data run is a weaker
-                claim than a live search, and that caveat must not be behind a
-                click. */}
             {row.web_search_used ? (
               <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
                 Live web search
@@ -452,11 +307,6 @@ export const AccountIntelligencePanel = ({
       {open && (
       <div className="space-y-4 border-t border-border/60 px-4 pb-4 pt-3">
 
-      {/* Research ran but Industry is still empty. Left unexplained this reads
-          as a broken apply; in fact the agent returned prose ("Financial
-          Services - NBFC; offers commercial finance, consumer loans...") and a
-          description is not a field value, so it was refused rather than stored
-          truncated. */}
       {!(accountIndustry ?? '').trim() && (
         <p className="rounded-lg border border-border bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">Industry not set.</span>{' '}
@@ -466,16 +316,9 @@ export const AccountIntelligencePanel = ({
         </p>
       )}
 
-      {/* People LEFT, news RIGHT, sources full-width below (org layout request
-          2026-08-19). Both halves are short lists that were previously stacked,
-          so the panel ran long while half the width sat empty. Single column
-          under lg: side-by-side lists of truncated titles are unreadable narrow. */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
       {makers.length > 0 && (
         <Section icon={Users} title={`Decision-makers (${makers.length})`}>
-          {/* Two lines per person: the name is what you scan for, the title is
-              context. Running them together made five people read as one
-              paragraph. */}
           <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border">
             {(showAllMakers ? makers : makers.slice(0, PREVIEW)).map((m, i) => (
               <li key={i} className="flex items-start gap-2 px-2.5 py-1.5">
@@ -490,9 +333,6 @@ export const AccountIntelligencePanel = ({
                   )}
                 </div>
                 <span className="mt-0.5 flex shrink-0 items-center gap-1.5">
-                  {/* Already in the StaffMind -> say so instead of offering to add
-                      them again. The matched name is in the tooltip so a wrong
-                      match is inspectable rather than invisible. */}
                   {asText(m.name) && matched.get(i) ? (
                     <span
                       title={`Already a contact on this account as “${matched.get(i)?.name}”`}
@@ -568,16 +408,10 @@ export const AccountIntelligencePanel = ({
 
       {sources.length > 0 && (
         <Section icon={Search} title={`Sources (${sources.length})`}>
-          {/* Chips, not a column of raw URLs: 17 links stacked vertically pushed
-              the rest of the record off screen, and the URL text is not what a
-              reader judges a source by. The full URL stays on the link. */}
           <div className="flex flex-wrap gap-1.5">
             {(showAllSources ? sources : sources.slice(0, SOURCE_PREVIEW)).map((u, i) => {
               const url = asText(u);
               const site = siteOf(url);
-              // Two chips reading "prnewswire.com" are two DIFFERENT articles,
-              // but they look like a rendering bug. Where a site appears more
-              // than once, add a path hint so each chip is distinguishable.
               const label = domainCounts.get(site)! > 1
                 ? `${site}${pathHint(url)}`
                 : site;
@@ -599,17 +433,6 @@ export const AccountIntelligencePanel = ({
         </Section>
       )}
 
-      {/* PREVIOUS RUNS. A re-enrich overwrites what this panel shows, so the
-          panel alone cannot answer "has anyone researched this before, and did
-          we accept it?" - a run someone reviewed and DECLINED left no trace
-          here at all, and the next reader would re-run it and re-decide from
-          scratch. This is the trail: one line per run, newest first.
-
-          No confidence figure appears (F-15/H-3: the platform's confidence is
-          three constants derived from stop_reason, so it is not calibrated and
-          is displayed nowhere). Provider is named only when the run came from
-          the MOCK provider - a mock run is not research, and a reader comparing
-          two runs must not mistake one for the other (rule 3). */}
       <div className="border-t border-border/60 pt-3">
         <button
           type="button"
@@ -620,8 +443,6 @@ export const AccountIntelligencePanel = ({
             if (next && runs === null && !runsFailed) {
               Decisions.history('AGT-01', 'accounts', accountId, 10)
                 .then((rows) => setRuns((rows as unknown as RunRow[]) ?? []))
-                // NOT an empty history: "never run before" and "we could not
-                // read the history" are different claims.
                 .catch(() => setRunsFailed(true));
             }
           }}

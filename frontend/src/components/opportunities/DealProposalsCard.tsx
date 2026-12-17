@@ -1,23 +1,6 @@
-/**
- * DealProposalsCard — THE quote/proposal UI (capture-audit Y-C).
- *
- * The backend proposal lifecycle (RD §D, MVP-1) was complete and
- * rep-unreachable: draft (AI narrative) → send (customer-visible ⇒ L1
- * approval via the engine) → reply → accept (fires the CLM contract
- * request) / decline. This card is the one canonical surface for it —
- * mounted on the Deal Workspace next to Goals/Partners.
- *
- * Laws honored: the SEND never sends directly — it queues an engine
- * intent for the owner's approval (the card says so); Accept is the
- * human business decision that triggers the CLM request; recipient must
- * be a contact connected to the deal (server-enforced; the picker is
- * account-scoped so the happy path can't get it wrong).
- */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, Eye, FileText, Pencil, Plus, Send, Sparkles, Trash2, XCircle } from 'lucide-react';
-// Rule 13: ONE shared confirm dialog for every destructive verb, never a
-// per-card modal.
 import { ConfirmActionDialog } from '@/components/shared/ConfirmActionDialog';
 
 import {
@@ -42,7 +25,7 @@ import { cn } from '@/lib/utils';
 type QuoteRow = {
   id: string;
   version: number;
-  status: string; // draft | sent | accepted | declined | expired
+  status: string;
   currency: string;
   amount: string;
   narrative: string | null;
@@ -54,15 +37,6 @@ type QuoteRow = {
   accepted_at: string | null;
 };
 
-/**
- * The proposal document's standard sections, in render order.
- *
- * Mirrors DOCUMENT_SECTIONS in src/agents/skill_proposal.py, which is what the
- * PDF renders and what the model is asked to produce. The editor works section
- * by section for a reason: it used to flatten them into one textarea, so an
- * AI-drafted document was saved back as prose and its structure was lost
- * between generating it and sending it (found 2026-08-30).
- */
 const DOC_SECTIONS: ReadonlyArray<readonly [string, string]> = [
   ['executive_summary', 'Executive summary'],
   ['scope_approach', 'Scope & approach'],
@@ -78,34 +52,17 @@ const STATUS_STYLE: Record<string, string> = {
   expired: 'bg-warning/10 text-warning',
 };
 
-/**
- * What the Deal Workspace's stage panel can ask this card to do.
- *
- * The panel's call-to-action used to only SCROLL here, which did nothing at all
- * when there were no proposals yet — the scroll target is the list, and the list
- * does not render until one exists (found 2026-08-31). Scrolling was also the
- * weaker behaviour: "Draft a proposal" should open the draft, not park the user
- * next to a button they still have to find.
- *
- * Exposed as a handle rather than lifting the dialogs into the page, so the
- * proposal flows stay owned by the one component that implements them (rule 12).
- */
 export type DealProposalsHandle = {
-  /** Open the draft dialog for a new proposal. */
   openDraft: () => void;
-  /** Open the send dialog for the newest DRAFT, or fall back to drafting one. */
   sendLatestDraft: () => void;
 };
 
 export const DealProposalsCard = forwardRef<DealProposalsHandle, {
   opportunityId: string;
   accountId: string | null;
-  /** Prefill for a new draft — the deal's TCV. */
   defaultAmount?: number | null;
   defaultCurrency?: string;
-  /** Draft/send only make sense on an open deal. */
   isOpenDeal: boolean;
-  /** Fired after any mutation so the host page can refetch its timeline. */
   onChanged?: () => void;
 }>(({
   opportunityId,
@@ -118,7 +75,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
   const [quotes, setQuotes] = useState<QuoteRow[] | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Draft/Edit dialog state (one form for both — editId=null ⇒ create draft).
   const [draftOpen, setDraftOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editVersion, setEditVersion] = useState<number | null>(null);
@@ -126,45 +82,23 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
   const [currency, setCurrency] = useState(defaultCurrency ?? 'USD');
   const [validity, setValidity] = useState('');
   const [narrative, setNarrative] = useState('');
-  // The document, section by section. `narrative` is kept in step as the flat
-  // form so nothing that reads it (the PDF fallback, the send fallback, a
-  // legacy quote) has to know about sections.
   const [sections, setSections] = useState<Record<string, string>>({});
   const setSection = (key: string, value: string) =>
     setSections((prev) => ({ ...prev, [key]: value }));
   const sectionsHaveText = Object.values(sections).some((v) => v.trim());
-  // The COVERING EMAIL — a separate artefact from the document. Until
-  // 2026-08-30 the send used the document text as the email body, so there was
-  // nothing here to edit and nothing to review.
   const [emailSubject, setEmailSubject] = useState('');
   const [emailBody, setEmailBody] = useState('');
-  // Ticked by default: attaching the document is the norm, and the send refuses
-  // outright if a render it expected to do fails.
   const [attachDocument, setAttachDocument] = useState(true);
-  // HOW the proposal gets written (2026-08-30). Two exclusive modes rather than
-  // one form that half-serves both: AI drafts and the rep reviews, or the rep
-  // writes it. Defaults to AI because that is the faster path and the one the
-  // deal context actually supports.
   const [mode, setMode] = useState<'ai' | 'manual'>('ai');
-  // In AI mode, whether a document is generated at all. Unticked drafts only
-  // the covering email — for a rep who attaches their own file instead.
   const [wantDocument, setWantDocument] = useState(true);
   const isAiMode = mode === 'ai' && !editId;
-  // "Has the AI produced anything yet" — decides whether the review fields are
-  // shown. An empty textarea beside a Generate button asks the user to do the
-  // job they just delegated.
   const hasContent = Boolean(
     narrative.trim() || emailBody.trim() || emailSubject.trim()
     || Object.values(sections).some((v) => v.trim()),
   );
 
-  // View (read-only full proposal) dialog
   const [viewFor, setViewFor] = useState<QuoteRow | null>(null);
-  // Opens on the covering email: it is what the customer reads first, and it
-  // was the half this dialog could not show at all.
   const [viewTab, setViewTab] = useState<'email' | 'document'>('email');
-  // WHICH artefact is being drafted (or null). A boolean put both blocks into
-  // a loading state when only one was working.
   const [generating, setGenerating] = useState<'document' | 'email' | 'both' | null>(null);
 
   const previewDocument = async (quoteId: string) => {
@@ -178,18 +112,7 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
     }
   };
 
-  /**
-   * Draft with AI — either artefact, or both.
-   *
-   * Generation is PER ARTEFACT (2026-08-30). A rep may want the document
-   * drafted while writing the covering note themselves, or the reverse; a
-   * single all-or-nothing button served neither. `target` also decides what the
-   * server generates, so asking for one does not bill a model call for the
-   * other and then discard it.
-   */
   const draftWithAI = async (target: 'document' | 'email' | 'both' = 'both') => {
-    // The amount grounds every draft, so refuse here rather than produce a
-    // proposal with no value in it and let the user find out afterwards.
     const n = Number(amount);
     if (!amount.trim() || !Number.isFinite(n) || n < 0) {
       guard.block('amount', 'Enter the proposal amount first — the draft is built around it.');
@@ -210,8 +133,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
         });
       if (wantDoc) {
         setNarrative(text);
-        // The STRUCTURE, not just the prose. Taking only `text` here is what
-        // discarded the model's sections before they could be saved.
         setSections(document_sections ?? {});
       }
       if (wantMail) {
@@ -230,20 +151,14 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
     }
   };
 
-  // Delete-draft confirmation (shared dialog)
   const [deleteFor, setDeleteFor] = useState<QuoteRow | null>(null);
-  // Send dialog state
   const [sendFor, setSendFor] = useState<QuoteRow | null>(null);
   const [sendContactId, setSendContactId] = useState('');
   const guard = useFieldGuard<'amount' | 'recipient'>();
   const draftCount = (quotes ?? []).filter((q) => q.status === 'draft').length;
-  // Which drafts the picker is offering (null = not picking).
   const [pickSend, setPickSend] = useState<QuoteRow[] | null>(null);
-  // Which half of the proposal the send dialog is previewing.
   const [sendTab, setSendTab] = useState<'email' | 'document'>('email');
 
-  /** Open the send dialog on ONE specific proposal. A single path in, so the
-   *  picker and the card's own Send button cannot drift on what they reset. */
   const beginSend = (q: QuoteRow) => {
     setPickSend(null);
     setSendContactId('');
@@ -257,24 +172,14 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
     openDraft,
     sendLatestDraft: () => {
       const drafts = (quotes ?? []).filter((q) => q.status === 'draft');
-      // Nothing to send yet: open the draft dialog rather than doing nothing.
-      // The stage said "send the proposal" because none has been sent — if none
-      // exists either, drafting one IS the next step.
       if (drafts.length === 0) { openDraft(); return; }
-      // ONE draft is not a choice: go straight to the send dialog. A picker
-      // holding a single row is a step for its own sake.
       if (drafts.length === 1) { beginSend(drafts[0]); return; }
-      // SEVERAL: ask which. This used to take the newest silently — with three
-      // versions on a deal that is a real decision, and a customer send cannot
-      // be recalled once approved.
       setPickSend(drafts);
     },
   }));
-  // Inline "+ New contact" for a recipient not yet in the StaffMind (rule 12).
   const [showNewContact, setShowNewContact] = useState(false);
   const [sendContactReloadKey, setSendContactReloadKey] = useState(0);
 
-  // Reply / decline prompts + accept confirm
   const [replyFor, setReplyFor] = useState<QuoteRow | null>(null);
   const [declineFor, setDeclineFor] = useState<QuoteRow | null>(null);
   const [acceptFor, setAcceptFor] = useState<QuoteRow | null>(null);
@@ -319,9 +224,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
     setCurrency(q.currency ?? 'USD');
     setValidity(q.validity_until ?? '');
     setNarrative(q.narrative ?? '');
-    // A quote drafted before sections existed — or written by hand — has none.
-    // Its text lands in the first section so it is still editable, rather than
-    // disappearing behind an editor that only knows about structure.
     setSections(
       q.document_sections && Object.keys(q.document_sections).length
         ? q.document_sections
@@ -346,13 +248,8 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
           amount: amount.trim(),
           currency,
           validity_until: validity || null,
-          // The structured document is what is saved; the server derives the
-          // flat `narrative` from it so the two can never disagree.
           document_sections: sectionsHaveText ? sections : null,
-          // Blank narrative ⇒ backend regenerates BOTH artefacts.
           narrative: sectionsHaveText ? undefined : (narrative.trim() || ''),
-          // Sent separately so correcting the email never rewrites the
-          // document, which is the entire point of them being two things.
           email_subject: emailSubject.trim() || null,
           email_body: emailBody.trim() || null,
         });
@@ -364,8 +261,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
           currency,
           validity_until: validity || null,
           document_sections: sectionsHaveText ? sections : null,
-          // Blank narrative → the backend drafts one (real LLM, deterministic
-          // fallback) and stamps an AgentDecision.
           narrative: narrative.trim() || null,
         });
         toast.success('Proposal drafted');
@@ -381,9 +276,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
 
   const submitDelete = async () => {
     if (!deleteFor) return;
-    // ConfirmActionDialog owns the busy state and stays open on failure, so a
-    // rejected delete (e.g. a send approval is already pending on this draft)
-    // surfaces the server's reason instead of closing as if it worked.
     try {
       await QuotesApi.remove(deleteFor.id);
       toast.success(`Draft v${deleteFor.version} deleted`);
@@ -471,10 +363,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
         <h3 className="flex items-center gap-1.5 text-sm font-semibold">
           <FileText className="h-3.5 w-3.5 text-primary" />
           Proposals
-          {/* The count belongs in the header: the list scrolls now, so "how
-              many are there" is no longer answerable by looking at it. Drafts
-              are called out separately because they are the ones still
-              needing a decision. */}
           {quotes !== null && quotes.length > 0 && (
             <span
               data-testid="proposal-count"
@@ -503,10 +391,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
           {isOpenDeal && ' Draft one — the amount prefills from the deal’s TCV and the narrative can be AI-drafted.'}
         </p>
       ) : (
-        /* Bounded height with its own scroll. A deal accumulates a version per
-           revision, and the card grew without limit — pushing everything below
-           it (Goals, Partners, the timeline) off the page. `-mr-2 pr-2` keeps
-           the scrollbar off the cards themselves. */
         <div
           data-testid="proposal-list"
           className="-mr-2 max-h-[26rem] space-y-2 overflow-y-auto pr-2"
@@ -553,10 +437,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
                       <Send className="h-3 w-3" /> Send
                     </button>
                   )}
-                  {/* Delete a draft created by mistake. Draft-only, mirroring
-                      the server rule — a sent proposal is negotiation history
-                      (RD §D) and offers no Delete at all. Soft-delete, so no
-                      approval step and nothing is orphaned. */}
                   {q.status === 'draft' && isOpenDeal && (
                     <button
                       onClick={() => setDeleteFor(q)}
@@ -610,26 +490,13 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
         </div>
       )}
 
-      {/* ── Draft / Edit dialog ────────────────────────────────────────────
-          TWO EXPLICIT MODES (2026-08-30, at the org's request). A proposal is
-          either WRITTEN by the rep or DRAFTED by the AI and then reviewed —
-          those need different fields, and a single form that half-served both
-          is the shape rule 11 exists to prevent. The mode is a deliberate
-          choice, and a field that only makes sense in one branch does not
-          render in the other. */}
       <Dialog open={draftOpen} onOpenChange={(o) => { if (!o && !busy) setDraftOpen(false); }}>
         <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editId ? `Edit proposal v${editVersion}` : 'Draft proposal'}</DialogTitle>
           </DialogHeader>
-          {/* min-w-0: DialogContent is a grid, whose items will not shrink
-              below their content — a document row would overflow without it. */}
           <div className="min-w-0 space-y-3">
 
-            {/* Mode toggle — only on CREATE. Editing an existing proposal is
-                always manual: the text already exists and the choice being
-                offered would be "replace what you wrote", which is what the
-                Redraft button inside the document block already does. */}
             {!editId && (
               <div className="flex gap-2 rounded-lg border border-border bg-muted/30 p-1" role="tablist">
                 {([
@@ -660,7 +527,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
               </div>
             )}
 
-            {/* ── COMMERCIALS — both modes need these ─────────────────────── */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">Amount *</label>
@@ -701,7 +567,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
               </p>
             </div>
 
-            {/* ── AI MODE, before generating ──────────────────────────────── */}
             {isAiMode && !hasContent && (
               <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
                 <p className="text-sm font-medium">Generate the proposal</p>
@@ -740,10 +605,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
               </div>
             )}
 
-            {/* ── THE DOCUMENT ────────────────────────────────────────────────
-                Hidden in AI mode until something has been generated: an empty
-                box beside a Generate button asks the user to do the job they
-                just delegated. In manual mode it is the point of the form. */}
             {(!isAiMode || hasContent) && (
               <div className="rounded-lg border border-border p-3">
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -760,10 +621,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
                         <Eye className="h-3 w-3" /> Preview PDF
                       </button>
                     )}
-                    {/* Available in BOTH modes: writing the covering email
-                        yourself and having the document drafted is a normal
-                        way to work, and the mode tabs only choose a starting
-                        point. */}
                     <button
                       type="button"
                       onClick={() => void draftWithAI('document')}
@@ -782,11 +639,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
                   Becomes the attached PDF. Sections left empty are omitted from
                   the document rather than printed as empty headings.
                 </p>
-                {/* One box PER SECTION. The document has a standard shape,
-                    and editing it as a single blob is what lost that shape
-                    between generating and saving. A section left empty is
-                    omitted from the PDF rather than printed as a bare
-                    heading. */}
                 <div className="space-y-2" data-testid="proposal-document-body">
                   {DOC_SECTIONS.map(([key, label]) => (
                     <div key={key}>
@@ -810,7 +662,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
               </div>
             )}
 
-            {/* ── THE COVERING EMAIL ──────────────────────────────────────── */}
             {(!isAiMode || hasContent) && (
               <div className="rounded-lg border border-border p-3">
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -849,8 +700,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
               </div>
             )}
 
-            {/* Your own file, as an alternative or an addition to the generated
-                document. Attaches to the deal, so it reaches its Documents tab. */}
             <SupportingDocuments
               entityType="opportunity"
               entityId={opportunityId}
@@ -877,7 +726,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
           </div>
         </DialogContent>
       </Dialog>
-      {/* View dialog — the full proposal (read-only) */}
       <Dialog open={!!viewFor} onOpenChange={(o) => { if (!o) setViewFor(null); }}>
         <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader>
@@ -898,10 +746,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
                 {viewFor.sent_at && <div><span className="text-muted-foreground">Sent </span>{formatDateTime(viewFor.sent_at)}</div>}
                 {viewFor.accepted_at && <div><span className="text-muted-foreground">Accepted </span>{formatDateTime(viewFor.accepted_at)}</div>}
               </div>
-              {/* TWO TABS, because a proposal is two artefacts (2026-08-30).
-                  This dialog showed the document alone, so the covering email —
-                  the thing the customer actually opens first — could not be
-                  reviewed from the surface built for reviewing proposals. */}
               <div className="flex gap-1 rounded-lg border border-border bg-muted/30 p-1">
                 {([
                   ['email', 'Covering email'],
@@ -943,9 +787,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
                       </div>
                     </>
                   ) : (
-                    // Honest absence, not a blank box: proposals drafted before
-                    // the covering email existed genuinely have none, and the
-                    // send falls back to the document text for those.
                     <p className="text-sm text-muted-foreground">
                       No covering email was drafted for this proposal. Sending it
                       will use the document text as the message, as it did before
@@ -985,12 +826,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
         </DialogContent>
       </Dialog>
 
-      {/* Which proposal to send.
-          Only when there is genuinely a choice: with one draft the send dialog
-          opens directly, because a picker holding a single row is a step for
-          its own sake. With several, the previous behaviour silently sent the
-          NEWEST — and a customer send cannot be recalled, so quietly choosing
-          for the rep was the wrong default (2026-08-31). */}
       <Dialog open={!!pickSend} onOpenChange={(o) => { if (!o) setPickSend(null); }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -1019,16 +854,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
                       </span>
                     )}
                   </span>
-                  {/* ONE line, and only as a tiebreaker.
-                      This showed the whole document: with two versions of the
-                      same proposal that is several identical paragraphs each,
-                      which buries the facts that actually differ (found
-                      2026-08-31). Version, value and validity distinguish two
-                      drafts; the prose almost never does.
-
-                      `truncate`, not `line-clamp-2`: both `block` and
-                      `line-clamp-*` set `display`, so the clamp silently lost
-                      and nothing was cut at all. */}
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     {q.narrative?.trim().split('\n')[0] || 'No document on this proposal.'}
                   </span>
@@ -1048,7 +873,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
         </DialogContent>
       </Dialog>
 
-      {/* Send dialog — recipient must be a contact on the deal's account */}
       <Dialog open={!!sendFor} onOpenChange={(o) => { if (!o && !busy) setSendFor(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -1079,14 +903,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
               onCreated={(c) => { setSendContactReloadKey((k) => k + 1); setSendContactId(c.id); }}
             />
 
-            {/* What the customer will actually read. Shown here because the rep
-                is about to queue it and, before this, never saw it — the email
-                body was the document text and nobody had reviewed it AS an
-                email. */}
-            {/* BOTH artefacts, on the same tabs the View dialog and the
-                approval card use. The email was previewed here and the document
-                was not — so a rep could queue a customer send having never seen
-                the attachment they were about to send (2026-08-31). */}
             {sendFor && (sendFor.email_subject || sendFor.narrative) && (
               <div className="rounded-md border border-border">
                 <div className="flex gap-1 border-b border-border bg-muted/30 p-1">
@@ -1136,10 +952,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
               </div>
             )}
 
-            {/* The attachment is a CHOICE (2026-08-30). Ticked by default,
-                because attaching the document is the norm. Unticked sends the
-                covering note alone — a deliberate decision, which is why the
-                engine skips the render rather than failing it. */}
             <label className="flex cursor-pointer items-start gap-2 text-sm">
               <input
                 type="checkbox"
@@ -1215,9 +1027,6 @@ export const DealProposalsCard = forwardRef<DealProposalsHandle, {
         onConfirm={() => void submitAccept()}
         onClose={() => setAcceptFor(null)}
       />
-      {/* Delete a mistaken draft. Says plainly that it is recoverable and that
-          nothing reaches the customer — the two things a reviewer needs to know
-          before pressing a red button. */}
       <ConfirmActionDialog
         open={!!deleteFor}
         title={`Delete draft v${deleteFor?.version ?? ''}?`}

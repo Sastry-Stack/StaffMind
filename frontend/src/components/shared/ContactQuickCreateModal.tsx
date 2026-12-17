@@ -10,18 +10,6 @@ import { FieldError } from '@/components/shared/FieldError';
 import { useFieldGuard } from '@/lib/forms/useFieldGuard';
 import { cn } from '@/lib/utils';
 
-/**
- * ContactQuickCreateModal — the ONE inline "+ New contact" (first/last + email).
- *
- * Every "+ New contact" affordance (Opportunity create, etc.) reuses this;
- * there is no per-call-site re-implementation (CLAUDE.md rule 12), matching the
- * account/offering quick-creates. A contact always belongs to an account, so
- * the caller passes the selected `accountId`; the full contact form (roles,
- * phone, title, …) lives on the Contacts page — this is the light inline path.
- *
- * shadcn Dialog (rule 10) — later-mounted Dialogs render on top, so this stacks
- * correctly above the create modal/wizard it's opened from.
- */
 const inp = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary';
 const lbl = 'text-xs font-medium text-muted-foreground mb-1 block';
 
@@ -30,15 +18,9 @@ export const ContactQuickCreateModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** Fires with the fresh contact (already adapted) so the caller can select it. */
   onCreated: (contact: Contact) => void;
-  /** The account the new contact belongs to (required — a contact has no home without it). */
   accountId: string;
-  /** Optional display name for the account, shown as context. */
   accountName?: string;
-  /** Values to start from (a person research found: Add as a contact). A
-   *  `title` here also shows the Title field, so the prefilled value is
-   *  visible and editable, never sent unseen. */
   initial?: { firstName?: string; lastName?: string; title?: string };
 }) => {
   const [firstName, setFirstName] = useState('');
@@ -56,7 +38,6 @@ export const ContactQuickCreateModal = ({
       setEmail('');
       setTitle(initial?.title ?? '');
     }
-    // Reset on open only; `initial` is read at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -67,7 +48,6 @@ export const ContactQuickCreateModal = ({
     if (!fn) return guard.block('firstName', 'First name is required.');
     if (!ln) return guard.block('lastName', 'Last name is required.');
     if (!em) return guard.block('email', 'Email is required.');
-    // No field to point at — the account is chosen by the CALLER, not here.
     if (!accountId) { toast.error('Pick an account before adding a contact.'); return; }
     guard.clear();
     setSaving(true);

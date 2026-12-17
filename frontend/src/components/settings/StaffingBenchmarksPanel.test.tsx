@@ -1,12 +1,3 @@
-/**
- * Settings → Staffing benchmarks (AE ramp).
- *
- * Pinned: the panel shows the saved config; an edit is saved as the WHOLE
- * config (the endpoint is a PUT); a bad value is refused ON its box without a
- * request; a server 422 lands on the box its `details.field` names; a viewer
- * who may not save gets a read-only form with the reason; Reset fills the
- * defaults and still waits for Save.
- */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -79,7 +70,6 @@ describe('StaffingBenchmarksPanel', () => {
     await screen.findByTestId('staffing-benchmarks-panel');
     expect(input('win_pct.offer').value).toBe('80');
     expect(input('days_1_90.net_new_meetings_per_week.min').value).toBe('2');
-    // An open-ended range and a switched-off flag both show as empty boxes.
     expect(input('days_1_90.interviews_per_month.max').value).toBe('');
     expect(input('days_1_90.flag_days_no_interview').value).toBe('');
     expect(input('days_91_180.flag_days_no_deal').value).toBe('90');

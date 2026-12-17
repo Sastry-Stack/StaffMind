@@ -8,35 +8,6 @@ import { Auth } from '@/lib/api/endpoints';
 import { formatApiError } from '@/lib/api/formatError';
 import { REQUESTABLE_ROLES } from '@/lib/roles';
 
-/**
- * The screen a signed-in person meets when no administrator has given them a
- * role yet.
- *
- * WHY THIS IS A FULL PAGE AND NOT THE `PermissionDenied` PANEL
- * -----------------------------------------------------------
- * `components/enterprise/states.tsx` already has a `PermissionDenied` state,
- * and it is the right thing when ONE area is off-limits — it sits inside the
- * normal shell, next to the navigation to everything the person CAN do.
- *
- * Here there is nothing they can do. Every business route refuses them
- * (403 `ACCOUNT_PENDING_APPROVAL`), so rendering the shell would hand them a
- * sidebar of twenty links that each fail, and a page that looks broken rather
- * than deliberate. So this replaces the shell outright.
- *
- * It is NOT a security control. The server refuses the data; this only stops
- * the UI from pretending there is something here and tells the person the one
- * thing they can act on — who to ask.
- *
- * THE ROLE REQUEST IS OPTIONAL, AND THAT IS THE POINT
- * ---------------------------------------------------
- * A required picker would be answered by everybody, including the people who
- * do not know — and a guess made to get past a form reaches the administrator
- * looking exactly like information. "Not specified" is more useful than a
- * wrong answer, because it prompts the question instead of settling it.
- *
- * It grants nothing either way: the server writes it to `requested_role`,
- * which no authorization path reads, and an administrator still chooses.
- */
 export const RolePendingWall = () => {
   const { user, logout } = useAuth();
   const [role, setRole] = useState(user?.requested_role ?? '');
@@ -49,8 +20,6 @@ export const RolePendingWall = () => {
     try {
       await Auth.requestRole({ requested_role: role || null, note: note || null });
       setSent(true);
-      // No local state to re-sync: the request changes nothing this screen
-      // renders, and "Check again" below reloads if an approval has landed.
       toast.success('Sent to your administrator.');
     } catch (err) {
       toast.error(formatApiError(err, 'Could not send your request.'));
@@ -77,17 +46,12 @@ export const RolePendingWall = () => {
         </p>
 
         {user?.email && (
-          // Named so the person can tell their administrator WHICH account to
-          // look for, and so they can see at a glance if they signed in with
-          // the wrong one — the most likely innocent cause of landing here.
           <p className="mt-5 text-xs text-muted-foreground">
             Signed in as{' '}
             <span className="font-medium text-foreground">{user.email}</span>
           </p>
         )}
 
-        {/* The optional request. Framed as "if you know" so nobody feels they
-            must answer — see the note in the component docstring. */}
         <div className="mt-7 rounded-lg border border-border bg-card p-4 text-left">
           <label
             htmlFor="requested-role"
@@ -116,9 +80,6 @@ export const RolePendingWall = () => {
           <Button
             size="sm"
             className="mt-3 w-full"
-            // Never disabled on an empty value: sending nothing is a valid
-            // answer here ("not sure"), and it still tells the admin somebody
-            // is waiting. Disabled only while a request is in flight.
             disabled={saving}
             onClick={() => void submit()}
           >

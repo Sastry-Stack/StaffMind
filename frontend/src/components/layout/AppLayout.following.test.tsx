@@ -1,9 +1,3 @@
-/**
- * Following is a company-research surface, so its sidebar link renders only
- * while the org has research switched on (and not while the settings load) —
- * the same `useResearchEnabled()` rule every research button follows. It sits
- * in the Ask StaffMind block, after Ask StaffMind, with no section heading of its own.
- */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -52,7 +46,6 @@ describe('Following in the sidebar', () => {
     const following = src.indexOf("path: '/following'");
     expect(staffmind).toBeGreaterThan(-1);
     expect(following).toBeGreaterThan(staffmind);
-    // Same items array: no group boundary between the two entries.
     expect(src.slice(staffmind, following)).not.toMatch(/\],\s*\},\s*\{/);
   });
 });

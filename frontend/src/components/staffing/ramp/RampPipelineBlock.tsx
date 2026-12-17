@@ -1,33 +1,3 @@
-/**
- * Pipeline by stage — open leads (their estimates), then released roles,
- * interviews and offers, each with the positions in it, the money it would
- * make and that money PROJECTED by the stage's win % (value × win %).
- *
- * 2026-12-09 (Srikanth & Narahari, point 5): the Win % column is gone from
- * the table — it stays a setting (Settings → Staffing benchmarks) — and the
- * block leads with what they asked to SEE:
- *   - target cards, one per kind of money (never added together): won in
- *     the period + projected against the org's target, This week / This quarter;
- *   - a funnel, one bar per stage, its length the open positions in it, its
- *     label the projected money; a bar opens the same rows its Positions
- *     number does.
- *
- * Every Positions count (and funnel bar) is a link to the rows it counts: the
- * open leads, or the opportunities holding an open role at that row's stages —
- * with the same type filter, and the same owner when an Account Executive
- * sees their own.
- *
- * 2026-12-14 (Sagar: one period per screen): the block has NO period control
- * of its own - the Today page's Period dropdown drives its target cards
- * (`period` prop). Targets exist per week, month and quarter only; for This
- * year / All time the cards are not drawn and the block says why, rather than
- * measuring a year against a quarter's target. The funnel is what is OPEN now
- * whatever the period, and says so.
- *
- * Every figure — projected, won, target, gap, percent — is the server's
- * (`GET /staffing/ramp/pipeline`, Formula Library); this file prints and
- * sizes bars, it never computes money.
- */
 import { useState } from 'react';
 import { ChevronDown, Layers } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -53,11 +23,9 @@ const PERIOD_WORDS: Record<StaffingPipelinePeriod, string> = {
   week: 'this week', month: 'this month', quarter: 'this quarter',
 };
 
-/** Slot 1 of the validated categorical palette — won solid, projected a tint. */
 const BAR = 'bg-[#2a78d6] dark:bg-[#3987e5]';
 const BAR_LIGHT = 'bg-[#2a78d6]/35 dark:bg-[#3987e5]/40';
 
-/** Where a row's Positions count leads. */
 export const positionsHref = (r: StaffingRampPipelineRow, d: StaffingRampPipeline): string => {
   const p = new URLSearchParams();
   if (d.staffing_type) p.set('type', d.staffing_type);
@@ -75,7 +43,6 @@ const fmtDay = (iso: string): string => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
-/** Which target cards a type filter shows — the same rule as the columns. */
 const showsTarget = (t: StaffingPipelineTarget, type: string): boolean => {
   const show = moneyColumnsFor(type);
   return t.key === 'weekly_gp' ? show.weeklyGp : t.key === 'hiring_fees' ? show.hiringFees : show.sowProfit;
@@ -89,8 +56,6 @@ export const TargetCard = ({ t, type, period }: { t: StaffingPipelineTarget; typ
   const projected = t.projected ?? 0;
   const withProjected = t.counts_projected;
   const covered = t.covered ?? (withProjected ? won + projected : won);
-  // The bar's scale: the target, or what is covered when that is more — so a
-  // target beaten still draws the target as a mark inside the bar.
   const scale = Math.max(t.target ?? 0, covered);
   const covers = t.target_set && t.gap === 0;
   return (
@@ -120,7 +85,6 @@ export const TargetCard = ({ t, type, period }: { t: StaffingPipelineTarget; typ
           </>
         )}
       </div>
-      {/* 2026-12-11 (Srikanth): the figures only - no explanation on the board. */}
       <div className="mt-1.5 text-xs text-muted-foreground" data-testid={`pipeline-target-${t.key}-text`}>
         Won {fmtMoney(won)} · {fmtMoney(projected)} projected
         {t.target_set ? (
@@ -144,8 +108,6 @@ const MoneyTH = ({ title, hint }: { title: string; hint: string }) => (
   </th>
 );
 
-/** The line under a stage name: what its bar counts, in the words of the rows
- *  its click opens - leads for the leads bar, roles for an opportunity bar. */
 export const funnelCountLabel = (r: StaffingRampPipelineRow): string => {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   return r.key === 'leads'
@@ -153,9 +115,6 @@ export const funnelCountLabel = (r: StaffingRampPipelineRow): string => {
     : `${plural(r.count, 'req', 'reqs')} · ${plural(r.seats, 'position', 'positions')}`;
 };
 
-/** One funnel bar per stage — length = open positions, label = projected money.
- *  The leads bar opens the open leads; an opportunity bar opens the ROLES at
- *  that stage (`onRoles`), whose rows add up to the bar. */
 const Funnel = ({ d, type, onRoles }: { d: StaffingRampPipeline; type: string; onRoles: (k: StaffingPipelineRoleStage) => void }) => {
   const show = moneyColumnsFor(type);
   const max = Math.max(1, ...d.rows.map((r) => r.seats));
@@ -212,12 +171,8 @@ const Funnel = ({ d, type, onRoles }: { d: StaffingRampPipeline; type: string; o
 
 export const RampPipelineBlock = ({ period: pagePeriod = 'week' }: { period?: string }) => {
   const [type, setType] = useState('');
-  // The page's period, when targets exist for it; otherwise the funnel is
-  // still asked for (it is open-now) and the target cards are withheld.
   const hasTargets = (TARGET_PERIODS as string[]).includes(pagePeriod);
   const period: StaffingPipelinePeriod = hasTargets ? (pagePeriod as StaffingPipelinePeriod) : 'quarter';
-  // The table repeats the funnel's stages with the detail (totals before
-  // win %, days in stage, the total row) — it opens on demand.
   const [details, setDetails] = useState(false);
   const [rolesFor, setRolesFor] = useState<StaffingPipelineRoleStage | null>(null);
   const state = useRemoteData(
@@ -244,7 +199,6 @@ export const RampPipelineBlock = ({ period: pagePeriod = 'week' }: { period?: st
 
   const d = state.data;
   const t = d.total;
-  // Only the money columns (and target cards) that can hold the selected type.
   const show = moneyColumnsFor(type);
   const targets = hasTargets ? (d.targets ?? []).filter((x) => showsTarget(x, type)) : [];
   return (

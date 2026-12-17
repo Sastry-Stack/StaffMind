@@ -1,12 +1,3 @@
-/**
- * CustomizeTodaySheet — the width control, and what it refuses to offer.
- *
- * The sheet is ONE component serving both Today boards (rule 12). It knows
- * nothing about either: the server sends the blocks and the widths each one
- * reads well at, and this renders what it is given. These tests are about the
- * two ways that contract can quietly break — offering a width the server did
- * not, and failing to send the chosen one back.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
@@ -27,7 +18,6 @@ const open = (widgets: ReturnType<typeof widget>[]) =>
     <CustomizeTodaySheet open onOpenChange={() => {}} widgets={widgets} onSaved={() => {}} />,
   );
 
-/** The row for one block, so a query cannot drift onto a neighbour's buttons. */
 const rowFor = (title: string) => screen.getByText(title).closest('li') as HTMLElement;
 
 beforeEach(() => {
@@ -41,14 +31,10 @@ describe('width control', () => {
     const row = rowFor('positions donut');
     expect(within(row).getByRole('button', { name: 'Narrow' })).toBeTruthy();
     expect(within(row).getByRole('button', { name: 'Wide' })).toBeTruthy();
-    // `full` was NOT offered for this block — the donut has nothing to fill a
-    // full row with — and the sheet must not invent it.
     expect(within(row).queryByRole('button', { name: 'Full' })).toBeNull();
   });
 
   it('renders no control at all for a block that cannot be resized', () => {
-    // A Services rail widget: one column, one width. A chooser with a single
-    // choice is a control that cannot do anything, so there isn't one.
     open([widget('my_tasks', ['full'], 'full')]);
     const row = rowFor('my tasks');
     expect(within(row).queryByRole('group')).toBeNull();
@@ -56,9 +42,6 @@ describe('width control', () => {
   });
 
   it('survives a block that arrives with no spans at all', () => {
-    // An older server, or a catalog entry mid-deploy. Rendering `undefined`
-    // as a width list is a crash on a screen whose whole job is recovering
-    // from a layout you dislike.
     const bare = { key: 'x', title: 'bare block', description: 'd', visible: true } as never;
     expect(() => open([bare])).not.toThrow();
     expect(screen.getByText('bare block')).toBeTruthy();
@@ -82,9 +65,6 @@ describe('width control', () => {
   });
 
   it('keeps a hidden block’s width', async () => {
-    // Hiding is not forgetting: the width is what the block comes back at,
-    // and clearing it would lose the arrangement every time somebody tried
-    // the board without a section.
     open([widget('positions_donut', ['third', 'two_thirds'], 'two_thirds', false)]);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(saveLayout).toHaveBeenCalled());

@@ -1,21 +1,7 @@
-/**
- * nextStepFor — the ONE place that decides "what does this lead need next?"
- * (CLAUDE.md rule 12). Rendered two ways from the same brain: a glanceable
- * chip on the Leads grid row, and the primary CTA on the lead detail hero.
- *
- * It reads the lifecycle the backend actually enforces (MQL gate → SQL gate →
- * convert), so the guidance never contradicts what the gates allow. It only
- * RECOMMENDS the forward motion; the human still approves each gate. Gate
- * *decisions* (approve/reject) stay on their own controls — the CTA routes to
- * the safe forward action (log activity to work the lead, or promote once SQL
- * is signed off), never auto-approving a gate.
- */
 export type LeadNextStepKind = 'contact' | 'promote' | 'view_opp' | 'none';
 
 export interface LeadNextStep {
-  /** Short glanceable phrase (grid chip + hero subtitle). */
   hint: string;
-  /** Hero primary-button label ('' when there's no forward action). */
   ctaLabel: string;
   ctaKind: LeadNextStepKind;
   tone: 'primary' | 'success' | 'muted';
@@ -50,6 +36,5 @@ export function nextStepFor(l: LeadLifecycleLike): LeadNextStep {
   if (mql === 'rejected') {
     return { hint: 'MQL rejected', ctaLabel: 'Log activity', ctaKind: 'contact', tone: 'muted' };
   }
-  // mql pending — the lead still needs marketing qualification.
   return { hint: 'Needs MQL review', ctaLabel: 'Log activity', ctaKind: 'contact', tone: 'primary' };
 }

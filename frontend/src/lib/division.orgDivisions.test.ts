@@ -1,7 +1,3 @@
-/**
- * The app shows only the divisions the organisation has (Platform Admin, migration
- * 0112), mirroring `resolve_division` in src/core/division.py.
- */
 import { describe, expect, it } from 'vitest';
 
 import { canSwitchIn, effectiveDivision, enabledDivisionsOf } from './division';
@@ -21,7 +17,7 @@ describe('org divisions', () => {
     expect(canSwitchIn(rep('services', ['services', 'staffing']))).toBe(false);
   });
 
-  it('never shows an admin a StaffMind that is off, whatever they last chose', () => {
+  it('never shows an admin a division that is off, whatever they last chose', () => {
     expect(effectiveDivision(admin('services', ['staffing']), 'services')).toBe('staffing');
     expect(effectiveDivision(admin('staffing', ['services']), null)).toBe('services');
     expect(effectiveDivision(admin('services', ['services', 'staffing']), 'staffing')).toBe('staffing');

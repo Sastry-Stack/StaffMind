@@ -1,12 +1,3 @@
-/**
- * Set GTM Target — a service offering created from inside the dialog must
- * appear in the dropdown you created it for.
- *
- * The whole point of the inline "+ New offering" is not leaving a half-filled
- * target form. If the list behind the <select> doesn't refresh, the user is
- * sent to Settings anyway and the affordance is worse than none — it looks
- * like the create silently failed.
- */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -62,9 +53,6 @@ const renderDialog = () => {
 
 describe('Set GTM Target — inline "+ New offering"', () => {
   it('shows the newly created offering in the Service offering dropdown', async () => {
-    // First call = the dialog's initial load; every call after the create
-    // returns the catalogue INCLUDING the new row, exactly as the API does
-    // (verified live: create then list returns it immediately).
     listMock.mockImplementation(async () =>
       (createMock.mock.calls.length ? [...EXISTING, CREATED] : EXISTING));
     createMock.mockResolvedValue(CREATED);
@@ -88,8 +76,6 @@ describe('Set GTM Target — inline "+ New offering"', () => {
 
     await waitFor(() => expect(createMock).toHaveBeenCalled());
 
-    // The actual regression: the option must exist in the select the user was
-    // filling in, without a page reload.
     await waitFor(() =>
       expect(screen.getByRole('option', { name: /Test Offering/ })).toBeInTheDocument());
   });

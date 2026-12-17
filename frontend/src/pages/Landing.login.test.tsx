@@ -1,15 +1,3 @@
-/**
- * A failed sign-in must not throw the user back to the landing page.
- *
- * Reported twice, and invisible in a LoginModal-only test: AuthContext.login()
- * flipped the GLOBAL `isLoading`, and RootRoute swaps the whole page for a
- * "Verifying session…" spinner while that is true. So clicking Sign In
- * unmounted <Landing/> — modal, local state and error banner with it — and
- * remounted a fresh Landing with the modal closed. The rejected password never
- * got to show its message; it just looked like a redirect.
- *
- * This mounts the REAL AuthProvider so the regression is caught where it lives.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -23,7 +11,6 @@ vi.mock('@/lib/telemetry', () => ({
 
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 
-/** The shape RootRoute uses: a spinner while the session is being verified. */
 const RootLike = () => {
   const { isLoading, isAuthenticated } = useAuth();
   if (isLoading) return <div>Verifying session…</div>;
@@ -50,9 +37,6 @@ beforeEach(() => {
 
 describe('a rejected sign-in', () => {
   it('never swaps the page for the session-verifying spinner', async () => {
-    // Hold the request OPEN: the unmount happened WHILE it was in flight, so
-    // asserting after it settles proves nothing (an earlier version of this
-    // test passed against the bug for exactly that reason).
     let reject!: (e: Error) => void;
     localLogin.mockReturnValue(new Promise((_res, rej) => { reject = rej; }));
     render(<AuthProvider><Harness /></AuthProvider>);
@@ -60,7 +44,6 @@ describe('a rejected sign-in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
     await waitFor(() => expect(localLogin).toHaveBeenCalled());
 
-    // MID-FLIGHT: the page must still be the landing page.
     expect(screen.queryByText('Verifying session…')).toBeNull();
     expect(screen.getByText('landing page')).toBeInTheDocument();
 

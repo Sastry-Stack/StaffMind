@@ -1,15 +1,3 @@
-/**
- * New items: the news on everything this person may see that is followed,
- * newest first, grouped by day. The chips ask the server again (All /
- * Companies / People / Competitors / Watch only); "Show more" asks it for the
- * next page — never a client-side cap.
- *
- * Each item says whose news it is and where that subject sits, and offers the
- * one action that fits: Open the brief for a record's subject, Add as an
- * account / Add as a contact for something followed on its own (the shared
- * quick-create forms), nothing for a competitor (its news is on the brief of
- * the company it competes with).
- */
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
@@ -62,8 +50,6 @@ const ItemAction = ({ subject, onAdded }: { subject: FollowingItem['subject']; o
   return null;
 };
 
-/** One news item with its company, source and action — the Following feed's
- *  row, also the Talent Solutions Today news block's (rule 12). */
 export const FeedItem = ({ item, onAdded }: { item: FollowingItem; onAdded: () => void }) => (
   <li className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:gap-4">
     <div className="flex min-w-0 flex-1 flex-col gap-1">

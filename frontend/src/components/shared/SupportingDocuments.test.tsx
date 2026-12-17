@@ -1,9 +1,3 @@
-/**
- * SupportingDocuments — the ONE "attach proof" section reused by the Promote,
- * Close-deal and Log-activity dialogs. These tests pin the contract those
- * dialogs depend on: collapsed by default, always optional, and delegating to
- * the shared AttachmentPanel rather than owning a second uploader.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -32,7 +26,6 @@ describe('SupportingDocuments', () => {
   it('starts collapsed and does not fetch until opened', () => {
     render(<SupportingDocuments entityType="lead" entityId="lead-1" />);
     expect(screen.getByText('Supporting documents')).toBeInTheDocument();
-    // Always announced as optional — no dialog gates its action on this.
     expect(screen.getByText('optional')).toBeInTheDocument();
     expect(screen.queryByTestId('attachment-panel')).toBeNull();
     expect(api.list).not.toHaveBeenCalled();
@@ -42,7 +35,6 @@ describe('SupportingDocuments', () => {
     render(<SupportingDocuments entityType="opportunity" entityId="opp-7" />);
     fireEvent.click(screen.getByRole('button', { name: /Supporting documents/ }));
     await waitFor(() => expect(screen.getByTestId('attachment-panel')).toBeInTheDocument());
-    // Files attach to the RECORD, so they reach its Documents tab.
     expect(api.list).toHaveBeenCalledWith('opportunity', 'opp-7');
   });
 

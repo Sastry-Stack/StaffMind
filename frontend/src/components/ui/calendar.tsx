@@ -17,30 +17,13 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
         months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
         month: "space-y-4",
         caption: "flex justify-center pt-1 relative items-center",
-        // inline-flex + gap so the dropdown chevron sits BESIDE the label. As a
-        // block it wrapped onto a second line, which is what made the month and
-        // year controls look tall and lopsided. Harmless in the plain caption,
-        // where this element holds a single text node.
         caption_label: "inline-flex items-center gap-1 text-sm font-medium whitespace-nowrap",
-        // Dropdown caption (captionLayout="dropdown-buttons").
-        //
-        // The native <select> is replaced by our own Select — see
-        // components/ui/calendar-dropdown.tsx for why (the browser draws the
-        // option list, so it could never match the theme). What is left here is
-        // the caption's own chrome: ONE bordered group holding both controls,
-        // split by a divider, rather than two separately-bordered pills.
-        //
-        // Month is wider than year, so neither gets a fixed width — it would
-        // either clip "September" or leave a gap after "May".
         caption_dropdowns: cn(
           "inline-flex items-center overflow-hidden rounded-lg border border-input",
           "bg-background shadow-sm divide-x divide-input",
         ),
         dropdown_month: "relative",
         dropdown_year: "relative",
-        // The visually-hidden <label> per dropdown. Its default class is a no-op
-        // in Tailwind, so without this the words "Month:"/"Year:" print inside
-        // the caption.
         vhidden: "sr-only",
         nav: "space-x-1 flex items-center",
         nav_button: cn(
@@ -69,9 +52,6 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
       components={{
         IconLeft: ({ ..._props }) => <ChevronLeft className="h-4 w-4" />,
         IconRight: ({ ..._props }) => <ChevronRight className="h-4 w-4" />,
-        // Sized down and muted: the default dropdown chevron is as large as the
-        // label beside it, which read as clutter rather than an affordance.
-        // Our themed month/year control, in place of the native <select>.
         Dropdown: CalendarDropdown,
       }}
       {...props}

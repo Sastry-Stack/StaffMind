@@ -1,13 +1,3 @@
-/**
- * Enterprise Design System — canonical page/section states.
- *
- * Every surface must render these four honestly (Wave-1 hard rule): loading,
- * empty, error, permission-denied. These are the SINGLE source of truth —
- * `lib/api/RemoteBoundary.tsx` delegates its 4-state rendering to them, so
- * there is one implementation, not two.
- *
- * Presentational only. No data fetching, no business logic.
- */
 import * as React from 'react';
 import { AlertTriangle, Inbox, Lock, RefreshCcw, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,15 +8,12 @@ interface StateShellProps {
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   message?: string;
-  /** Accent classes for the icon tile (defaults to neutral). */
   accent?: string;
   action?: React.ReactNode;
   className?: string;
-  /** Compact inline variant (no big padding / border). */
   compact?: boolean;
 }
 
-/** Shared centred shell used by every state below. */
 const StateShell = ({
   icon: Icon,
   title,
@@ -52,9 +39,7 @@ const StateShell = ({
   </div>
 );
 
-// ── Loading ──────────────────────────────────────────────────────────────
 export interface LoadingStateProps {
-  /** Number of skeleton rows. */
   rows?: number;
   compact?: boolean;
   className?: string;
@@ -73,7 +58,6 @@ export const LoadingState = ({ rows = 3, compact = false, className, ...rest }: 
   </div>
 );
 
-// ── Empty ────────────────────────────────────────────────────────────────
 export interface EmptyStateProps {
   title?: string;
   message?: string;
@@ -112,11 +96,9 @@ export const EmptyState = ({
   />
 );
 
-// ── Error / backend down ───────────────────────────────────────────────────
 export interface ErrorStateProps {
   title?: string;
   message?: string;
-  /** Raw error detail rendered monospace (optional). */
   detail?: string;
   onRetry?: () => void;
   offline?: boolean;
@@ -153,9 +135,7 @@ export const ErrorState = ({
   />
 );
 
-// ── Permission denied (403) ─────────────────────────────────────────────────
 export interface PermissionDeniedProps {
-  /** The backend’s own reason — it usually names the role required. */
   message?: string;
   title?: string;
   compact?: boolean;

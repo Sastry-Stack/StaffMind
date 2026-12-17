@@ -1,21 +1,8 @@
-/**
- * RowActionsMenu — the row-lifecycle menu every listing grid shares.
- *
- * These pin the "honest absence" behaviour added after an org_admin reported
- * they could not delete leads or opportunities at all. The capability existed;
- * what was missing was any way to SEE it — the trigger sat at the far right
- * under a blank header, and on the converted/disqualified rows that dominate the
- * top of the list the action was omitted with no explanation.
- */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-// fireEvent, not user-event: this repo does not depend on @testing-library/
-// user-event, and a test is not a reason to add a dependency.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { RowActionsMenu, type RowAction } from './RowActionsMenu';
 
-// Radix overlays drive off Pointer Events, which jsdom does not implement — the
-// same four shims ExportMenu.test.tsx needs to open a shadcn menu.
 beforeAll(() => {
   Element.prototype.hasPointerCapture = () => false;
   Element.prototype.setPointerCapture = () => {};
@@ -27,7 +14,6 @@ beforeAll(() => {
 });
 
 const open = async () => {
-  // Radix opens on pointerdown, which fireEvent.click does not imply.
   fireEvent.pointerDown(
     screen.getByRole('button', { name: 'Row actions' }),
     { pointerType: 'mouse', button: 0, ctrlKey: false },
@@ -67,9 +53,7 @@ describe('RowActionsMenu', () => {
       />,
     );
     await open();
-    // The label is present — an admin can see the capability exists...
     expect(screen.getByText('Delete')).toBeInTheDocument();
-    // ...and why it does not apply to THIS row.
     expect(
       screen.getByText('Converted — this lead now lives on as its opportunity.'),
     ).toBeInTheDocument();
@@ -113,7 +97,6 @@ describe('RowActionsMenu', () => {
     const items = screen.getAllByRole('menuitem').map((e) => e.textContent);
     expect(items).toContain('Open');
     expect(items).toContain('Edit details');
-    // Present on screen, but not a selectable menu item.
     expect(items).not.toContain('Delete');
   });
 });

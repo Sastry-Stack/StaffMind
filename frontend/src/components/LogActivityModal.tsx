@@ -1,16 +1,3 @@
-/**
- * LogActivityModal — anchor-agnostic Log Activity dialog.
- *
- * Replaces what used to be inlined into Leads.tsx so the Account side panel,
- * Opportunity side panel, and Deal Detail page can all log activities against
- * their respective anchors without re-implementing the form. Pass ONE of
- * `leadId`, `accountId`, `opportunityId`, `contactId` (or several — backend
- * accepts cross-linked activities; at least one is required).
- *
- * `onLogged` fires on successful POST so the parent can bump a `refreshKey`
- * for ActivityTimeline + refetch the parent entity if needed (e.g. a Lead
- * status bump after first activity).
- */
 import { useEffect, useState } from 'react';
 import { MessageSquarePlus, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,8 +20,6 @@ const DOC_ANCHOR_LABEL: Record<DocumentEntityType, string> = {
   opportunity: 'deal', lead: 'lead', contact: 'contact', account: 'account',
 };
 
-/** Talent Solutions meetings: where the meeting came from (0113). The keys are
- *  the server's; the AE ramp scorecard counts meetings by them. */
 const MEETING_SOURCES: { value: StaffingMeetingSource; label: string }[] = [
   { value: 'net_new_lead_list', label: 'Net-new lead list' },
   { value: 'msa_new_manager', label: 'Existing MSA: new manager' },
@@ -46,9 +31,6 @@ type WhenPreset = 'now' | '1h' | '4h' | 'tomorrow' | 'next_week' | 'custom';
 
 const resolveOccurredAt = (when: WhenPreset, custom: string): string | null => {
   if (when === 'custom') {
-    // The typed value is a naive wall-clock in the USER's zone — interpret it
-    // there and store UTC (input-in edge). Relative presets below are instants
-    // (now + Nh), which are timezone-agnostic.
     return localInputToUtc(custom);
   }
   const d = new Date();
@@ -73,28 +55,16 @@ export const LogActivityModal = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** Called after the activity is successfully posted. */
   onLogged?: () => void;
   leadId?: string;
   accountId?: string;
   opportunityId?: string;
   contactId?: string;
-  /** Staffing: logged from a requirement page — the activity also shows in
-   *  that requirement's Activity panel. */
   requirementId?: string;
-  /** Human-readable label of the anchor entity (e.g. account name) for the
-   *  "Logs an activity against …" hint at the top of the modal. */
   anchorLabel?: string;
-  /** Preset the activity type on open — e.g. Quick Actions' "Add Note" /
-   *  "Schedule Meeting" are this SAME modal, just opened with a different
-   *  starting type (rule 12: one log-activity surface, not a parallel one
-   *  per shortcut). Picking a future date+time still reads "Activity
-   *  scheduled" on submit, which is what makes "Schedule Meeting" real. */
   initialType?: ActivityKind;
 }) => {
   const [type, setType] = useState<ActivityKind>(initialType ?? 'call');
-  // Re-apply the preset every time the modal opens (a prior close already
-  // reset to 'call' after its exit animation — see handleClose below).
   useEffect(() => {
     if (open) setType(initialType ?? 'call');
   }, [open, initialType]);
@@ -107,16 +77,8 @@ export const LogActivityModal = ({
   const guard = useFieldGuard<'subject' | 'customAt'>();
   const { user } = useAuth();
 
-  // ── Talent Solutions meeting fields ─────────────────────────────────────
-  // Only a Staffing viewer logging a MEETING sees (or sends) these; Services
-  // and every other type render and post exactly what they always did.
   const { division } = useDivision();
   const staffingMeeting = division === 'staffing' && type === 'meeting';
-  // 2026-12-10: the meeting source is SET BY THE SERVER for every Talent
-  // Solutions meeting (from the account's MSA and whether we met this person
-  // before) - the form shows it, with why. Only a Head of Operations or an
-  // admin may override it (an MSA signed before the account was updated);
-  // their choice is the only value this form ever sends.
   const canOverride = isStaffingManager(user?.role);
   const [override, setOverride] = useState<StaffingMeetingSource | ''>('');
   const [changing, setChanging] = useState(false);
@@ -126,8 +88,6 @@ export const LogActivityModal = ({
   const [upcoming, setUpcoming] = useState('');
   const [leadFromMeeting, setLeadFromMeeting] = useState(false);
 
-  // Ask the server which source this meeting will get, once per opening -
-  // the SAME rule it applies when the meeting is saved.
   useEffect(() => {
     if (!open || !staffingMeeting || suggestion) return;
     let live = true;
@@ -140,9 +100,6 @@ export const LogActivityModal = ({
     return () => { live = false; };
   }, [open, staffingMeeting, suggestion, accountId, contactId, leadId, requirementId]);
 
-  // An Activity is not a document parent — documents hang off StaffMind RECORDS.
-  // So proof attaches to the most specific anchor this activity carries, which
-  // is also the record whose Documents tab the user is looking at.
   const docAnchor: { type: DocumentEntityType; id: string } | null =
     opportunityId ? { type: 'opportunity', id: opportunityId }
     : leadId ? { type: 'lead', id: leadId }
@@ -169,7 +126,6 @@ export const LogActivityModal = ({
   const handleClose = () => {
     if (saving) return;
     onClose();
-    // Defer reset so the form doesn't visually wipe before the exit anim.
     setTimeout(reset, 200);
   };
 
@@ -205,7 +161,6 @@ export const LogActivityModal = ({
       if (contactId) payload.contact_id = contactId;
       if (requirementId) payload.requirement_id = requirementId;
       if (staffingMeeting) {
-        // Only a manager's override is sent; otherwise the server sets it.
         if (canOverride && override) payload.meeting_source = override;
         if (painPoints.trim()) payload.pain_points = painPoints.trim();
         if (upcoming.trim()) payload.upcoming_projects = upcoming.trim();
@@ -225,9 +180,6 @@ export const LogActivityModal = ({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
-      {/* Scroll-capped: with the documents section open and a file or two
-          attached, the form is taller than a laptop viewport — without this it
-          spills off the top and bottom and the Log button is unreachable. */}
       <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold flex items-center gap-2">
@@ -379,8 +331,6 @@ export const LogActivityModal = ({
                       placeholder="Work they mentioned that may need people"
                       className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary resize-none"
                     />
-                    {/* Opens the ONE Staffing lead form (rule 12), prefilled.
-                        It logs nothing itself; the activity is still this form's. */}
                     <button
                       type="button"
                       onClick={() => setLeadFromMeeting(true)}
@@ -401,10 +351,6 @@ export const LogActivityModal = ({
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary resize-none"
                 />
               </div>
-              {/* Optional proof for what was logged — minutes, a signed note,
-                  a quote the customer sent back. Attaches to the record this
-                  activity is anchored to, so it lands in that record's
-                  Documents tab; logging never depends on it. */}
               {docAnchor && (
                 <SupportingDocuments
                   entityType={docAnchor.type}

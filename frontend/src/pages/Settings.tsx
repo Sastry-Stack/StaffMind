@@ -6,8 +6,6 @@ import {
   Plus, Save, Settings as SettingsIcon, UserCog, Upload,
   Search, Users as UsersIcon, UserCheck, UserX, ShieldCheck,
   Pencil, Trash2, ShieldAlert, CheckCircle2, Loader2,
-  // Profile-field icons — same set used in the public Register form so the
-  // admin Add/Edit dialog feels identical.
   User, Mail, IdCard, Phone, Building, Briefcase, MapPin, Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -80,28 +78,18 @@ import { EmailDigestsPanel } from './Digests';
 import { EmailHubPanel } from './EmailHub';
 import { KnowledgeBasePanel } from './KnowledgeBase';
 
-// Roles allowed to see the Sales Pairings tab. Backend write-roles are
-// sales_manager / org_admin / super_admin. Role identifiers MUST match the
-// backend `UserRole` enum (src/models/user.py) -- historical aliases
-// `sales_leader` / `admin` were removed.
 const PAIRING_ROLES = new Set([
   'sales_manager',
   'org_admin',
   'super_admin',
 ]);
 
-// V&R § 3.2 SC #9 -- hand-off button is shown to sales-leadership roles.
-// Backend enforces the same gate inside HandoffService.transfer_all_ownership.
 const HANDOFF_ROLES = new Set([
   'sales_manager',
   'org_admin',
   'super_admin',
 ]);
 
-// V&R FR-T-04 -- BoB CSV upload role set.
-// delivery_pmo_user is the human PMO operator; delivery_pmo_system is the
-// machine actor for the nightly Delivery PMO → StaffMind ingest (Iron Rule 3
-// fallback). Org admin + super admin retain access as a safety net.
 const BOB_UPLOAD_ROLES = new Set([
   'org_admin',
   'super_admin',
@@ -109,90 +97,47 @@ const BOB_UPLOAD_ROLES = new Set([
   'delivery_pmo_system',
 ]);
 
-// Settings → Org Settings tab -- org-wide config (fiscal year, dedup
-// thresholds, down-size approval threshold, etc.). Same gate as the
-// /settings root route in App.tsx ROLE_GATES. Without this, the tab
-// renders for everyone and clicking it routes to /settings which the
-// router denies → ProtectedRoute redirects to /dashboard.
 const ORG_SETTINGS_ROLES = new Set([
   'org_admin',
   'super_admin',
 ]);
 
-// Settings -> Users admin tab -- only org_admin / super_admin may manage users.
 const USER_ADMIN_ROLES = new Set([
   'org_admin',
   'super_admin',
 ]);
 
-// Settings -> Bulk Import / Email Digests / Email Hub / Knowledge Base tabs
-// (2026-07-11 nav-consistency fix — these were four separately-routed pages
-// the left-nav listed as siblings of the tabbed Settings screens, but which
-// never showed up as tabs. Folded in here so left-nav and tab strip fully
-// agree; each keeps its PRE-EXISTING effective access level exactly (same
-// role set the old standalone route + AppLayout.tsx nav gate already used —
-// this is a structural consolidation, not a new access decision).
 const ADMIN_TAB_ROLES = new Set([
   'org_admin',
   'super_admin',
 ]);
 
-// D365 Migration tab — gate mirrors the server's _MIGRATION_ROLES exactly
-// (src/routers/migration.py): sales_ops runs migrations, admins oversee.
 const MIGRATION_TAB_ROLES = new Set([
   'sales_ops',
   'org_admin',
   'super_admin',
 ]);
 
-// Phase 1 thin-slice -- Lead Statuses tab. Same admin gate as Users; writes
-// are double-checked server-side in src/routers/lead_statuses_display.py.
-// delivery_pmo_user is granted access since the BoB upload they own keys
-// off these display values.
-// Catalog admin gates MUST equal the server's write roles (org_admin/super_admin
-// in lead_statuses_display.py / lead_sources.py / regions.py / service_offerings.py).
-// `delivery_pmo_user` was previously listed here but the server refuses its writes,
-// so the tab loaded with editable rows whose every Save/Add/Delete 403'd — a dead
-// control. Gate = write-authority, so the UI never promises what the API denies.
 const LEAD_STATUS_ADMIN_ROLES = new Set([
   'org_admin',
   'super_admin',
 ]);
 
-// Phase 1 slice 2 -- Lead Sources tab. Same admin gate as statuses.
-// Writes double-checked server-side in src/routers/lead_sources.py.
 const LEAD_SOURCE_ADMIN_ROLES = new Set([
   'org_admin',
   'super_admin',
 ]);
 
-// Regions admin gate — same role set. Writes are guarded server-side in
-// src/routers/regions.py and additionally protected by a referential-
-// integrity check (in-use accounts / leads / opps / users block delete).
 const REGION_ADMIN_ROLES = new Set([
   'org_admin',
   'super_admin',
 ]);
 
-// Service offerings admin gate — same admin role set. Writes are guarded
-// server-side in src/routers/service_offerings.py and protected by an
-// in-use check (blocks delete while any opportunity references the row).
 const SERVICE_OFFERING_ADMIN_ROLES = new Set([
   'org_admin',
   'super_admin',
 ]);
 
-
-// Map URL segment → Tabs value. The sidebar links to /settings/<segment>;
-// Settings -> Platform tab. The ONLY gate is the server-computed
-// `is_platform_admin` (role AND the org's is_platform flag). Deliberately not
-// a role set like every other tab above: `super_admin` is an ordinary role a
-// CUSTOMER can grant inside their own tenant, so gating on the role alone
-// would render this tab for them and 403 on every control in it (SEC-15 — the
-// UI mirrors authorization, the server enforces it).
-
-// /settings (no segment) defaults to the Org settings tab. Unknown segments
-// also fall back to "org" so a stale bookmark never lands on a blank page.
 const SETTINGS_TABS = ['org', 'users', 'pairings', 'ai-models', 'bob-upload', 'lead-statuses', 'lead-sources', 'regions', 'service-offerings', 'bulk-import', 'd365-migration', 'email-integration', 'email-digests', 'email-hub', 'knowledge-base', 'deleted-records', 'platform', 'staffing-benchmarks'] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
@@ -200,43 +145,25 @@ const Settings = () => {
   const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  // Staffing benchmarks (AE ramp): a Talent Solutions policy, so it shows only
-  // while the app is showing Talent Solutions, the org has that StaffMind, and the
-  // viewer may save it (Head of Operations + admins — the server's gate; it
-  // also returns `can_edit`, which the panel honours).
   const { division: viewDivision, enabled: orgDivisionsOn } = useDivision();
   const canStaffingBenchmarks =
     viewDivision === 'staffing' && orgDivisionsOn.includes('staffing') && isStaffingManager(user?.role);
   const canSeePairings = !!user && PAIRING_ROLES.has(user.role);
   const canBobUpload = !!user && BOB_UPLOAD_ROLES.has(user.role);
   const canManageUsers = !!user && USER_ADMIN_ROLES.has(user.role);
-  // The recycle bin mirrors the SERVER's gate (DELETE_ROLES / manager+), not
-  // the user-admin one it used to share. Whoever may delete must be able to
-  // undo it, or "recoverable by an admin" is false for them — it was false for
-  // sales_manager from the start, and for staffing_head the moment that role
-  // joined DELETE_ROLES. Tombstone: `lib/recycleBinReach.test.ts`.
   const canSeeRecycleBin = isManagerPlus(user?.role);
-  // Straight from the server. See the note above SETTINGS_TABS for why this is
-  // not derived from `user.role`.
   const isPlatformAdmin = !!user?.is_platform_admin;
   const canSeeOrgSettings = !!user && ORG_SETTINGS_ROLES.has(user.role);
   const canManageLeadStatuses = !!user && LEAD_STATUS_ADMIN_ROLES.has(user.role);
   const canManageLeadSources = !!user && LEAD_SOURCE_ADMIN_ROLES.has(user.role);
   const canManageRegions = !!user && REGION_ADMIN_ROLES.has(user.role);
   const canManageServiceOfferings = !!user && SERVICE_OFFERING_ADMIN_ROLES.has(user.role);
-  // NOT ADMIN_TAB_ROLES. Every other tab in that set is genuinely admin
-  // work; Bulk Import is not, since 2026-08-20 — the person who uploaded a
-  // file may triage it. Reusing the SHARED constant (which also gates the
-  // nav item and the route) is the point: this tab being gated separately
-  // is exactly why widening the route left the page empty, with the sidebar
-  // still advertising Bulk Import.
   const canBulkImport = !!user && IMPORT_ROLES.includes(user.role);
   const canD365Migration = !!user && MIGRATION_TAB_ROLES.has(user.role);
   const canManageEmailDigests = !!user && ADMIN_TAB_ROLES.has(user.role);
   const canManageEmailHub = !!user && ADMIN_TAB_ROLES.has(user.role);
   const canManageKnowledgeBase = !!user && ADMIN_TAB_ROLES.has(user.role);
 
-  // Derive active tab from URL: /settings → org, /settings/users → users, etc.
   const urlSegment = location.pathname.replace(/^\/settings\/?/, '') || 'org';
   const activeTab: SettingsTab =
     (SETTINGS_TABS as readonly string[]).includes(urlSegment)
@@ -244,24 +171,17 @@ const Settings = () => {
       : 'org';
 
   const setActiveTab = (next: string) => {
-    // Keep the URL in sync so the sidebar highlight reflects the active tab
-    // when users click between tabs via the in-page TabsList.
     navigate(next === 'org' ? '/settings' : `/settings/${next}`);
   };
 
-  // If the user landed on the Settings page via a sub-path (e.g. sales_manager
-  // → /settings/pairings) and the in-page TabsList showed an Org settings
-  // tab, clicking it would route to /settings — which the umbrella
-  // ROLE_GATES['/settings'] gate denies for non-admins, bouncing them to
-  // /dashboard. Pick the first tab they CAN see as the no-org-access default.
   const firstAccessibleTab: SettingsTab =
     canManageUsers ? 'users'
     : canSeePairings ? 'pairings'
     : canBobUpload ? 'bob-upload'
-    : canD365Migration ? 'd365-migration' // sales_ops' only Settings surface
-    : canBulkImport ? 'bulk-import'       // a rep's only Settings surface
+    : canD365Migration ? 'd365-migration'
+    : canBulkImport ? 'bulk-import'
     : canStaffingBenchmarks ? 'staffing-benchmarks'
-    : 'org'; // fallback only fires if the user reached this page somehow
+    : 'org';
 
   return (
     <div className="space-y-6">
@@ -269,48 +189,17 @@ const Settings = () => {
         title="System Settings"
         icon={SettingsIcon}
         className="mb-0"
-        // The admin sentence is a lie for someone whose only tab is their own
-        // import history, and it is the first thing they read.
         description={canSeeOrgSettings
           ? "Organization administration — users, roles, catalogs, AI governance, and integrations. Backed by /org/settings (NFR-11)."
           : "Your preferences, and the tools your role can reach."}
       />
 
-      {/* Personal preference — available to every user, independent of the
-          admin tabs below (User Timezone Capability). */}
       <TimezonePicker />
 
       <Tabs
         value={activeTab === 'org' && !canSeeOrgSettings ? firstAccessibleTab : activeTab}
         onValueChange={setActiveTab}
       >
-        {/* 16 tabs no longer fit one row: the default TabsList is a fixed-height
-            inline-flex, so it overflowed and dragged the whole PAGE into a
-            horizontal scroll (the leftmost tab and the panel's first column were
-            cut off). Wrapping keeps every tab reachable without a scrollbar —
-            preferred over overflow-x here because a hidden tab is a hidden
-            settings screen. */}
-        {/* Each tab is an OUTLINED PILL. Wrapping (above) fixed the overflow but
-            created a new problem: the shared TabsTrigger gives an inactive tab no
-            border and no background, so 14 of them across three rows read as one
-            wall of text with nothing separating the words. A border per tab makes
-            each one a distinct target. Scoped to THIS list via child selectors —
-            the shared component is untouched, so every other tab strip in the app
-            keeps its current look.
-
-            These overrides deliberately style the INACTIVE state only. What
-            "active" looks like belongs to the shared component and is not
-            restated here (rule 12): it paints the active fill as an absolutely
-            positioned overlay INSIDE the trigger so the highlight can slide
-            between tabs, which means an override on the BUTTON cannot reach it.
-            This list used to set `bg-background` + `text-primary` on the active
-            button; after the sliding highlight landed (2026-08-25) the
-            background was dead — hidden behind the overlay — while the text
-            colour still applied, so the label was painted brand-purple ON the
-            brand-purple fill and became invisible (found 2026-08-27, contrast
-            ratio 1.0). Half an override surviving is worse than none. Only
-            `border-primary` stays, because the border sits outside the overlay
-            and a brand-filled pill with a grey outline reads as unfinished. */}
         <TabsList
           className="h-auto flex-wrap justify-start gap-1.5 bg-muted/40 p-1.5
             [&>button]:rounded-full [&>button]:border [&>button]:border-border
@@ -457,9 +346,6 @@ const Settings = () => {
           </TabsContent>
         )}
 
-        {/* Recycle bin — makes the "recoverable by an admin" promise in every
-            delete dialog actually reachable. Same gate as the other admin
-            catalogues; the SERVER is the real gate (manager+, IR-4 scoped). */}
         {canSeeRecycleBin && (
           <TabsContent value="deleted-records" className="mt-4">
             <DeletedRecordsPanel />
@@ -524,11 +410,7 @@ const Settings = () => {
   );
 };
 
-// ─── Org settings tab (was the entire page before V&R Closure #2) ───────────
-
 const OrgSettingsTab = () => {
-  // The same cache entry `useResearchEnabled` reads, so a saved switch shows
-  // (or hides) every research surface without a reload.
   const state = useOrgSettings();
   return (
     <RemoteBoundary
@@ -554,8 +436,6 @@ const OrgSettingsInner = ({ initial }: { initial: OrgSettingsRow }) => {
   const [saving, setSaving] = useState(false);
   const qc = useQueryClient();
   const guard = useFieldGuard<ResearchBudgetField>();
-  // The ceilings come from the server's settings registry (the platform
-  // ceiling for the org budget), never a copy of the number here.
   const schema = useRemoteData(['org', 'settings', 'schema'], OrgSettingsApi.schema, { isEmpty: () => false });
   const ceiling = (key: ResearchBudgetField): number | null => {
     if (schema.status !== 'ok' && schema.status !== 'partial') return null;
@@ -744,8 +624,6 @@ const OrgSettingsInner = ({ initial }: { initial: OrgSettingsRow }) => {
   );
 };
 
-// ─── Sales Pairings tab — V&R Closure #2 (FR-T-03) ───────────────────────────
-
 type ServiceOfferingRow = {
   id: string;
   code: string;
@@ -754,14 +632,10 @@ type ServiceOfferingRow = {
 };
 
 const SalesPairingsTab = () => {
-  // Top-level RemoteBoundary on the pairings list; pickers (users / offerings)
-  // are loaded inside the dialog so we don't block the table on them.
   const state = useRemoteData<SalesPairingResponse[]>(
     ['sales-pairings', 'list'],
     () => SalesPairingsApi.list() as Promise<SalesPairingResponse[]>,
     {
-      // List can legitimately be empty — render empty-state with the
-      // "Add pairing" affordance instead of bailing out.
       isEmpty: () => false,
     },
   );
@@ -799,7 +673,6 @@ const SalesPairingsInner = ({
     setBusyId(id);
     try {
       const updated = (await SalesPairingsApi.deactivate(id)) as SalesPairingResponse;
-      // Filter the now-inactive row out — the list endpoint returns active only.
       setRows((prev) => prev.filter((r) => r.id !== updated.id));
       toast.success('Pairing deactivated');
     } catch (err) {
@@ -814,8 +687,6 @@ const SalesPairingsInner = ({
 
   const handleCreated = (created: SalesPairingResponse) => {
     setRows((prev) => {
-      // If the upserted pairing replaces an existing (same sales+offering),
-      // swap; otherwise prepend.
       const idx = prev.findIndex(
         (r) =>
           r.sales_user_id === created.sales_user_id &&
@@ -909,8 +780,6 @@ const SalesPairingsInner = ({
         onCreated={(created) => {
           handleCreated(created);
           setDialogOpen(false);
-          // Re-pull the canonical list so the badge state matches the server
-          // (e.g. when create reactivated a previously-soft-deactivated row).
           retry();
         }}
       />
@@ -921,8 +790,6 @@ const SalesPairingsInner = ({
           onOpenChange={setHandoffOpen}
           onDone={() => {
             setHandoffOpen(false);
-            // The accounts/opps/leads list pages will refresh on next
-            // visit; the pairing list itself is unaffected.
             retry();
           }}
         />
@@ -930,8 +797,6 @@ const SalesPairingsInner = ({
     </motion.div>
   );
 };
-
-// ─── Add-pairing dialog ──────────────────────────────────────────────────────
 
 const AddPairingDialog = ({
   open,
@@ -942,8 +807,6 @@ const AddPairingDialog = ({
   onOpenChange: (v: boolean) => void;
   onCreated: (created: SalesPairingResponse) => void;
 }) => {
-  // Load pickers via useRemoteData. enabled=open so we don't fetch until the
-  // dialog is shown (keeps the Settings page light).
   const salesState = useRemoteData<UserDirectoryItem[]>(
     ['users', 'directory', 'sales_rep'],
     () => UsersApi.directory('sales_rep') as Promise<UserDirectoryItem[]>,
@@ -965,7 +828,6 @@ const AddPairingDialog = ({
   const [offeringId, setOfferingId] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Reset selection whenever the dialog opens.
   useEffect(() => {
     if (open) {
       setSalesId('');
@@ -1095,8 +957,6 @@ const AddPairingDialog = ({
   );
 };
 
-// ─── Handoff dialog — V&R § 3.2 SC #9 ────────────────────────────────────────
-
 const HandoffDialog = ({
   open,
   onOpenChange,
@@ -1106,9 +966,6 @@ const HandoffDialog = ({
   onOpenChange: (v: boolean) => void;
   onDone: () => void;
 }) => {
-  // Both pickers list sales_rep only — leadership/admin actors are NOT
-  // valid hand-off endpoints (their pipeline ownership is a structural
-  // problem, not a "they left" workflow).
   const salesState = useRemoteData<UserDirectoryItem[]>(
     ['users', 'directory', 'sales_rep'],
     () => UsersApi.directory('sales_rep') as Promise<UserDirectoryItem[]>,
@@ -1269,8 +1126,6 @@ const HandoffDialog = ({
   );
 };
 
-// ─── BoB CSV upload tab — V&R FR-T-04 operational ────────────────────────────
-
 const BobUploadTab = () => {
   const [file, setFile] = useState<File | null>(null);
   const [sourceReference, setSourceReference] = useState('');
@@ -1419,28 +1274,13 @@ const BobUploadTab = () => {
   );
 };
 
-
-// =============================================================================
-// Users admin tab — org_admin / super_admin only.
-// Backend: src/routers/users.py (GET/POST/PATCH/DELETE /api/v1/users).
-// =============================================================================
-
-// Canonical role list — matches src/models/user.py::UserRole exactly.
-// Role identifiers MUST stay in sync with the backend enum.
-// Single source of truth for every role identifier the system recognises.
-// `value` MUST match the backend UserRole enum (src/models/user.py) exactly.
-// `audience`, `responsibilities`, and `permissions` come from the role taxonomy
-// shipped with the V&R spec — used by the in-page role-info card so admins can
-// see what they're granting before they click Save.
 type RoleDef = {
   value: string;
   label: string;
   audience: string;
   responsibilities: string;
   permissions: string;
-  isSystemActor?: boolean;  // true → flag the row as "do not assign to humans"
-  /** 'staffing' = a Staffing-division role; absent = a Services role.
-   *  org_admin / super_admin fit either division. */
+  isSystemActor?: boolean;
   division?: 'staffing';
 };
 
@@ -1523,7 +1363,6 @@ const ROLE_TAXONOMY: RoleDef[] = [
     permissions: 'Service-account credential used by the nightly Delivery snapshot feed; do not assign to humans.',
     isSystemActor: true,
   },
-  // ── Staffing division (2026-11-25) — offered only when Division = Staffing.
   {
     value: 'staffing_head',
     label: USER_ROLE_LABEL.staffing_head,
@@ -1550,7 +1389,6 @@ const ROLE_TAXONOMY: RoleDef[] = [
   },
 ];
 
-// Legacy alias kept so existing `ALL_ROLES.map(...)` callsites keep compiling.
 const ALL_ROLES = ROLE_TAXONOMY;
 
 const roleLabel = (value: string) =>
@@ -1559,21 +1397,12 @@ const roleLabel = (value: string) =>
 const roleDef = (value: string): RoleDef | undefined =>
   ROLE_TAXONOMY.find((r) => r.value === value);
 
-/** Mirrors src/core/division.py `role_fits_division`. */
 const roleFitsDivision = (value: string, division: 'services' | 'staffing'): boolean => {
   if (value === 'org_admin' || value === 'super_admin') return true;
   const isStaffingRole = roleDef(value)?.division === 'staffing';
   return division === 'staffing' ? isStaffingRole : !isStaffingRole;
 };
 
-/**
- * What one person may see, in a chip.
- *
- * Three states, and the third is the one worth being careful about: NO regions
- * selected means EVERY region, not none. Rendering a bare "0 regions" would
- * say the exact opposite of what the row means, so the unrestricted case says
- * "Org-wide" in words and the count only ever appears when it is a real limit.
- */
 const DataAccessChip = ({
   scope,
   regionCount,
@@ -1601,15 +1430,11 @@ const DataAccessChip = ({
   );
 };
 
-// Admin-only roles that count toward the "Administrators" stat card.
 const ADMIN_ROLES = new Set(['org_admin', 'super_admin']);
 
-// Two-letter initials for the avatar bubble.
 const initialsOf = (first: string, last: string): string =>
   `${first?.[0] ?? ''}${last?.[0] ?? ''}`.toUpperCase() || '??';
 
-// Deterministic background color per role so two users with the same role
-// have matching avatars — quick visual scan of "who's an admin / sales rep".
 const avatarTintForRole = (role: string): string => {
   switch (role) {
     case 'org_admin':
@@ -1626,10 +1451,6 @@ const avatarTintForRole = (role: string): string => {
   }
 };
 
-// Inline reference card that shows what a role is for. Renders below the
-// Role dropdown in UserEditDialog and inside the role badge popover in the
-// table, so admins see the audience + responsibilities + key permissions at
-// the moment they're choosing or auditing a role.
 const RoleInfoCard = ({ roleValue }: { roleValue: string }) => {
   const def = roleDef(roleValue);
   if (!def) return null;
@@ -1662,10 +1483,6 @@ const RoleInfoCard = ({ roleValue }: { roleValue: string }) => {
   );
 };
 
-// Compact stat card matching the screenshot layout.
-// Lists every user in approval_status='pending' and offers approve / reject
-// actions. Sits under the Pending Approvals sub-tab. Calls back to onChange
-// after any decision so the parent re-fetches the directory + counts.
 const PendingApprovalsQueue = ({ onChange }: { onChange: () => void }) => {
   const [reloadKey, setReloadKey] = useState(0);
   const state = useRemoteData<UserDetail[]>(
@@ -1674,27 +1491,12 @@ const PendingApprovalsQueue = ({ onChange }: { onChange: () => void }) => {
     { isEmpty: (d) => !d || d.length === 0 },
   );
 
-  // Confirmation dialog state. We don't approve/reject blindly — the admin
-  // confirms in a small dialog so they can attach a note.
   const [decision, setDecision] = useState<
     | { kind: 'approve'; user: UserDetail }
     | { kind: 'reject';  user: UserDetail }
     | null
   >(null);
   const [notes, setNotes] = useState('');
-  // THE ROLE BEING GRANTED, chosen explicitly on every approval.
-  //
-  // Approve used to send only `notes`, so the account kept whatever `role`
-  // it was carrying — and for a directory sign-in that is the PLACEHOLDER the
-  // application assigned (sales_rep), not anything the person asked for. An
-  // admin reading "Marketing Lead" in the Requested role column and clicking
-  // Approve granted sales_rep, which since the 2026-08-12 amendment reads the
-  // whole org's pipeline. The screen said one thing and the grant did another.
-  //
-  // Seeded from `requested_role` when there is one, so the common case is a
-  // single confirming glance — but it is a real control the admin can change,
-  // never a silent default, because the request is a request (005 §6: the
-  // approval surface must resist rubber-stamping).
   const [grantRole, setGrantRole] = useState('');
   const approveGuard = useFieldGuard<'grantRole'>();
   const [submitting, setSubmitting] = useState(false);
@@ -1706,9 +1508,6 @@ const PendingApprovalsQueue = ({ onChange }: { onChange: () => void }) => {
 
   const confirmDecision = async () => {
     if (!decision) return;
-    // Answer the click rather than greying the button out (rule 12): a
-    // disabled Confirm never says WHICH field is the problem. The guard
-    // toasts, highlights the select and focuses it.
     if (decision.kind === 'approve' && !grantRole) {
       approveGuard.block('grantRole', 'Choose the role to grant before approving.');
       return;
@@ -1716,8 +1515,6 @@ const PendingApprovalsQueue = ({ onChange }: { onChange: () => void }) => {
     setSubmitting(true);
     try {
       if (decision.kind === 'approve') {
-        // Always send the role. Omitting it is what left the account on its
-        // placeholder, so there is no "no change" branch here by design.
         await UsersApi.approve(decision.user.id, { notes, role: grantRole });
         toast.success(`${decision.user.full_name} approved as ${roleLabel(grantRole)}.`);
       } else {
@@ -1787,16 +1584,6 @@ const PendingApprovalsQueue = ({ onChange }: { onChange: () => void }) => {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-col items-start gap-1">
-                          {/* THE REQUEST, never the placeholder.
-                              This used to render `u.role`. For anybody
-                              provisioned from the directory that value is a
-                              placeholder the APPLICATION chose, shown under a
-                              heading that says "Requested role" — so an admin
-                              was told a stranger had asked to be a Sales Rep
-                              when nobody had asked for anything, next to an
-                              Approve button that grants org-wide access.
-                              A blank prompts the question; a confident wrong
-                              answer settles it. */}
                           {u.requested_role ? (
                             <Badge variant="outline">{roleLabel(u.requested_role)}</Badge>
                           ) : (
@@ -1809,10 +1596,6 @@ const PendingApprovalsQueue = ({ onChange }: { onChange: () => void }) => {
                               “{u.requested_role_note}”
                             </span>
                           )}
-                          {/* Surface a clear warning so the admin pauses before
-                              approving an elevated request. org_admin grants
-                              full read/write within the org; restricted_partner
-                              gates external collaborators on App-Stack. */}
                           {(u.requested_role === 'org_admin' || u.requested_role === 'restricted_partner') && (
                             <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-700">
                               <ShieldAlert className="mr-1 h-3 w-3" /> Elevated request
@@ -1835,10 +1618,6 @@ const PendingApprovalsQueue = ({ onChange }: { onChange: () => void }) => {
                             onClick={() => {
                               setDecision({ kind: 'approve', user: u });
                               setNotes('');
-                              // Seed from the request when there is one. When
-                              // there is NOT, seed EMPTY rather than guessing —
-                              // the admin has to choose, which is the whole
-                              // point for somebody who never asked.
                               setGrantRole(u.requested_role ?? '');
                             }}
                             data-testid={`btn-approve-${u.id}`}
@@ -1887,9 +1666,6 @@ const PendingApprovalsQueue = ({ onChange }: { onChange: () => void }) => {
                   {...approveGuard.mark('grantRole')}
                   className={cn(
                     'mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm',
-                    // The classes come from the constant via bad(), never
-                    // spelled out here — it has to beat the field's own
-                    // focus: variant (useFieldGuard.test.tsx pins this).
                     approveGuard.bad('grantRole'),
                   )}
                 >
@@ -1946,9 +1722,6 @@ const UsersAdminTab = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [roleFilter, setRoleFilter] = useState<string>('all');
-  // Deep-linkable, because the admin notification sends people straight here.
-  // Landing on System Users from a "somebody needs a role" notification shows
-  // the one tab that deliberately excludes them — the click would look broken.
   const usersLocation = useLocation();
   const [innerTab, setInnerTab] = useState<'system' | 'pending'>(
     new URLSearchParams(usersLocation.search).get('tab') === 'pending'
@@ -1985,7 +1758,6 @@ const UsersAdminTab = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-2xl font-bold tracking-tight">User Management</h2>
@@ -2004,27 +1776,15 @@ const UsersAdminTab = () => {
         emptyMessage="Add your first user with the button above."
       >
         {(rows) => {
-          // Count of registrations awaiting a decision — drives the badge on
-          // the Pending Approvals sub-tab.
           const isPending = (u: UserDirectoryItem) => u.approval_status === 'pending';
           const pendingCount = rows.filter(isPending).length;
 
-          // SYSTEM USERS EXCLUDES ANYONE STILL WAITING.
-          //
-          // A directory-provisioned user is `is_active = true` before anybody
-          // approves them — deliberately, because they need a session in order
-          // to be TOLD they have no role. The consequence here is that
-          // filtering on `is_active` alone listed them among the working
-          // accounts, with a green Active pill and a role they had not been
-          // granted, while the same person sat in the queue below awaiting
-          // approval. They belong in exactly one of the two tabs.
           const systemRows = rows.filter((u) => !isPending(u));
           const total = systemRows.length;
           const active = systemRows.filter((u) => u.is_active).length;
           const inactive = total - active;
           const admins = systemRows.filter((u) => ADMIN_ROLES.has(u.role)).length;
 
-          // Apply search + filters to produce the visible rows.
           const needle = search.trim().toLowerCase();
           const filtered = systemRows.filter((u) => {
             if (statusFilter === 'active' && !u.is_active) return false;
@@ -2053,7 +1813,6 @@ const UsersAdminTab = () => {
                 <TabsTrigger value="pending" data-testid="tab-pending-approvals">
                   <ShieldCheck className="mr-2 h-4 w-4" />
                   Pending Approvals
-                  {/* A to-do, not a total — loud while it is non-zero. */}
                   <TabsCount tone={pendingCount > 0 ? 'attention' : 'neutral'}>
                     {pendingCount}
                   </TabsCount>
@@ -2061,7 +1820,6 @@ const UsersAdminTab = () => {
               </TabsList>
 
               <TabsContent value="system" className="space-y-5">
-                {/* Stat cards */}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <MetricCard label="Total Users" value={total} icon={UsersIcon} tone="primary" />
                   <MetricCard label="Active Users" value={active} icon={UserCheck} tone="success" />
@@ -2069,7 +1827,6 @@ const UsersAdminTab = () => {
                   <MetricCard label="Administrators" value={admins} icon={ShieldCheck} tone="warning" />
                 </div>
 
-                {/* Search + filters */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <div className="relative flex-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -2107,7 +1864,6 @@ const UsersAdminTab = () => {
                   </span>
                 </div>
 
-                {/* Table */}
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/40 text-xs uppercase text-muted-foreground">
@@ -2185,10 +1941,6 @@ const UsersAdminTab = () => {
                                 </Badge>
                               )}
                             </td>
-                            {/* Data access, so the roster answers "who is
-                                narrowed" without opening every row. `0` regions
-                                means EVERY region, so it is rendered in words —
-                                printing "0 regions" would read as a lockout. */}
                             <td className="px-4 py-3">
                               <DataAccessChip
                                 scope={u.data_scope}
@@ -2236,7 +1988,6 @@ const UsersAdminTab = () => {
         }}
       </RemoteBoundary>
 
-      {/* Deactivation confirm */}
       <Dialog open={!!deactivating} onOpenChange={(o) => !o && setDeactivating(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
@@ -2271,26 +2022,6 @@ const UsersAdminTab = () => {
   );
 };
 
-// Admin-side create/edit user dialog.
-//
-// Field layout mirrors the public Register form (LoginModal → RegisterView)
-// so the admin captures the same profile shape: Full Name + Email +
-// Username + Mobile + Department + Job Title + Role + Work Location.
-//
-// Two intentional differences from Register:
-//   1. No password fields — admin doesn't pick the user's password.
-//      Admin-created users either sign in via SSO or use Forgot-Password
-//      to set their own password.
-//   2. Admin-only extras at the bottom: Region ID + Active / Locked /
-//      Restricted-Partner toggles.
-//
-// Admin-created users land in approval_status='approved' + is_active=true
-// (no pending queue). The backend handles that automatically.
-//
-// When `userId` is null this is a create form; otherwise we fetch the
-// user and pre-fill an edit form.
-// Exported for tests (same pattern as RevenueAttainment's CockpitBody) — the
-// Settings page itself is far too large to mount in a unit test.
 export const UserEditDialog = ({
   open,
   onOpenChange,
@@ -2310,49 +2041,28 @@ export const UserEditDialog = ({
   const isSelf = isEdit && userId === actorUserId;
   const guard = useFieldGuard<'fullName' | 'email' | 'username' | 'password' | 'confirm' | 'region' | 'accessRegions' | 'hireDate' | 'reportsTo'>();
 
-  // Profile fields — same set as the public Register form.
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
-  // `usernameTouched` tracks whether the user has manually edited the
-  // Username field. If false, the field auto-derives from the email
-  // local-part (e.g. "skoonisetty@pinacca.com" → "skoonisetty") so
-  // admins don't have to think about format rules.
   const [usernameTouched, setUsernameTouched] = useState(false);
   const [mobile, setMobile] = useState('');
   const [department, setDepartment] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [workLocation, setWorkLocation] = useState('');
   const [role, setRole] = useState('sales_rep');
-  // Business division (lib/division.ts). Services by default — the same user
-  // an administrator always created. Staffing offers the Staffing roles.
   const [division, setDivision] = useState<'services' | 'staffing'>('services');
-  // The divisions the organisation has — only these are offered below (0112).
   const { enabled: orgDivisions } = useDivision();
   const servicesOn = orgDivisions.includes('services');
-  // Optional initial password (create flow only). When both are blank the
-  // backend leaves password_hash NULL and the user must use Forgot-Password
-  // (or SSO) to set one before signing in. Never shown on edit — admin
-  // doesn't reset passwords directly; user does it via the reset flow.
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  // Admin-only extras.
   const [regionId, setRegionId] = useState(actorRegionId);
-  // Inline "+ Add new region" from the picker — an org whose regions aren't
-  // set up yet can create one here instead of dead-ending on user creation.
   const [showNewRegion, setShowNewRegion] = useState(false);
   const [regionReloadKey, setRegionReloadKey] = useState(0);
   const [isActive, setIsActive] = useState(true);
   const [isLocked, setIsLocked] = useState(false);
   const [isRestrictedPartner, setIsRestrictedPartner] = useState(false);
-  // PER-USER DATA ACCESS. `accessRegionIds` EMPTY means every region, not
-  // none — the control says so in words, because a blank multi-select reads
-  // as a lockout to anyone who has not read the backend.
   const [dataScope, setDataScope] = useState<'organization' | 'own'>('organization');
   const [accessRegionIds, setAccessRegionIds] = useState<string[]>([]);
-  // AE RAMP (0113) — Talent Solutions only. '' = not set. `initial*` is what
-  // the server holds, so an edit sends a key ONLY when it changed: on PATCH a
-  // missing key leaves the column alone and an explicit null clears it.
   const [hireDate, setHireDate] = useState('');
   const [reportsTo, setReportsTo] = useState('');
   const [initialHireDate, setInitialHireDate] = useState('');
@@ -2365,15 +2075,12 @@ export const UserEditDialog = ({
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Reset / load on open.
   useEffect(() => {
     if (!open) return;
     setLoadError(null);
     if (!isEdit) {
       setFullName(''); setEmail(''); setUsername(''); setUsernameTouched(false);
       setMobile(''); setDepartment(''); setJobTitle(''); setWorkLocation('');
-      // A new person starts in a StaffMind the organisation HAS (Platform Admin,
-      // 0112): Services when it is on, else Talent Solutions with its role.
       const startIn = servicesOn ? 'services' : 'staffing';
       setRole(startIn === 'staffing' ? 'recruiter' : 'sales_rep'); setRegionId(actorRegionId);
       setDivision(startIn);
@@ -2388,13 +2095,10 @@ export const UserEditDialog = ({
       try {
         const u = (await UsersApi.get(userId!)) as UserDetail;
         if (cancelled) return;
-        // Re-combine first + last into the single Full Name field. On save
-        // we'll split again — keeps the rest of the codebase (and the
-        // database column) unchanged.
         setFullName(`${u.first_name} ${u.last_name}`.trim());
         setEmail(u.email);
         setUsername(u.username ?? '');
-        setUsernameTouched(true);  // existing username — don't auto-derive over it
+        setUsernameTouched(true);
         setMobile(u.mobile_number ?? '');
         setDepartment(u.department ?? '');
         setJobTitle(u.job_title ?? '');
@@ -2418,15 +2122,6 @@ export const UserEditDialog = ({
     return () => { cancelled = true; };
   }, [open, isEdit, userId, actorRegionId, servicesOn]);
 
-  // Regions for the data-access multi-select. Fetched live, never hardcoded —
-  // the same `Regions.list()` the shared RegionPicker reads, and it reloads on
-  // `regionReloadKey` so a region created from the picker's "+ Add new region"
-  // is immediately selectable here too rather than needing the dialog reopened.
-  //
-  // Deliberately NOT `loadRegionsFor`: that helper narrows the list to the
-  // VIEWER's own region when the viewer is region-locked, which is right for
-  // "which region does this record belong to" and wrong here. This control
-  // decides what regions somebody ELSE may see, and only org admins reach it.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -2452,9 +2147,6 @@ export const UserEditDialog = ({
     return () => { cancelled = true; };
   }, [open, regionReloadKey]);
 
-  // "Reports to" candidates — the same admin directory the Users tab lists
-  // (`Users.directory`), not a second roster. Only fetched for Talent
-  // Solutions, the one division that has the field.
   useEffect(() => {
     if (!open || division !== 'staffing') return;
     let cancelled = false;
@@ -2471,9 +2163,6 @@ export const UserEditDialog = ({
   }, [open, division]);
 
   const isStaffingDivision = division === 'staffing';
-  // Active, approved people other than this user. A manager already on record
-  // who has since been deactivated is still listed (marked), so the form never
-  // silently shows "Nobody" for a value the server still holds.
   const managerChoices = managerOptions.filter(
     (u) =>
       u.id !== userId &&
@@ -2481,45 +2170,29 @@ export const UserEditDialog = ({
   );
   const tenure = tenureLine(hireDate);
 
-  // An administrator cannot be narrowed — the server refuses it (403), because
-  // the restriction would take away the very screens needed to undo it. The
-  // controls are hidden rather than disabled: a greyed box invites the question
-  // "why can't I?", and the honest answer is "this does not apply to this role".
   const canRestrictAccess = role !== 'org_admin' && role !== 'super_admin';
 
-  // Sanitize anything pasted/typed into the Username field down to the
-  // server-side regex (`[A-Za-z0-9._-]+`). Spaces and unicode collapse to
-  // a dot so "Srinivasa Rao Koonisetty" → "srinivasa.rao.koonisetty"
-  // rather than failing validation on submit.
   const slugifyUsername = (s: string): string =>
     s
       .toLowerCase()
       .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')   // strip combining marks
-      .replace(/[^a-z0-9._-]+/g, '.')    // any other char → dot
-      .replace(/\.+/g, '.')              // collapse repeats
-      .replace(/^[.-]+|[.-]+$/g, '');    // trim leading/trailing punctuation
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9._-]+/g, '.')
+      .replace(/\.+/g, '.')
+      .replace(/^[.-]+|[.-]+$/g, '');
 
-  // Auto-derive the username from the email local-part whenever the user
-  // hasn't manually overridden it. Stops the moment they type in the
-  // Username field (usernameTouched=true).
   useEffect(() => {
-    if (isEdit) return;          // editing — leave existing username alone
-    if (usernameTouched) return; // user is hand-editing the field
+    if (isEdit) return;
+    if (usernameTouched) return;
     const local = email.split('@')[0] ?? '';
     setUsername(local ? slugifyUsername(local) : '');
   }, [email, isEdit, usernameTouched]);
 
-  // Live validity for the Username field — surfaces inline instead of
-  // (only) as a toast on submit.
   const usernameError =
     username && (username.length < 3 || !/^[a-zA-Z0-9._\-]+$/.test(username))
       ? 'At least 3 characters: letters, digits, dot, underscore, hyphen.'
       : undefined;
 
-  // Split "Jane Doe" → first="Jane", last="Doe". Single-word names get
-  // last_name='—' to satisfy the NOT NULL backend column. Matches the
-  // same convention the /auth/register endpoint uses server-side.
   const splitName = (name: string): { first_name: string; last_name: string } => {
     const parts = name.trim().split(/\s+/);
     return parts.length > 1
@@ -2530,17 +2203,10 @@ export const UserEditDialog = ({
   const handleSave = async () => {
     if (!fullName.trim()) return guard.block('fullName', 'Full name is required.');
     if (!regionId.trim()) return guard.block('region', 'Region is required.');
-    // Required on BOTH paths now that edit can change it — an emptied box used
-    // to slip through here and then be silently ignored server-side.
     if (!email.trim()) return guard.block('email', 'Email is required.');
-    // Match the username pattern enforced server-side (3+ chars, restricted charset).
     if (username && (username.length < 3 || !/^[a-zA-Z0-9._\-]+$/.test(username))) {
       return guard.block('username', 'Username must be at least 3 characters (letters, digits, dot, underscore, hyphen).');
     }
-    // Password fields are optional in both create and edit.
-    // - Create + empty → user must use Forgot Password / SSO to set one.
-    // - Edit   + empty → existing password is left unchanged.
-    // - Either flow + filled → validate strength + match before submit.
     if (password || confirmPassword) {
       if (password !== confirmPassword) {
         return guard.block('confirm', 'Passwords do not match.');
@@ -2552,9 +2218,6 @@ export const UserEditDialog = ({
         return guard.block('password', 'Password must include letters, digits, and at least one special character.');
       }
     }
-    // Mirrors the server's refusal (409) so it lands ON the control instead
-    // of arriving as a toast with nowhere to point. The server still checks —
-    // this is the half that tells the admin WHERE the problem is.
     if (
       canRestrictAccess &&
       accessRegionIds.length > 0 &&
@@ -2565,14 +2228,11 @@ export const UserEditDialog = ({
         "Add this user's home region to the list, or change their home region — otherwise every record they create would be invisible to them.",
       );
     }
-    // Mirrors the server's floor, so the refusal lands on the date box.
     if (isStaffingDivision && hireDate && hireDate < '1950-01-01') {
       return guard.block('hireDate', 'That hire date is too far back.');
     }
     guard.clear();
 
-    // AE ramp fields exist for Talent Solutions only; a Services user never
-    // sends them. Create sends what is set; edit sends a key only on change.
     const rampCreate: Pick<UserCreateBody, 'hire_date' | 'reports_to_user_id'> =
       isStaffingDivision
         ? {
@@ -2593,31 +2253,18 @@ export const UserEditDialog = ({
       if (isEdit) {
         const body: UserUpdateBody = {
           first_name, last_name,
-          // `undefined` means "leave alone" server-side. An EMPTY string would
-          // fail EmailStr validation with a 422 rather than clearing anything,
-          // so an emptied box is treated as no change — the required-field guard
-          // above already refuses a blank address outright.
           email: email.trim() || undefined,
           role,
           region_id: regionId,
           is_active: isActive,
           is_locked: isLocked,
           is_restricted_partner: isRestrictedPartner,
-          // Empty string → server clears the column; missing → leave alone.
-          // We always send (so admin can clear a field by emptying it).
           mobile_number: mobile,
           department,
           job_title: jobTitle,
           work_location: workLocation,
-          // Only send password fields when the admin actually typed a
-          // value — sending undefined leaves the existing hash alone.
           password: password || undefined,
           confirm_password: confirmPassword || undefined,
-          // ALWAYS sent, including the empty array — that is how a restriction
-          // is REMOVED. Sending `undefined` when nothing is selected would mean
-          // "leave alone" server-side and make the restriction unclearable.
-          // For a role that cannot be restricted we send the unrestricted
-          // values, so demoting an admin's restriction is never implied.
           data_scope: canRestrictAccess ? dataScope : 'organization',
           access_region_ids: canRestrictAccess ? accessRegionIds : [],
           division,
@@ -2639,9 +2286,6 @@ export const UserEditDialog = ({
           department: department || undefined,
           job_title: jobTitle || undefined,
           work_location: workLocation || undefined,
-          // Only send the password fields when the admin actually typed
-          // a password. Sending empty strings would trigger the server's
-          // strength validator and 422 the request.
           password: password || undefined,
           confirm_password: confirmPassword || undefined,
           data_scope: canRestrictAccess ? dataScope : 'organization',
@@ -2658,7 +2302,6 @@ export const UserEditDialog = ({
       }
       onSaved();
     } catch (e: unknown) {
-      // Surface field-level pydantic errors when available.
       const err = e as {
         response?: { data?: { error?: {
           message?: string;
@@ -2667,15 +2310,10 @@ export const UserEditDialog = ({
         message?: string;
       };
       const detail = err?.response?.data?.error?.details;
-      // A duplicate address is a FIELD problem, so it goes through the guard —
-      // which marks the input and prints the sentence under it. A bare toast
-      // would say WHAT was wrong but never WHERE (CLAUDE.md rule 12).
       if (detail?.code === 'email_taken') {
         guard.block('email', 'That email already belongs to another user in this org.');
         return;
       }
-      // AE-ramp refusals (self, a loop, an inactive manager, a date before
-      // 1950) name their field — put the server's sentence on that control.
       const serverMsg = err?.response?.data?.error?.message ?? 'Save failed.';
       if (detail?.field === 'hire_date') {
         guard.block('hireDate', serverMsg);
@@ -2694,8 +2332,6 @@ export const UserEditDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Cap at 90vh + flex column so the header (title) and footer
-          (Save/Cancel) stay pinned while the long form body scrolls. */}
       <DialogContent className="max-w-lg max-h-[90vh] flex flex-col gap-3">
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edit User' : 'Add User'}</DialogTitle>
@@ -2707,9 +2343,6 @@ export const UserEditDialog = ({
           </p>
         )}
 
-        {/* autoComplete="off" on the form + per-field hints keeps the browser
-            from autofilling the admin's own saved login into the new-user
-            fields (esp. Username + Password). */}
         <form
           autoComplete="off"
           className="flex-1 overflow-y-auto pr-1 -mr-1 space-y-3"
@@ -2721,11 +2354,6 @@ export const UserEditDialog = ({
             autoComplete="off"
             markProps={guard.mark('fullName')}
           />
-          {/* Editable on edit since 2026-08-17. It was disabled with the label
-              "cannot be changed", which was true of the API but left admins with
-              no way to fix a wrong address — the only recourse was a direct
-              database UPDATE. The helper states the consequence, because this is
-              the address the person signs in with. */}
           <AdminTextField
             label={isEdit ? 'Work email *' : 'Work email *'}
             type="email" icon={Mail} value={email} onChange={setEmail}
@@ -2743,8 +2371,6 @@ export const UserEditDialog = ({
             onChange={(v) => { setUsernameTouched(true); setUsername(v); }}
             transform={slugifyUsername}
             helper="Auto-derived from your email. Lowercase letters, digits, dot, underscore, hyphen — no spaces."
-            /* Only the SERVER verdict prints. A guard refusal on this
-               field highlights and toasts like every other field. */
             error={usernameError}
             markProps={guard.mark('username')}
             placeholder="e.g. jdoe"
@@ -2777,17 +2403,12 @@ export const UserEditDialog = ({
               onChange={(e) => {
                 const d = e.target.value === 'staffing' ? 'staffing' : 'services';
                 setDivision(d);
-                // Keep the role valid for the division: admins fit both; any
-                // other role belongs to exactly one.
                 const fits = roleFitsDivision(role, d);
                 if (!fits) setRole(d === 'staffing' ? 'recruiter' : 'sales_rep');
               }}
               disabled={isSelf}
               data-testid="select-user-division"
             >
-              {/* Only the divisions the organisation has (Platform Admin, 0112). A
-                  person already in one that was turned off still shows it, so
-                  the form never silently claims a different division. */}
               {(['services', 'staffing'] as const)
                 .filter((d) => orgDivisions.includes(d) || d === division)
                 .map((d) => (
@@ -2883,11 +2504,6 @@ export const UserEditDialog = ({
             autoComplete="off"
           />
 
-          {/* Password block — shown in BOTH create and edit modes.
-              Create: leaving blank stores password_hash=NULL, so the user
-                      must use Forgot-Password (or SSO) to sign in.
-              Edit:   leaving blank leaves the existing password alone;
-                      filling in resets it. Either way, blank = no change. */}
           <div className="rounded-md border border-border bg-muted/20 p-3 space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -2922,25 +2538,12 @@ export const UserEditDialog = ({
             </p>
           </div>
 
-          {/* Admin-only fields below — region + activity flags. These are
-              the two real differences from the public Register form. */}
           <div className="rounded-md border border-border bg-muted/20 p-3 space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Admin-only
             </p>
             <div>
               <label className="text-xs font-medium text-muted-foreground">Region *</label>
-              {/* The shared RegionPicker (rule 12) — the same control the
-                  Account, Deal and Opportunity forms use. This was a raw
-                  "Region ID (UUID)" text box whose help text told the admin to
-                  "copy from another user": it showed a UUID instead of a name,
-                  couldn't be verified by eye, and on a fresh org there is no
-                  other user to copy from. Region drives Iron-Rule-4 scoping,
-                  so a mistyped one silently hands a rep the wrong book. */}
-              {/* markGroup/badGroup, not mark/bad — this wraps a composite
-                  control we don't own, so the ref still scrolls a refusal into
-                  view but `aria-invalid` stays off the div (it belongs on a
-                  real form control). Same shape as AccountQuickCreateModal. */}
               <div
                 {...guard.markGroup('region')}
                 className={cn('mt-1', guard.badGroup('region'))}
@@ -2954,12 +2557,6 @@ export const UserEditDialog = ({
                 />
               </div>
               <FieldError guard={guard} field="region" />
-              {/* The old help text here read "Sets what this user can see",
-                  which has not been true for nine of the eleven roles since the
-                  2026-08-12 amendment — region scoping fires only for pre_sales
-                  and restricted_partner. What this field actually does, for
-                  everyone, is decide where their new records are filed. The
-                  seeing half now has its own control below. */}
               <p className="mt-1 text-xs text-muted-foreground">
                 Where this user sits. Records they create are filed here.
               </p>
@@ -3017,9 +2614,6 @@ export const UserEditDialog = ({
                     />
                   </div>
                   <FieldError guard={guard} field="accessRegions" />
-                  {/* EMPTY MEANS ALL, and it has to be said. A blank
-                      multi-select reads as "nothing selected, therefore
-                      nothing", which is the opposite of what it does. */}
                   <p className="mt-1 text-xs text-muted-foreground">
                     {accessRegionIds.length === 0
                       ? 'No regions selected — this user can access every region.'
@@ -3069,8 +2663,6 @@ export const UserEditDialog = ({
         </DialogFooter>
       </DialogContent>
 
-      {/* Shared quick-create (rule 12) — same modal the account/deal forms use.
-          Creating a region selects it immediately and refreshes the picker. */}
       <RegionQuickCreateModal
         open={showNewRegion}
         onClose={() => setShowNewRegion(false)}
@@ -3084,9 +2676,6 @@ export const UserEditDialog = ({
   );
 };
 
-// AE ramp (0113): tenure = days since the hire date; cohorts Days 1–90 (0–90),
-// Days 91–180, Days 181+. Display of date arithmetic only — the server derives
-// the same from the stored date for every figure that counts.
 const DAY_MS = 86_400_000;
 const localIsoToday = (): string => {
   const d = new Date();
@@ -3094,7 +2683,6 @@ const localIsoToday = (): string => {
 };
 const tenureLine = (hireDate: string, today: string = localIsoToday()): string | null => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(hireDate)) return null;
-  // Both parse as UTC midnight, so the difference is a whole number of days.
   const days = Math.round((Date.parse(today) - Date.parse(hireDate)) / DAY_MS);
   if (Number.isNaN(days)) return null;
   if (days < 0) {
@@ -3105,10 +2693,6 @@ const tenureLine = (hireDate: string, today: string = localIsoToday()): string |
   return `Day ${days} · cohort ${cohort}`;
 };
 
-// Icon-prefixed text field that mirrors the widget used inside LoginModal's
-// RegisterView. Kept local to Settings.tsx so the two forms feel identical
-// without forcing a shared component file. If a third form ever wants the
-// same widget, extract this to components/ui/.
 const AdminTextField = ({
   label, type = 'text', icon: Icon, value, onChange, placeholder, autoFocus, disabled, testid, autoComplete,
   helper, transform, error, markProps,
@@ -3122,25 +2706,10 @@ const AdminTextField = ({
   autoFocus?: boolean;
   disabled?: boolean;
   testid?: string;
-  // Tell the browser what to do with autofill on this field. Defaults to
-  // undefined (browser heuristic). Pass "new-password" on password inputs
-  // for new/reset flows, "off" on text fields the admin is filling fresh.
   autoComplete?: string;
-  /** Subtle hint shown below the field — explains format constraints. */
   helper?: string;
-  /** Live transformer applied on every keystroke (e.g. slugify username). */
   transform?: (v: string) => string;
-  /** A message that belongs ON SCREEN: an async or server-side verdict the
-   *  user has no other way of learning ("that username is taken"). Paints the
-   *  border and replaces `helper` below the field.
-   *
-   *  NOT for a submit refusal — those come through `markProps` from
-   *  useFieldGuard and are deliberately not printed (see <FieldError>): the
-   *  refusal already toasts, and a toast plus a border plus a paragraph is the
-   *  same answer three times. */
   error?: string;
-  /** Spread from useFieldGuard().mark(field) — lets a refused save highlight,
-   *  focus and scroll to this field instead of only toasting at it. */
   markProps?: Record<string, unknown>;
 }) => (
   <div>
@@ -3159,15 +2728,6 @@ const AdminTextField = ({
         {...markProps}
         className={cn(
           'h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring disabled:bg-muted/40',
-          // Either source paints it. `error` is a visible verdict; aria-invalid
-          // is a guarded refusal, which shows the border and says the rest in
-          // the toast. Reading only `error` meant a refusal could not be
-          // highlighted without also being printed.
-          //
-          // INVALID_FIELD rather than a copy of its classes, through cn() rather
-          // than a template literal: the base sets `focus:ring-ring`
-          // unconditionally, so the red ring has to WIN that merge instead of
-          // sitting beside it and hoping the stylesheet order agrees.
           error || markProps?.['aria-invalid'] ? INVALID_FIELD : 'border-input',
         )}
       />
@@ -3180,15 +2740,6 @@ const AdminTextField = ({
   </div>
 );
 
-// ─── Lead Statuses tab (Phase 1 thin-slice of Leads redesign) ──────────────
-//
-// Admin-editable display attributes for the backend LeadStatus enum.
-// `code` is read-only and locked to the enum (src/models/lead.py::LeadStatus);
-// the admin can rename / recolor / reorder / pick which 4 surface as KPI
-// cards on the Leads page. Writes hit PATCH /api/v1/lead-statuses/{id} and
-// are role-gated server-side to org_admin / super_admin.
-
-// Color swatches map to the same Tailwind tokens the Leads page reads.
 const LEAD_STATUS_COLOR_OPTIONS: { value: string; label: string; chip: string }[] = [
   { value: 'info',        label: 'Blue (info)',      chip: 'bg-info/20 text-info' },
   { value: 'warning',     label: 'Amber (warning)',  chip: 'bg-warning/20 text-warning' },
@@ -3215,8 +2766,6 @@ const LeadStatusesTab = () => {
 };
 
 const LeadStatusesInner = ({ initial }: { initial: LeadStatusDisplayRow[] }) => {
-  // Local working copy — we PATCH per-row on Save so admins can edit several
-  // labels without each one triggering a network round-trip per keystroke.
   const [rows, setRows] = useState<LeadStatusDisplayRow[]>(() =>
     [...initial].sort((a, b) => a.sort_order - b.sort_order),
   );
@@ -3254,7 +2803,6 @@ const LeadStatusesInner = ({ initial }: { initial: LeadStatusDisplayRow[] }) => 
       });
       toast.success(`Saved "${saved.label}"`);
     } catch (err) {
-      // Roll back to the original row from the boundary's snapshot.
       setRows((prev) => prev.map((r) => (r.id === id ? original : r)));
       setDirty((d) => {
         const next = { ...d };
@@ -3396,13 +2944,6 @@ const LeadStatusesInner = ({ initial }: { initial: LeadStatusDisplayRow[] }) => 
   );
 };
 
-// ─── Lead Sources tab (Phase 1 slice 2 of Leads redesign) ──────────────────
-//
-// Admin-editable display attributes for the backend SourceChannel enum.
-// Mirrors the Lead Statuses pattern: `code` is read-only (locked to the
-// enum); label/icon/sort/active are PATCHable per row. Writes are role-
-// gated server-side to org_admin / super_admin.
-
 const LeadSourcesTab = () => {
   const state = useRemoteData<LeadSourceRow[]>(
     ['settings', 'lead-sources'],
@@ -3428,9 +2969,6 @@ const LeadSourcesInner = ({ initial }: { initial: LeadSourceRow[] }) => {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; label: string } | null>(null);
-  // When the backend blocks a delete with 409 because leads still use the
-  // source, we capture the affected lead names here so the dialog can
-  // show *exactly which leads* are blocking the action (not just a count).
   const [blockedBy, setBlockedBy] = useState<{ subjects: string[]; total: number } | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -3488,8 +3026,6 @@ const LeadSourcesInner = ({ initial }: { initial: LeadSourceRow[] }) => {
       closeConfirmDelete();
       toast.success('Source deleted');
     } catch (err) {
-      // 409 with affected_leads → show *which* leads block the delete
-      // inside the dialog (don't close). Other errors → toast + close.
       type ErrDetails = { affected_leads?: { id: string; subject: string }[]; leads_in_use?: number };
       type AxiosLike = { response?: { status?: number; data?: { error?: { details?: ErrDetails } } } };
       const ax = err as AxiosLike;
@@ -3706,7 +3242,6 @@ const LeadSourcesInner = ({ initial }: { initial: LeadSourceRow[] }) => {
         onClose={closeConfirmDelete}
       />
 
-      {/* Add new source modal */}
       <Dialog open={showAddModal} onOpenChange={(o) => { if (!o && !creating) setShowAddModal(false); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -3751,20 +3286,10 @@ const LeadSourcesInner = ({ initial }: { initial: LeadSourceRow[] }) => {
         </DialogContent>
       </Dialog>
 
-      {/* ─── Sub-Channels section — FR-L-06 second level of the taxonomy.
-          Lives on the same Lead Sources tab (admin gated by the same role
-          set) so the two levels of the source picker are managed
-          together. Backend route: /api/v1/lead-sub-channels. */}
       <LeadSubChannelsSection sourceRows={rows} />
     </motion.div>
   );
 };
-
-// ─── Sub-Channels per Source — FR-L-06 (Option A: nested under Lead Sources tab) ─
-//
-// Per-channel catalog of campaign-specific tags. Same admin-CRUD pattern
-// as LeadSourcesInner but parented by source_channel — each top-level
-// source can have N sub-channels under it.
 
 const LeadSubChannelsSection = ({ sourceRows }: { sourceRows: LeadSourceRow[] }) => {
   const state = useRemoteData<LeadSubChannelRow[]>(
@@ -3772,8 +3297,6 @@ const LeadSubChannelsSection = ({ sourceRows }: { sourceRows: LeadSourceRow[] })
     () => LeadSubChannelsApi.list(),
   );
 
-  // Only render the section once the source list is loaded too — we
-  // group sub-channels by their parent code's label.
   return (
     <RemoteBoundary
       state={state}
@@ -3821,7 +3344,6 @@ const LeadSubChannelsInner = ({
     setDirty({});
   }, [initial]);
 
-  // Only active parent channels are pickable when adding a new sub-channel.
   const activeChannels = sourceRows
     .filter((s) => s.is_active)
     .sort((a, b) => a.sort_order - b.sort_order);
@@ -3829,7 +3351,6 @@ const LeadSubChannelsInner = ({
   const channelLabel = (code: string) =>
     sourceRows.find((s) => s.code === code)?.label ?? code;
 
-  // Group sub-channel rows by parent channel for the rendered tables.
   const grouped: Record<string, LeadSubChannelRow[]> = {};
   rows.forEach((r) => {
     (grouped[r.source_channel] ??= []).push(r);
@@ -3964,8 +3485,6 @@ const LeadSubChannelsInner = ({
         </div>
       </div>
 
-      {/* One mini-table per parent channel. Channels with no sub-channels
-          render a small placeholder + per-channel Add button. */}
       <div className="space-y-4">
         {activeChannels.map((parent) => {
           const childRows = grouped[parent.code] ?? [];
@@ -4150,12 +3669,6 @@ const LeadSubChannelsInner = ({
   );
 };
 
-// ─── Regions tab ─────────────────────────────────────────────────────────────
-// Mirrors the Lead Sources pattern: full CRUD with an in-use guard at delete
-// (regions are referenced by accounts / leads / opportunities / users, so the
-// backend returns 409 with affected samples — the dialog renders those by
-// name so the admin can triage).
-
 const RegionsTab = () => {
   const state = useRemoteData<RegionRow[]>(
     ['settings', 'regions'],
@@ -4308,9 +3821,6 @@ const RegionsInner = ({ initial }: { initial: RegionRow[] }) => {
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-      {/* The currency datalist that used to live here is gone: both inputs it
-          fed are now <select>s over REGION_CURRENCY_OPTIONS, so there is no
-          free-text path that can produce a code the API rejects. */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-card">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -4362,18 +3872,12 @@ const RegionsInner = ({ initial }: { initial: RegionRow[] }) => {
                     <span className="font-mono text-xs text-muted-foreground">{row.code}</span>
                   </td>
                   <td className="px-4 py-2">
-                    {/* Select, not a free-text datalist: the API allow-lists
-                        region currencies, so "any code accepted" was wrong and
-                        most suggestions 422'd on save. */}
                     <select
                       value={row.default_currency}
                       onChange={(e) => patchRow(row.id, { default_currency: e.target.value })}
                       title="Currencies the API accepts for a region."
                       className="h-8 w-40 rounded-md border border-input bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-ring"
                     >
-                      {/* A region saved before the allow-list existed may hold
-                          a code that is no longer offered — keep it visible
-                          rather than silently re-pointing the row. */}
                       {!isRegionCurrency(row.default_currency) && (
                         <option value={row.default_currency}>{row.default_currency} (unsupported)</option>
                       )}
@@ -4515,13 +4019,6 @@ const RegionsInner = ({ initial }: { initial: RegionRow[] }) => {
   );
 };
 
-// ─── Service Offerings tab ─────────────────────────────────────────────────
-// Mirrors RegionsTab: table with inline edit + Add modal + ConfirmDialog
-// for delete. Backed by GET/POST/PATCH/DELETE /api/v1/service-offerings.
-// The Opportunity Create wizard's ServiceOfferingPicker reads from the same
-// endpoint; the cross-page React-Query invalidation here makes new
-// offerings appear in the picker instantly without a hard reload.
-
 const ServiceOfferingsTab = () => {
   const state = useRemoteData<ServiceOfferingRow[]>(
     ['settings', 'service-offerings'],
@@ -4543,8 +4040,6 @@ const ServiceOfferingsTabInner = ({ initialRows }: { initialRows: ServiceOfferin
   const guard = useFieldGuard<'code' | 'name'>();
   const qc = useQueryClient();
   const [rows, setRows] = useState<ServiceOfferingRow[]>(initialRows);
-  // Tracks per-row pending edits — keyed by row.id, values are the
-  // partial patch (name / is_active) the user has typed/toggled.
   const [dirty, setDirty] = useState<Record<string, Partial<ServiceOfferingRow>>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
 
@@ -4581,7 +4076,6 @@ const ServiceOfferingsTabInner = ({ initialRows }: { initialRows: ServiceOfferin
       qc.invalidateQueries({ queryKey: ['service-offerings'] });
       toast.success(`Saved "${saved.code}"`);
     } catch (err) {
-      // Roll back optimistic edits on failure.
       if (original) setRows((prev) => prev.map((r) => (r.id === id ? original : r)));
       setDirty((d) => { const next = { ...d }; delete next[id]; return next; });
       toast.error(formatApiError(err, 'Failed to save service offering'));
@@ -4624,8 +4118,6 @@ const ServiceOfferingsTabInner = ({ initialRows }: { initialRows: ServiceOfferin
       qc.invalidateQueries({ queryKey: ['service-offerings'] });
       toast.success(`Deleted "${confirmDelete.code}"`);
     } catch (err) {
-      // The backend returns a 409 with in-use counts + samples; surface them
-      // so the admin can decide who to reassign before retrying.
       const e = err as { details?: { in_use_counts?: Record<string, number>; affected_samples?: Record<string, { id: string; label: string }[]> } };
       if (e?.details?.in_use_counts) {
         setBlockedBy({
@@ -4801,9 +4293,6 @@ const ServiceOfferingsTabInner = ({ initialRows }: { initialRows: ServiceOfferin
               <label className="text-xs font-medium text-muted-foreground mb-1 block">Code *</label>
               <input
                 value={draftCode}
-                // Auto-clean as the user types — matches the inline modal on
-                // the Opportunity wizard so behavior is identical regardless
-                // of where the offering is created from.
                 onChange={(e) => setDraftCode(
                   e.target.value
                     .toUpperCase()

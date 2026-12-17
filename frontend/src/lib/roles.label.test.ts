@@ -1,12 +1,3 @@
-/**
- * One role, one name, on every screen.
- *
- * Reported 2026-12-03: Srikanth's role showed as "Head of Operations" in
- * Settings → Users but "Staffing Head" in the user menu. Same code
- * (`staffing_head`), two names, because four places turned codes into words
- * — two label lists and two "split on _ and capitalise" helpers. They now all
- * read `USER_ROLE_LABEL`.
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -42,12 +33,10 @@ describe('role names', () => {
   });
 
   it('leaves no screen building a role name from its code', () => {
-    // The user menu and the user pickers each had their own split('_') helper.
     for (const file of ['components/layout/AppLayout.tsx', 'components/pickers/index.tsx']) {
       expect(src(file)).not.toMatch(/role\.split\('_'\)/);
       expect(src(file)).toMatch(/roleLabel\(/);
     }
-    // Settings' role list takes every name from the shared list.
     expect(src('pages/Settings.tsx')).not.toMatch(/label: 'Head of Operations'/);
   });
 });

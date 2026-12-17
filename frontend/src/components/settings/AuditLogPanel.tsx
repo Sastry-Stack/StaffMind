@@ -1,23 +1,3 @@
-/**
- * Audit log — the organisation-wide history, for administrators.
- *
- * The companion to the per-record Changes segment on Account / Lead /
- * Opportunity. Same reader underneath (`GET /audit`), different question:
- * a record's own panel answers "what happened to THIS deal", this answers
- * "what happened across the org, by whom, when".
- *
- * It lives in Settings because it is an administrative screen, not daily flow
- * (CLAUDE.md rule 10), and it is org_admin / super_admin only — a record's own
- * history rides that record's visibility, but cross-record browsing is a
- * different privilege. The server is the real gate; this panel just avoids
- * showing a page that would 403.
- *
- * WHAT IT DELIBERATELY DOES NOT SHOW. `auth.*` and `email.*` rows are excluded
- * server-side: they carry email addresses and identity-provider ids and belong
- * to a SECURITY log with a different audience and a different retention
- * question. Sync/agent bookkeeping is hidden until asked for, because CLM status
- * polling alone is ~68% of the rows and would bury everything a person did.
- */
 import { useCallback, useEffect, useState } from 'react';
 import { History, RefreshCw, Search, X } from 'lucide-react';
 
@@ -42,11 +22,6 @@ const ENTITY_TABS: { key: string; label: string }[] = [
   { key: 'contacts', label: 'Contacts' },
 ];
 
-// A label + the SHARED DateField (rule 12). This used to be a second,
-// page-embedded picker; the shared component now owns the theming AND the
-// placement (side/sideOffset/collisionPadding), so there is one calendar in the
-// product rather than one per form. `disablePast` stays OFF here — an audit
-// filter looks backwards by definition.
 const DateFilter = ({
   label, value, onChange, testid,
 }: { label: string; value: string; onChange: (iso: string) => void; testid: string }) => (
@@ -80,8 +55,6 @@ export const AuditLogPanel = ({ showHeading = true }: { showHeading?: boolean } 
   const [facets, setFacets] = useState<AuditActionFacet[]>([]);
   const [people, setPeople] = useState<UserDirectoryItem[]>([]);
 
-  // Filter OPTIONS come from the server so the dropdown offers what actually
-  // exists in this org rather than every action the codebase can emit.
   useEffect(() => {
     Audit.actions().then(setFacets).catch(() => setFacets([]));
     UsersApi.directory().then((r) => setPeople(Array.isArray(r) ? r : [])).catch(() => setPeople([]));
@@ -114,8 +87,6 @@ export const AuditLogPanel = ({ showHeading = true }: { showHeading?: boolean } 
 
   useEffect(() => { void load(); }, [load]);
 
-  // Any filter change invalidates the page cursor — otherwise a narrower filter
-  // can land the reader on page 4 of a 2-page result and look empty.
   const onFilter = (fn: () => void) => { fn(); setPage(0); };
 
   const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
@@ -139,12 +110,6 @@ export const AuditLogPanel = ({ showHeading = true }: { showHeading?: boolean } 
       </div>
       )}
 
-      {/* The two card-level actions ride the tab row, top-right: they act on
-          the whole card (download what is filtered / re-read it), not on any one
-          filter, so they belong beside the card's own title band rather than
-          trailing the filter controls. Both wear TOOLBAR_BUTTON_CLASS — the one
-          shared toolbar-button constant — so they are the same height, padding
-          and type size by construction and cannot drift apart. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs value={entity} onValueChange={(v) => onFilter(() => setEntity(v))}>
           <TabsList>
@@ -157,11 +122,6 @@ export const AuditLogPanel = ({ showHeading = true }: { showHeading?: boolean } 
         </Tabs>
 
         <div className="flex items-center gap-2">
-          {/* Downloads EXACTLY what the filters show — the route calls the same
-              `global_log` this page does, so filter and scope parity are
-              structural rather than hand-maintained. Every file leaves its own
-              `export.generated` audit row, so pulling the audit trail is itself
-              audited. */}
           <ExportMenu
             dataset="audit"
             noun="audit entries"
@@ -182,9 +142,6 @@ export const AuditLogPanel = ({ showHeading = true }: { showHeading?: boolean } 
       </div>
 
       <div className="flex flex-wrap items-end gap-2">
-        {/* Themed Select, not a native <select>: the native dropdown is drawn
-            by the browser, so it cannot match the app and rendered its list
-            OVER the page header. Radix draws it in-app and below the trigger. */}
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Action
           <Select value={action || '__any'} onValueChange={(v) => onFilter(() => setAction(v === '__any' ? '' : v))}>
@@ -222,11 +179,6 @@ export const AuditLogPanel = ({ showHeading = true }: { showHeading?: boolean } 
 
       </div>
 
-      {/* The system toggle sits on its OWN row beneath the filters rather than
-          trailing after the date fields: it is not a filter field, it has no
-          label column, and inline it broke the alignment of the row it was
-          appended to. It is alone here by design — Export and Refresh moved up
-          to the tab row because they act on the card, not on the result set. */}
       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
         <label
           className="flex items-center gap-1.5 text-xs text-muted-foreground"
@@ -249,8 +201,6 @@ export const AuditLogPanel = ({ showHeading = true }: { showHeading?: boolean } 
       {loading ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : rows.length === 0 ? (
-        /* Deliberately distinct from the error state above: "nothing matched"
-           is an answer, not a failure. */
         <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border py-10 text-center">
           <Search className="h-5 w-5 text-muted-foreground" />
           <p className="text-sm font-medium">No matching activity</p>

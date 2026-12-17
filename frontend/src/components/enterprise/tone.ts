@@ -1,14 +1,3 @@
-/**
- * Enterprise Design System — shared tone tokens.
- *
- * ONE mapping from a semantic tone to the token-based Tailwind classes every
- * DS component uses (badges, metrics, pills, states). Colours come from the
- * CSS-variable design tokens in index.css (--success, --warning, --info,
- * --destructive, --primary, --muted) so light/dark switch automatically.
- *
- * Do not hand-roll `bg-success/10 text-success` in components — import `tone`
- * or `toneClasses(t)` so the palette stays consistent everywhere.
- */
 
 export type Tone =
   | 'primary'
@@ -19,15 +8,10 @@ export type Tone =
   | 'neutral';
 
 export interface ToneClasses {
-  /** Tinted soft background (chips, tiles). */
   soft: string;
-  /** Solid-ish accent background (dots, fills). */
   solid: string;
-  /** Foreground text/icon colour. */
   text: string;
-  /** Border colour for outlined surfaces. */
   border: string;
-  /** Small status dot. */
   dot: string;
 }
 

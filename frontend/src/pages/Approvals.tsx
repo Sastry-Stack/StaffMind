@@ -31,9 +31,6 @@ import {
 } from '@/lib/approvals';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-//: Where a reviewer must go to change a proposal's money. The engine
-//: accepts only {subject, body_markdown}; the amount lives on the Quote
-//: record with its own version chain, so this is the real route.
 const QUOTE_EDIT_HINT =
   'To change the money, edit the draft quote on the deal and have a new proposal drafted.';
 import { CitationChip } from '@/components/shared/CitationChip';
@@ -45,48 +42,22 @@ import { openBlobResponse, unpackBlobError } from '@/lib/api/download';
 import { unwrapList } from '@/lib/api/adapters';
 import { SupportingDocuments } from '@/components/shared/SupportingDocuments';
 
-// ─── Approval row shape (decoupled from the legacy mock contract) ─────────
-//
-// Mirrors the backend DecisionRead (src/routers/agents.py) — the previous
-// adapter tried to map this onto a discount/contract/credit metaphor that
-// didn't exist server-side, so every field fell back to '—' or 'Agent'.
-// This rebuild surfaces what's actually there: agent_id, rationale,
-// hitl_status, confidence, linked entity, and the raw structured output
-// so the detail dialog can render real evidence.
 interface ApprovalRequest {
   id: string;
   agentId: string;
   agentLabel: string;
-  /** Single-line title, e.g. "Stuck-deal nudge — OPP-50005" */
   title: string;
-  /** Multi-line free text from the agent — the rationale field. */
   rationale: string;
-  /** "Agent · AGT-07" or "Triggered by <user>" — surfaced under the title. */
   triggeredBy: string;
-  /** Entity kind (Opportunity / Lead / Account / User) for the badge. */
   entityKind: string;
-  /** Short entity reference (OPP-50005 / lead UUID-tail / etc) when known. */
   entityLabel: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'escalated';
-  /** SLA-based urgency (CTO-REVIEW-V1 H-3): past due = critical, due within
-   *  24h = high, else normal. NEVER derived from model confidence — the
-   *  stop-reason "confidence" is uncalibrated (F-15) and 004 §8 forbids
-   *  displaying or triaging on it. */
   priority: 'normal' | 'high' | 'critical';
   createdAt: string;
-  /** Raw agent JSON output — rendered in the detail dialog as evidence. */
   output: Record<string, unknown>;
-  /** Set when this decision's work is carried by an Action-Engine intent that
-   *  is still awaiting approval. The decision row is then PROVENANCE only:
-   *  approving it here would flip a flag and send nothing, so the card points
-   *  at Business Approvals instead (where approve actually executes and the
-   *  draft can be edited first). */
   delegatedApprovalId: string | null;
 }
 
-// Display catalog — maps each agent_id to a short label + icon family.
-// Kept inline so the approvals UI can use lucide components (consistent
-// sizing/colour with the rest of the page) rather than emoji.
 const AGENT_LABELS: Record<string, { label: string; icon: typeof Sparkles }> = {
   'AGT-01': { label: 'Account enrichment',       icon: Building },
   'AGT-02': { label: 'Teams intent capture',     icon: Mail },
@@ -133,10 +104,6 @@ const priorityColors: Record<string, string> = {
   critical: 'bg-destructive/10 text-destructive',
 };
 
-/** Pull the most user-recognisable label out of an agent's output dict.
- *  Each agent emits a different shape so we try a small priority list of
- *  known fields. Returns null when we can't find anything useful — caller
- *  falls back to a short UUID. */
 const deriveEntityLabel = (output: Record<string, unknown>): string | null => {
   const tryField = (k: string): string | null => {
     const v = output[k];
@@ -153,19 +120,7 @@ const deriveEntityLabel = (output: Record<string, unknown>): string | null => {
   );
 };
 
-// H-3 — queue urgency comes from the review SLA, never from stop-reason
-// "confidence" (uncalibrated, F-15; 004 §8 forbids triaging on it).
-// AgentDecision rows carry no sla_due_at, so the implied SLA mirrors the
-// approval-request convention (approval_request_service.py: 5 business
-// days ≈ 7 calendar days from submission).
 const DECISION_SLA_MS = 7 * 24 * 60 * 60 * 1000;
-// `.rationale` at the top level is the LLM ADAPTER's own generic completion
-// note (claude_adapter.py: `f"Claude {model} stop_reason={stop}."`) — Iron
-// Rule 5 requires every call to carry SOME rationale in shape, even a
-// fallback one, but it is never the agent's actual domain reasoning. That
-// lives inside the structured `output.rationale` (e.g. AGT-03's paragraph
-// about THIS lead) when the agent returns one. Prefer it; fall back to the
-// generic note only for agents whose output has no rationale field at all.
 const displayRationale = (r: ApprovalRequest): string => {
   const out = r.output;
   const structured = out && typeof out === 'object'
@@ -174,7 +129,6 @@ const displayRationale = (r: ApprovalRequest): string => {
   return typeof structured === 'string' && structured ? structured : r.rationale;
 };
 
-// Lower rank = more urgent = sorts first.
 const PRIORITY_RANK: Record<ApprovalRequest['priority'], number> = {
   critical: 0,
   high: 1,
@@ -187,8 +141,8 @@ const derivePriority = (createdAt: string, hitlStatus: string): ApprovalRequest[
   if (!Number.isFinite(created)) return 'normal';
   const dueAt = created + DECISION_SLA_MS;
   const now = Date.now();
-  if (now >= dueAt) return 'critical';                       // past SLA
-  if (dueAt - now <= 24 * 60 * 60 * 1000) return 'high';     // due within 24h
+  if (now >= dueAt) return 'critical';
+  if (dueAt - now <= 24 * 60 * 60 * 1000) return 'high';
   return 'normal';
 };
 
@@ -207,9 +161,6 @@ const toApproval = (r: Record<string, unknown>): ApprovalRequest => {
   const entityKindRaw = typeof r.linked_entity_type === 'string' ? r.linked_entity_type : '';
   const entityKind = ENTITY_LABEL[entityKindRaw] ?? (entityKindRaw || '—');
   const entityLabel = deriveEntityLabel(output);
-  // NOTE: the backend still returns `confidence` — it is deliberately not
-  // mapped or displayed (H-3 / 004 §8: uncalibrated confidence is never
-  // shown and never drives triage).
   const rationale = typeof r.rationale === 'string' ? r.rationale : '';
   const triggeredBy = typeof r.triggered_by === 'string' ? r.triggered_by : 'system';
   const triggeredByLabel = triggeredBy === 'system' || !triggeredBy
@@ -245,10 +196,6 @@ const Approvals = () => {
   const state = useRemoteData(
     ['decisions', 'pending'],
     () => Decisions.list().then((r) => unwrapList(r, toApproval)),
-    // Zero AI decisions must still render the page: the Business Approvals
-    // tab has its own data source, and Today deep-links here with
-    // ?open=<approval_id> (M-13) — an empty-state wall would dead-end both.
-    // Each tab renders its own honest empty state instead.
     { isEmpty: () => false },
   );
   return (
@@ -263,9 +210,6 @@ const Approvals = () => {
 };
 
 const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] }) => {
-  // URL-driven active tab so the sidebar can deep-link to either panel.
-  // `?tab=business` lands on Business Approvals; default is AI Decisions.
-  // `all` is preserved as a legacy alias for `ai` from earlier shareable links.
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const validTabs = new Set(['ai', 'business', 'pending', 'history']);
@@ -278,9 +222,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
     setSearchParams(params, { replace: true });
   };
 
-  // Business-approval counters surfaced in the stats cards alongside AI
-  // Decisions counts. Refreshed on mount and after every business action so
-  // the headline numbers move when an approver hits Approve / Reject.
   const [businessStats, setBusinessStats] = useState({ pending: 0, approved: 0, rejected: 0, escalated: 0 });
   const reloadBusinessStats = async () => {
     try {
@@ -290,13 +231,9 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
         pending:  all.filter((r) => r.status === 'pending').length,
         approved: all.filter((r) => r.status === 'approved' || r.status === 'executed').length,
         rejected: all.filter((r) => r.status === 'rejected').length,
-        // Real escalation signal: a still-pending request past its SLA is what
-        // the beat worker escalates on (no separate status is stored). Count the
-        // real overdue set rather than showing a hardcoded 0.
         escalated: all.filter((r) => r.status === 'pending' && r.sla_due_at && new Date(r.sla_due_at).getTime() < now).length,
       });
     } catch {
-      // Non-fatal — stats just stay at their last known value.
     }
   };
   useEffect(() => { void reloadBusinessStats(); }, []);
@@ -305,16 +242,8 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
   const [selectedRequest, setSelectedRequest] = useState<ApprovalRequest | null>(null);
   const [comment, setComment] = useState('');
   const [allRequests, setAllRequests] = useState<ApprovalRequest[]>(remoteRequests);
-  // Tracks ids that have an in-flight Approve / Reject mutation so the
-  // inline buttons can disable + spin while the POST is pending.
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
-  // Detail-dialog collapse state. Both sections start collapsed so the
-  // Approve / Reject buttons stay visible without scrolling — opening
-  // either expands inline within the dialog's middle scroll area.
   const [rationaleExpanded, setRationaleExpanded] = useState(false);
-  // Top stat-card filter. 'all' = no filter; otherwise narrows the list
-  // (and the "All Requests" / "My Pending" tabs) to that single status.
-  // Clicking the active card a second time clears the filter.
   type StatusKey = ApprovalRequest['status'];
   const [statusFilter, setStatusFilter] = useState<StatusKey | 'all'>('all');
 
@@ -322,11 +251,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
     setAllRequests(remoteRequests);
   }, [remoteRequests]);
 
-  // M-13 — deep link from Today: /approvals?open=<id> auto-opens the
-  // matching approval instead of dead-ending at the list. AI-decision ids
-  // open the detail dialog; engine/business approval-request ids land on
-  // the Business tab with the card highlighted + scrolled into view. The
-  // param is consumed once, then stripped, so closing doesn't re-open.
   const [businessHighlightId, setBusinessHighlightId] = useState<string | null>(null);
   const openParam = searchParams.get('open');
   useEffect(() => {
@@ -337,8 +261,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
     if (match) {
       setSelectedRequest(match);
     } else {
-      // Not an AI decision — it's an engine/business approval request
-      // (the shape Today's approval cards carry, today_service.py).
       setBusinessHighlightId(openParam);
       params.set('tab', 'business');
     }
@@ -346,16 +268,12 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openParam, allRequests]);
 
-  // Reset collapse state whenever the user opens a different request, so
-  // a previously-expanded rationale doesn't carry over to the next one.
   useEffect(() => {
     setRationaleExpanded(false);
   }, [selectedRequest?.id]);
 
   const filtered = allRequests
     .filter((r) => {
-      // Status-card filter takes precedence — clicking a card narrows the
-      // whole page to that single status, regardless of which tab is active.
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       const q = search.trim().toLowerCase();
       if (!q) return true;
@@ -367,13 +285,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
         (r.entityLabel ?? '').toLowerCase().includes(q)
       );
     })
-    // Urgency-first triage (feeds both the AI Decisions tab and My Pending):
-    // with 20 pending decisions, chronological order tells you nothing about
-    // which one to look at first. Pending items always lead as a block —
-    // critical (past SLA) > high (due <24h) > normal, longest-waiting first
-    // within a tier. Decided rows follow, most-recently-decided first
-    // (unchanged from the prior order) — a resolved item isn't a triage
-    // question anymore.
     .sort((a, b) => {
       const aPending = a.status === 'pending' ? 0 : 1;
       const bPending = b.status === 'pending' ? 0 : 1;
@@ -386,9 +297,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
       return Date.parse(b.createdAt) - Date.parse(a.createdAt);
     });
 
-  // Headline stats sum AI Decisions + Business Approvals so the cards
-  // reflect every approval touch — clicking Approve on a Business request
-  // bumps the Approved count immediately on next refresh.
   const stats = {
     pending:  allRequests.filter(r => r.status === 'pending').length  + businessStats.pending,
     approved: allRequests.filter(r => r.status === 'approved').length + businessStats.approved,
@@ -396,10 +304,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
     escalated: allRequests.filter(r => r.status === 'escalated').length + businessStats.escalated,
   };
 
-  /** Shared mutation for both the inline buttons and the dialog footer.
-   *  Optimistic update + rollback on failure. `note` is only passed on
-   *  reject (we use override when the user wrote a comment, dismiss when
-   *  they didn't). */
   const mutateRequest = async (
     req: ApprovalRequest,
     action: 'approve' | 'reject',
@@ -440,19 +344,12 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
 
   return (
     <div className="space-y-6">
-      {/* H-2: the dead "Configure Rules" button (no onClick, no backend) was
-          deleted — fake controls are forbidden in governance UI. Rule
-          configuration ships with the /approval-rules backend. */}
       <PageHeader
         title="Approvals"
         description="Multi-step approval workflows for discounts, contracts & exceptions"
         className="mb-0"
       />
 
-      {/* Stat cards — now actionable. Each card is a filter chip: click
-          it to narrow the list to that single status, click the active
-          card again (or "Clear filter" below) to reset. The active card
-          gets a ring + slight lift so the filter state is obvious. */}
       <div className="space-y-2">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {(Object.entries(stats) as [StatusKey, number][]).map(([key, val]) => {
@@ -553,9 +450,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
                           {req.createdAt ? ` · ${formatDateTime(req.createdAt)}` : ''}
                         </p>
                         {req.delegatedApprovalId && (
-                          /* One item, ONE decision surface: the real (executing)
-                             decision lives on the approval request. Deciding it
-                             here would flip a flag and send nothing. */
                           <Link
                             to={`/approvals?tab=business&open=${req.delegatedApprovalId}`}
                             onClick={(e) => e.stopPropagation()}
@@ -592,10 +486,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
                   />
                 );
               }
-              // H-2 (005 §6 anti-rubber-stamp): NO inline one-click Approve
-              // or Reject on list cards. Both decisions require opening the
-              // detail dialog, which renders the rationale + proposed
-              // output evidence before offering the buttons.
               return rows.map((req) => {
                 const Icon = iconForAgent(req.agentId);
                 return (
@@ -674,14 +564,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
 
       </Tabs>
 
-      {/* Detail dialog — pinned-footer layout. The dialog is a flex column
-          capped at 85vh; header + footer stay fixed, only the middle
-          content area scrolls. That way the Approve / Reject buttons are
-          always visible without the user having to scroll past long
-          rationales or JSON output blobs. Rationale + Proposed output
-          both collapse by default (~5rem) with a Show more / Show less
-          toggle so the initial view fits in the dialog without the
-          inner area needing to scroll either. */}
       <Dialog open={!!selectedRequest} onOpenChange={(o) => { if (!o) { setSelectedRequest(null); setComment(''); } }}>
         <DialogContent className="max-w-xl max-h-[85vh] p-0 flex flex-col gap-0">
           {selectedRequest && (
@@ -714,8 +596,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
                 </DialogTitle>
               </DialogHeader>
 
-              {/* Scrollable middle area — flex-1 + min-h-0 so it shrinks
-                  properly within the capped dialog height. */}
               <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
@@ -725,14 +605,7 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
                       {selectedRequest.entityLabel ? ` · ${selectedRequest.entityLabel}` : ''}
                     </p>
                   </div>
-                  {/* H-3: no confidence cell — the stop-reason number is
-                      uncalibrated (F-15) and 004 §8 forbids displaying it.
-                      Reviewers judge the rationale + proposed output below. */}
                   <div>
-                    {/* .triggeredBy is already a full self-describing sentence
-                        ("Triggered by marketing_lead" / "Auto-fired by AGT-03")
-                        — a static "Triggered by" caption above it doubled the
-                        phrase. "Source" reads correctly for both shapes. */}
                     <p className="text-muted-foreground text-xs">Source</p>
                     <p className="font-medium break-words">{selectedRequest.triggeredBy}</p>
                   </div>
@@ -788,14 +661,8 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
                 )}
               </div>
 
-              {/* Pinned footer — sits outside the scroll area so Approve /
-                  Reject stay visible regardless of content length. */}
               <DialogFooter className="gap-2 px-6 py-4 border-t border-border bg-background/95">
                 {selectedRequest.delegatedApprovalId ? (
-                  /* This decision's work executes through its approval request.
-                     Approving here would flip a flag and send nothing — so the
-                     footer routes to the surface where approve actually runs
-                     (and the draft can be edited first). */
                   <>
                     <p className="mr-auto text-xs text-muted-foreground">
                       This action is decided under Business Approvals, where
@@ -848,12 +715,6 @@ const ApprovalsInner = ({ remoteRequests }: { remoteRequests: ApprovalRequest[] 
   );
 };
 
-// ─── BusinessApprovals — FR-AP-* inbox for human-initiated approvals ─────────
-//
-// Distinct from the AI-Decisions tab (above): this list shows business
-// decisions (target reductions, down-sizes, mid-year quota cuts, etc.)
-// that need an approver's sign-off before the requester can act.
-// Backend: /api/v1/approval-requests/*.
 
 const REQUEST_TYPE_LABELS: Record<string, string> = {
   'target.replan':           'Target replan',
@@ -863,15 +724,7 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   'discount.large':          'Discount > threshold',
 };
 
-// ─── Action Engine intents (MISSION-002) ─────────────────────────────────────
-// Requests whose request_type starts with "intent." come from the Action
-// Execution Engine (src/services/action_engine.py): approving them EXECUTES
-// the action server-side; rejecting rejects the intent. They get a richer
-// card (005 §6 anatomy: WHAT / WHY / IMPACT / AUTHORITY / UNDO / SLA) instead
-// of the generic business-approval row.
 
-// Record-level wrappers over the pure predicates in lib/approvals (kept pure
-// so they are testable without rendering this page).
 const isIntentRequest = (r: ApprovalRequestRecord) => isIntent(r.request_type);
 const isFollowUpEmailRequest = (r: ApprovalRequestRecord) =>
   isFollowUpEmailIntent(r.request_type);
@@ -880,25 +733,15 @@ const isReviewerEditableRequest = (r: ApprovalRequestRecord) =>
 const isCustomerSendRequest = (r: ApprovalRequestRecord) =>
   isCustomerSendIntent(r.request_type);
 
-/** "intent.create_task" → "Create task". */
 const intentTypeLabel = (requestType: string): string => {
   const t = requestType.replace(/^intent\./, '').replace(/_/g, ' ').trim();
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : requestType;
 };
 
-/** Modal-title label — known business types keep their catalog label; intent
- *  types get a humanised one. (Deliberately NOT added to REQUEST_TYPE_LABELS:
- *  that map also feeds the Submit dialog's <select>, and hand-submitting an
- *  "intent.*" request would create an approval row with no real intent
- *  behind it.) */
 const displayRequestType = (requestType: string): string =>
   REQUEST_TYPE_LABELS[requestType]
     ?? (requestType.startsWith('intent.') ? intentTypeLabel(requestType) : requestType);
 
-/** "transcript:3f2a9c1d-…" → "transcript:3f2a9c1d…" evidence-chip text. */
-/** One-line preview of a payload value for the generic intent card. */
-/** Headings for the proposal document's standard sections, mirroring
- *  DOCUMENT_SECTIONS in src/agents/skill_proposal.py. */
 const DOC_SECTION_LABELS: Record<string, string> = {
   executive_summary: 'Executive summary',
   scope_approach: 'Scope & approach',
@@ -907,17 +750,8 @@ const DOC_SECTION_LABELS: Record<string, string> = {
 };
 
 const payloadValuePreview = (v: unknown): string => {
-  // Booleans read as a decision, not as a literal: "Attach document — true" is
-  // machine output where "Yes" is an answer.
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-  // An absent value printed `JSON.stringify(null)` -> the literal word "null"
-  // on the reviewer's card (seen 2026-08-30 on a proposal drafted before the
-  // document existed). An em dash says "nothing here" without pretending the
-  // field is a string.
   if (v === null || v === undefined) return '—';
-  // A section dict is TEXT the reviewer has to actually read. Left to
-  // JSON.stringify it arrives as `{"executive_summary":"This proposal sets…` —
-  // the same dev-output-on-screen problem as a raw intent code.
   if (v && typeof v === 'object' && !Array.isArray(v)) {
     const parts = Object.entries(v as Record<string, unknown>)
       .filter(([, text]) => typeof text === 'string' && text.trim())
@@ -931,20 +765,8 @@ const payloadValuePreview = (v: unknown): string => {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID_RE.test(v);
-/** A raw UUID means nothing to a reviewer — show a short reference token
- *  (full value on hover) instead of a wall of hex. */
 const shortId = (s: string): string => `${s.slice(0, 8)}…${s.slice(-4)}`;
 
-/** snake_case payload keys → human field labels. Known keys get a curated
- *  label; anything else is title-cased with trailing "id"/"markdown" dropped
- *  (e.g. "close_date" → "Close date", "to_contact_id" → "To (contact)"). */
-/** Which StaffMind record an approval's evidence should attach to.
- *
- *  An approval is not a document parent — documents hang off records. The
- *  request carries `linked_entity_type` (backend writes it plural, e.g.
- *  "opportunities"), so normalize it to a DocumentEntityType and return null
- *  when the request links to something documents cannot hang off (a quote, a
- *  task) rather than guessing an anchor. */
 const APPROVAL_DOC_ANCHOR: Record<string, DocumentEntityType> = {
   opportunities: 'opportunity', opportunity: 'opportunity',
   leads: 'lead', lead: 'lead',
@@ -985,13 +807,6 @@ const payloadFieldLabel = (k: string): string =>
         .trim()
         .replace(/^\w/, (c) => c.toUpperCase());
 
-// ── Resolve id payload fields to real names ──────────────────────────────
-// A reviewer needs to know WHICH opportunity/contact/account an agent action
-// touches — a UUID tells them nothing. These four fields have a single-get
-// endpoint, so the card looks the record up (react-query cached, so a repeated
-// id fetches once across all cards) and shows its name, falling back to the
-// compact id token while loading or if the lookup fails / is forbidden.
-// quote_id has no single-get endpoint, so it stays a token.
 type RefKind = 'opportunity' | 'contact' | 'account' | 'lead';
 
 const FIELD_REF_KIND: Record<string, RefKind> = {
@@ -1009,8 +824,6 @@ const refFetcher: Record<RefKind, (id: string) => Promise<RemoteRecord>> = {
   lead: (id) => Leads.get(id),
 };
 
-/** Pick the human name out of a fetched record, across the real-backend and
- *  demo field shapes (opps: name; accounts: name; contacts: full/first+last). */
 const refDisplayName = (r: RemoteRecord): string => {
   const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   const full = s(r.full_name) || `${s(r.first_name)} ${s(r.last_name)}`.trim();
@@ -1029,9 +842,6 @@ const ResolvedRefValue = ({ kind, id }: { kind: RefKind; id: string }) => {
   });
   const name = data ? refDisplayName(data) : '';
   if (name) {
-    // Only the opportunity has a record page (/deals/:id); make it a link so a
-    // reviewer can jump to the deal and read its status. Contacts/accounts/
-    // leads are list-only, so they render as plain resolved names.
     if (kind === 'opportunity') {
       return (
         <Link
@@ -1049,7 +859,6 @@ const ResolvedRefValue = ({ kind, id }: { kind: RefKind; id: string }) => {
       </span>
     );
   }
-  // Loading, forbidden, or unresolved → honest compact id token (never a guess).
   return (
     <span
       className="min-w-0 flex-1 break-words font-mono text-muted-foreground/70"
@@ -1060,10 +869,6 @@ const ResolvedRefValue = ({ kind, id }: { kind: RefKind; id: string }) => {
   );
 };
 
-/** Quotes have no single-get endpoint and no quote-number column — the only
- *  human identity is the per-opportunity version (+ amount/status). Resolve it
- *  via the opportunity's quote list (carried in the same payload) and show
- *  e.g. "v2 · USD 10,000 · sent" instead of the DB UUID. */
 const ResolvedQuoteValue = ({ quoteId, opportunityId }: { quoteId: string; opportunityId: unknown }) => {
   const oppId = isUuid(opportunityId) ? opportunityId : undefined;
   const { data } = useQuery({
@@ -1103,8 +908,6 @@ const BusinessApprovals = ({
   onStatsChanged, highlightId,
 }: {
   onStatsChanged?: () => void;
-  /** M-13 — approval-request id from a Today deep link (?open=…); the
-   *  matching card scrolls into view and gets a highlight ring. */
   highlightId?: string | null;
 }) => {
   const [requests, setRequests] = useState<ApprovalRequestRecord[]>([]);
@@ -1112,49 +915,32 @@ const BusinessApprovals = ({
   const [filter, setFilter]     = useState<'all' | 'pending' | 'decided'>('pending');
   const [showSubmit, setShowSubmit] = useState(false);
 
-  // Scroll the deep-linked card into view once the list has loaded.
   useEffect(() => {
     if (!highlightId || loading) return;
     const el = document.getElementById(`approval-request-${highlightId}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [highlightId, loading, requests]);
 
-  // In-app decision modal — replaces the three native window.prompt /
-  // confirm dialogs that used to leak the "localhost:8701 says" banner.
-  // One `decisionModal` state covers all three actions (approve / reject /
-  // cancel); the modal swaps copy + validation based on `kind`.
   type DecisionKind = 'approve' | 'reject' | 'cancel';
-  // Second-click arming for the final, irreversible action. Reset on every
-  // open and close: an armed dialog reopening would commit on one click.
   const [armed, setArmed] = useState(false);
   const [decisionModal, setDecisionModal] = useState<
     {
       kind: DecisionKind;
       request: ApprovalRequestRecord;
-      /** Reviewer's staged draft edits (approve-with-edit); undefined = send as drafted. */
       edits?: { subject: string; body_markdown: string };
     } | null
   >(null);
   const [decisionNote, setDecisionNote] = useState('');
   const decisionGuard = useFieldGuard<'note'>();
   const [decisionSaving, setDecisionSaving] = useState(false);
-  // Per-request inline errors (request id → message). Populated when an
-  // approve/reject POST fails — e.g. the engine's 409 "only the deal owner
-  // or a sales manager" guard, or "org email is not connected" on a
-  // follow-up send. Rendered inside the intent card so failures are never
-  // silent and never look like success.
   const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
 
   const closeDecisionModal = () => {
     setDecisionModal(null);
     setDecisionNote('');
-    // Disarm on close: a dialog reopened while still armed would commit an
-    // irreversible send on a single click.
     setArmed(false);
   };
 
-  // Monotonic token: rapid filter toggles used to let the SLOWER response
-  // resolve last and render the wrong list under the selected tab.
   const reloadSeq = useRef(0);
   const reload = async () => {
     const seq = ++reloadSeq.current;
@@ -1162,15 +948,10 @@ const BusinessApprovals = ({
     try {
       const status = filter === 'pending' ? 'pending' : undefined;
       const list = await ApprovalRequests.list({ status, limit: 100 });
-      if (seq !== reloadSeq.current) return; // a newer reload superseded us
+      if (seq !== reloadSeq.current) return;
       let filtered = filter === 'decided'
         ? list.filter((r) => r.status !== 'pending')
         : list;
-      // Urgency-first triage: with a handful of pending requests, order
-      // barely matters — with 20+, it's the whole game. Past-SLA items
-      // lead (they're already blocking work), then whatever is closest to
-      // breaching next. Decided/history rows keep the backend's
-      // chronological order — a log isn't a queue to triage.
       if (filter === 'pending') {
         filtered = [...filtered].sort((a, b) => {
           const aOverdue = !!a.sla_due_at && new Date(a.sla_due_at) < new Date();
@@ -1194,11 +975,6 @@ const BusinessApprovals = ({
   };
   useEffect(() => { void reload(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [filter]);
 
-  // Row buttons open the in-app modal; the modal's "Confirm" runs the
-  // actual API call. Modal state is local so each row click resets the note.
-  /** Open the rendered proposal PDF. One implementation, shared by every card
-   *  (rule 12) — and the same authenticated-fetch route the deal page uses,
-   *  because the API takes a Bearer token and a bare link would 401. */
   const previewProposalDocument = async (quoteId: string) => {
     try {
       const resp = await Quotes.document(quoteId);
@@ -1220,11 +996,6 @@ const BusinessApprovals = ({
   const confirmDecision = async () => {
     if (!decisionModal) return;
     const { kind, request, edits } = decisionModal;
-    // Both real decisions carry a rationale (2026-08-12, at the org's request
-    // — approvals included). Kept in lock-step with ApprovalDecisionDialog,
-    // which Today uses: the same decision must not be governed more loosely on
-    // one screen than the other. `cancel` is exempt — withdrawing your own
-    // request is not a judgement anyone else has to act on.
     if (kind !== 'cancel' && !decisionNote.trim()) {
       decisionGuard.block(
         'note',
@@ -1241,8 +1012,6 @@ const BusinessApprovals = ({
         await ApprovalRequests.approve(
           request.id, decisionNote.trim() || undefined, edits,
         );
-        // Approving an engine intent EXECUTES it server-side (the POST only
-        // succeeds after execution) — say so instead of a bare "Approved".
         toast.success(
           isFollowUpEmailRequest(request)
             ? (edits ? 'Your edited email was sent' : 'Approved — follow-up email sent')
@@ -1268,14 +1037,9 @@ const BusinessApprovals = ({
       await reload();
       onStatsChanged?.();
     } catch (err) {
-      // formatApiError digs the real backend message out of the error
-      // envelope — a raw 409 AxiosError.message is just "Request failed
-      // with status code 409", which helps nobody.
       const msg = formatApiError(err, 'Action failed');
       setActionErrors((m) => ({ ...m, [request.id]: msg }));
       toast.error(msg);
-      // Close the modal so the inline error on the card is visible; the
-      // request stays pending so the user can retry once fixed.
       closeDecisionModal();
       await reload();
     } finally {
@@ -1314,10 +1078,6 @@ const BusinessApprovals = ({
       ) : (
         <div className="divide-y divide-border rounded-xl border border-border bg-card shadow-card">
           {requests.map((r) => {
-            // Action Engine intents get the full 005 §6 card — approving one
-            // executes the action, so the reviewer must see exactly WHAT
-            // runs, WHY, the IMPACT, whose AUTHORITY it needs, the UNDO
-            // story and the SLA before touching the button.
             const highlighted = highlightId === r.id;
             if (isIntentRequest(r)) {
               return (
@@ -1414,11 +1174,7 @@ const BusinessApprovals = ({
 
       {showSubmit && <SubmitApprovalDialog onClose={() => setShowSubmit(false)} onSubmitted={() => { setShowSubmit(false); void reload(); onStatsChanged?.(); }} />}
 
-      {/* Decision modal — replaces window.prompt / confirm. One dialog for
-          all three actions so the styling stays consistent. */}
       <Dialog open={!!decisionModal} onOpenChange={(o) => { if (!o) closeDecisionModal(); }}>
-        {/* Wider + scrollable: the optional evidence section expands to a
-            dropzone and file rows that do not fit max-w-md. */}
         <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto min-w-0">
           {decisionModal && (
             <>
@@ -1455,11 +1211,6 @@ const BusinessApprovals = ({
                   : 'This will cancel the pending request. The original gated action remains denied.'}
               </p>
 
-              {/* WHAT IS BEING SENT, first and in full (2026-08-30).
-                  The modal used to open on the rationale and a note box: the
-                  reviewer was asked to justify a decision about content the
-                  dialog never showed them. For an irreversible customer send
-                  that is the wrong order. */}
               {isCustomerSendRequest(decisionModal.request) && (() => {
                 const dp = decisionModal.request.payload;
                 const secs = dp.document_sections
@@ -1509,13 +1260,6 @@ const BusinessApprovals = ({
                 );
               })()}
 
-              {/* The rationale, only when it ADDS something. For a customer
-                  send the preview above already shows the message, the value
-                  and the recipient, and the paragraph below states the
-                  consequence — a third block repeating why approvals exist is
-                  the filler the org asked to be rid of (2026-08-30). It stays
-                  for agent-initiated intents, where the rationale is the
-                  agent's own reason for proposing the action. */}
               {!isCustomerSendRequest(decisionModal.request) && decisionModal.request.rationale && (
                 <div className="rounded-md border border-border bg-muted/30 p-3 text-xs">
                   <p className="font-medium text-foreground">Why this was proposed</p>
@@ -1544,11 +1288,6 @@ const BusinessApprovals = ({
                 </div>
               )}
 
-              {/* Optional supporting evidence for the DECISION — the QBR
-                  deck, the signed exception, the email that justifies it.
-                  Attaches to the linked record, so it survives on the deal or
-                  lead rather than living only in an audit note. Never gates
-                  Approve/Reject. */}
               {approvalDocAnchor(decisionModal.request) && (
                 <SupportingDocuments
                   entityType={approvalDocAnchor(decisionModal.request)!.type}
@@ -1562,19 +1301,10 @@ const BusinessApprovals = ({
                 <Button variant="outline" onClick={closeDecisionModal} disabled={decisionSaving}>
                   Close
                 </Button>
-                {/* TWO CLICKS for anything irreversible (2026-08-30). The
-                    first arms; the second commits, and says plainly what it
-                    does. The note requirement already slowed a rubber stamp
-                    down — this makes the last action deliberate rather than
-                    the thing your cursor happened to be over. */}
                 <Button
                   variant={decisionModal.kind === 'reject' ? 'destructive' : 'default'}
                   onClick={() => (armed ? confirmDecision() : setArmed(true))}
                   data-testid={armed ? 'decision-confirm' : 'decision-arm'}
-                  // Only the in-flight state disables this. A missing note is
-                  // refused by `confirmDecision`'s guard instead, which names
-                  // the field and focuses it — a greyed-out button with a "*"
-                  // beside a textarea leaves the reviewer to work it out.
                   disabled={decisionSaving}
                 >
                   {decisionSaving
@@ -1601,25 +1331,7 @@ const BusinessApprovals = ({
   );
 };
 
-// ─── IntentApprovalCard — Action Engine intents (005 §6 card anatomy) ────────
-//
-// Rich renderer for "intent.*" approval requests. Approving one EXECUTES the
-// action server-side (POST /approval-requests/{id}/approve → ActionEngine.
-// execute_approved), so the card spells out WHAT / WHY / IMPACT / AUTHORITY /
-// UNDO / SLA before offering the buttons — no rubber-stamping a blob of JSON.
-// "intent.send_follow_up_email" (Scribe's post-meeting draft) gets the full
-// customer-visible treatment; other intent types get a modest generic card
-// with payload summary rows. The body is rendered as plain preformatted text
-// (whitespace-pre-wrap) — never dangerouslySetInnerHTML.
 
-/**
- * A direct action on a collapsed approval row.
- *
- * Icon-only and always visible, so the common decisions can be taken without
- * expanding the item (org request 2026-08-30). `title` + `aria-label` carry the
- * word, because an icon alone is a guess for anyone who has not learnt it and
- * nothing at all for a screen reader.
- */
 const IconAction = ({ icon: Icon, label, onClick, tone = 'default', testId }: {
   icon: LucideIcon;
   label: string;
@@ -1633,12 +1345,6 @@ const IconAction = ({ icon: Icon, label, onClick, tone = 'default', testId }: {
     aria-label={label}
     data-testid={testId}
     onClick={(e) => { e.stopPropagation(); onClick(); }}
-    /* One accent: red for the destructive action, neutral for the rest. Four
-       differently-coloured buttons in a row is decoration, and it makes the one
-       that matters harder to find, not easier. */
-    /* Colour ONLY on the two decisions, where it is the meaning: green =
-       approve, red = reject. Everything else stays neutral so those two are the
-       thing the eye lands on. */
     className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
       tone === 'danger'
         ? 'border-destructive/40 text-destructive hover:bg-destructive/10'
@@ -1651,7 +1357,6 @@ const IconAction = ({ icon: Icon, label, onClick, tone = 'default', testId }: {
   </button>
 );
 
-/** One labelled fact in the card's strip: a caption over a short value. */
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="min-w-0">
     <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
@@ -1661,9 +1366,6 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 
-/** "in 22h" / "3h overdue" — a reviewer triages on how long they have, not on
- *  a timestamp they have to subtract from now. The absolute time stays on the
- *  Requested line below, so nothing is lost. */
 const relativeDue = (iso: string): string => {
   const ms = new Date(iso).getTime() - Date.now();
   const abs = Math.abs(ms);
@@ -1690,20 +1392,13 @@ const IntentApprovalCard = ({
   request: r, error, onApprove, onReject, onPreviewDocument,
 }: {
   request: ApprovalRequestRecord;
-  /** Inline failure message from the last approve/reject attempt (e.g. the
-   *  engine's 409 authority guard, or "org email is not connected"). */
   error?: string;
-  /** `edits` is undefined when the reviewer sent the draft as-drafted. */
   onApprove: (edits?: { subject: string; body_markdown: string }) => void;
   onPreviewDocument?: (quoteId: string) => Promise<void> | void;
   onReject: () => void;
 }) => {
   const followUp = isFollowUpEmailRequest(r);
-  // Which half of a customer send is on screen. Opens on the EMAIL: it is what
-  // the customer reads first.
   const [sendTab, setSendTab] = useState<'email' | 'document'>('email');
-  // Customer-visible send (email OR proposal): both go to the contact on
-  // approval, both are irrecoverable, both are the reviewer's words to own.
   const customerSend = isCustomerSendRequest(r);
   const overdue = r.status === 'pending' && new Date(r.sla_due_at) < new Date();
   const p = r.payload;
@@ -1713,54 +1408,25 @@ const IntentApprovalCard = ({
     ? (p.citations as unknown[]).filter((c): c is string => typeof c === 'string')
     : [];
   const HeaderIcon = followUp ? Mail : Sparkles;
-  // ALWAYS collapsed on arrival (org request 2026-08-30). A queue where the
-  // pending items self-expand is the wall of text this was meant to fix — and
-  // the row's own actions mean opening is a choice, not a prerequisite.
   const [open, setOpen] = useState(false);
 
-  // ── Approve-with-edit state (005 §6) ──────────────────────────────────
-  // Nobody sends an AI draft verbatim: the reviewer tunes the wording (or
-  // rewrites it) and THAT is what goes out. Edits stay local until approve,
-  // so closing edit mode never mutates anything server-side.
   const [editing, setEditing] = useState(false);
   const [draftSubject, setDraftSubject] = useState(subject);
   const [draftBody, setDraftBody] = useState(body);
   const edited = draftSubject !== subject || draftBody !== body;
-  // Generic card: payload rows minus engine plumbing (intent_id).
-  //
-  // WYSIWYS — the rows must show what will ACTUALLY send, so the two editable
-  // fields render the STAGED draft, not the agent's original. Reading the raw
-  // payload here meant that after "Done editing" a reviewer who had just
-  // reworded the proposal saw their text replaced by the original again, and
-  // reasonably concluded the edit had not saved. It had — it was staged and
-  // would have sent — but the card contradicted itself. Declared after the
-  // draft state because it now depends on it.
   const payloadRows = Object.entries({
     ...p,
     ...(typeof p.subject === 'string' ? { subject: draftSubject } : {}),
     ...(typeof p.body_markdown === 'string' ? { body_markdown: draftBody } : {}),
   })
     .filter(([k]) => k !== 'intent_id')
-    // For a customer send the preview above already renders the subject, the
-    // message and the document in full — repeating them as truncated rows was
-    // the same content twice, the second time worse. The remaining ids are
-    // resolved into the header and the fact strip.
     .filter(([k]) => !(customerSend && [
       'subject', 'body_markdown', 'document_sections', 'document_text',
       'attach_document', 'amount', 'currency', 'to_contact_name',
       'opportunity_id', 'to_contact_id',
     ].includes(k)))
-    // An empty row is noise on a card a reviewer has to read quickly. This is
-    // where `document_sections: null` was reaching the screen for proposals
-    // drafted before the document existed -- the send still renders the PDF
-    // from the narrative, so there is nothing for the reviewer to act on.
     .filter(([, v]) => !(v === null || v === undefined || v === ''));
-  // Gate on the ENGINE's editable-intent whitelist, not on "is it a follow-up
-  // email" — send_proposal carries the same {subject, body_markdown} pair.
   const canEdit = isReviewerEditableRequest(r) && r.status === 'pending';
-  // The $-effect 005 §6 asks IMPACT to carry. `amount`/`currency` ride on the
-  // payload for a proposal send; absent for other intents, in which case the
-  // fact is simply left out rather than guessed at.
   const amountLabel = (() => {
     const amt = p.amount ?? p.tcv_amount;
     const ccy = typeof p.currency === 'string' ? p.currency : null;
@@ -1768,14 +1434,10 @@ const IntentApprovalCard = ({
     const n = Number(amt);
     return Number.isFinite(n) ? `${ccy} ${n.toLocaleString()}` : null;
   })();
-  // Only a proposal has a document to preview.
   const quoteId = typeof p.quote_id === 'string' && isUuid(p.quote_id) ? p.quote_id : null;
   const recipientLabel = typeof p.to_contact_name === 'string' && p.to_contact_name
     ? p.to_contact_name
     : 'the deal contact';
-  // The proposal document, when the intent carries one. Absent on a follow-up
-  // email and on proposals drafted before the document existed — in both cases
-  // there is simply no second tab.
   const docSections =
     p.document_sections && typeof p.document_sections === 'object'
       && !Array.isArray(p.document_sections)
@@ -1783,9 +1445,6 @@ const IntentApprovalCard = ({
         .some((v) => typeof v === 'string' && v.trim())
       ? (p.document_sections as Record<string, string>)
       : null;
-  // The document as flat text. Only the AI path produces sections, so a
-  // proposal the rep wrote or edited by hand has none — and this card showed
-  // no document at all for it (found 2026-08-30). Either form counts.
   const docText = typeof p.document_text === 'string' && p.document_text.trim()
     ? p.document_text : null;
   const hasDocument = Boolean(docSections || docText);
@@ -1795,43 +1454,12 @@ const IntentApprovalCard = ({
       : undefined;
 
   return (
-    /* The whole card tints on hover, so an item reads as one clickable thing.
-       The toggle target is still the header's left side — the tint is the
-       affordance, not the hit area. */
     <div className="px-5 py-4 transition-colors hover:bg-muted/40">
-      {/* COLLAPSIBLE (org request 2026-08-30). A queue of expanded cards means
-          scrolling past six blocks of detail to reach the next item, and the
-          decisions a reviewer takes most often — look at it, approve it,
-          reject it — needed the item opened first. The row now carries them
-          directly; expanding is for reading the full evidence. */}
-      {/* `items-center`, not `items-start`: the row is two lines (title +
-          summary) and the chevron was pinned to the top of them, so it read as
-          misaligned against every other row element.
-
-          TWO LEVELS of hover, because they say different things. The CARD
-          tints to say "you are on this item". The HEADER tints harder to say
-          "and THIS part is the collapse control" — without it the whole card
-          lit up uniformly and nothing indicated which region actually toggles.
-
-          The band bleeds to the card's padding edges (`-mx-5 -mt-4` undoing
-          `px-5 py-4`, then re-applying it inside) so it reads as a header
-          strip across the item rather than a box floating within it — which is
-          how it looked when the tint was inset. */}
       <div
         className={`-mx-5 -mt-4 flex cursor-pointer items-center gap-3 px-5 pt-4 transition-colors hover:bg-muted ${
-          // COLLAPSED the band IS the whole card, so it must bleed downward too
-          // — with only `-mt-4` the card's bottom padding stayed untinted and
-          // the highlight ended in a seam above the divider.
-          // EXPANDED it stops above the body, which is the point: the band is
-          // the collapse control, the body is not.
           open ? 'rounded-t-xl pb-2' : '-mb-4 rounded-xl pb-4'
         }`}
       >
-        {/* The whole left side toggles, not just the 16px glyph — a disclosure
-            you have to hit precisely is one people stop using. The chevron stays
-            a real <button> so the control is still focusable and keyboard-
-            operable; the surrounding area is a click convenience on top of it,
-            which is why it carries no role of its own. */}
         <div
           onClick={() => setOpen((v) => !v)}
           data-testid="approval-rowtoggle"
@@ -1847,8 +1475,6 @@ const IntentApprovalCard = ({
           >
             <ChevronRight className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
-          {/* A border, not just a fill: the hover band is also `bg-muted`, so a
-              fill-only badge dissolved into it and the icon appeared to float. */}
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background">
             <HeaderIcon className="h-4 w-4 text-muted-foreground" />
           </div>
@@ -1859,12 +1485,7 @@ const IntentApprovalCard = ({
                 ? 'Follow-up email — drafted by Scribe'
                 : intentTypeLabel(r.request_type)}
             </span>
-            {/* WHICH record this is about, in the header rather than four rows
-                down. A reviewer with six approvals open could not tell them
-                apart: every proposal read "Send proposal — agent action". */}
             {typeof p.opportunity_id === 'string' && isUuid(p.opportunity_id) && (
-              /* Stops the click reaching the row toggle: this is a link to the
-                 deal, and following it should not also collapse the item. */
               <span
                 onClick={(e) => e.stopPropagation()}
                 className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground"
@@ -1873,12 +1494,6 @@ const IntentApprovalCard = ({
                 <ResolvedRefValue kind="opportunity" id={p.opportunity_id} />
               </span>
             )}
-            {/* The "agent" pill claims a governed AI action. It is honest for a
-                Scribe-drafted follow-up, which an agent proposed on its own.
-                It was NOT honest on a proposal: a person opened the dialog,
-                chose the amount and clicked Send -- and since 2026-08-30 they
-                may have typed every word of it. Overstating that is the "no
-                fake AI" rule pointed at our own labels. */}
             {followUp && (
               <span
                 className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"
@@ -1896,8 +1511,6 @@ const IntentApprovalCard = ({
               </span>
             )}
           </div>
-          {/* The one-line summary a reviewer triages on, visible while
-              collapsed: who it reaches, what it is worth, how long they have. */}
           {!open && (
             <p className="mt-0.5 truncate text-xs text-muted-foreground" data-testid="approval-summary">
               {customerSend && <>To {recipientLabel}</>}
@@ -1911,12 +1524,6 @@ const IntentApprovalCard = ({
           </div>
         </div>
 
-        {/* DIRECT ACTIONS, on the row itself. A reviewer working a queue takes
-            the same three decisions over and over; making each one cost an
-            expand first is the friction that produces rubber-stamping, not the
-            friction that prevents it. The deliberation lives where it belongs —
-            the decision dialog shows what will be sent, requires a note, and
-            needs a second click. */}
         {r.status === 'pending' && !editing && (
           <div className="flex shrink-0 items-center gap-1.5">
             {quoteId && (
@@ -1958,10 +1565,6 @@ const IntentApprovalCard = ({
       {open && (
        <div className="mt-3 space-y-3">
       {customerSend && (
-        /* Stated plainly rather than shouted. An amber block with bold
-           uppercase on every single proposal is a banner nobody reads by the
-           third one -- and it competed with the actual warning, which is that
-           the send cannot be recalled. */
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           Customer-visible — this reaches the contact on approval and cannot be
@@ -1970,19 +1573,9 @@ const IntentApprovalCard = ({
       )}
 
       <CardSection label="What">
-        {/* The edit form takes precedence for ANY reviewer-editable intent, so
-            a proposal gets the same amend-before-send affordance as a follow-up
-            email. Below it each type keeps its own read view — a proposal still
-            shows its Quote / Opportunity payload rows, which the email preview
-            has no place for. */}
         {editing && canEdit ? (
-            /* Approve-with-edit (005 §6). The reviewer rewrites the WORDS;
-               the recipient/deal/citations stay agent-set and server-locked.
-               Nobody sends a draft they couldn't fix first. */
             <div className="space-y-3">
               <div>
-                {/* Label carries foreground weight: muted-xs beside a 12-row
-                    textarea read as decoration and the field was missed. */}
                 <label
                   htmlFor={`subj-${r.id}`}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground"
@@ -1998,12 +1591,6 @@ const IntentApprovalCard = ({
                   placeholder={followUp ? 'Email subject' : 'Proposal subject'}
                 />
               </div>
-              {/* The read-only value gets NO input chrome, deliberately.
-                  A greyed box did not read as disabled: --background is 97%
-                  lightness and --muted is 95%, so on a white card an input and
-                  a "muted" box are the same colour to the eye. Fill cannot
-                  carry this distinction in this theme, so the GRAMMAR does —
-                  bordered box = you may type here, plain text = you may not. */}
               {typeof p.quote_id === 'string' && (
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -2014,10 +1601,6 @@ const IntentApprovalCard = ({
                     <ResolvedQuoteValue quoteId={p.quote_id} opportunityId={p.opportunity_id} />
                   </span>
                   <span className="text-xs italic text-muted-foreground">read-only</span>
-                  {/* The "how do I change it then?" answer lives ON the field it
-                      applies to, rather than as a standing banner under the
-                      form. Focusable so it is reachable by keyboard, and the
-                      same text is the accessible name for screen readers. */}
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
@@ -2057,21 +1640,9 @@ const IntentApprovalCard = ({
                 Sending to <span className="font-medium text-foreground">{recipientLabel}</span> —
                 the recipient and the linked deal can't be changed here.
               </p>
-              {/* The engine accepts ONLY subject + body_markdown. A proposal's
-                  money lives on the Quote record (its own version chain in
-                  QuoteService), so retyping an amount in these words changes
-                  the prose and NOT the commercial record — and would send the
-                  customer a number that contradicts the quote. Say so at the
-                  point of the mistake. */}
             </div>
         ) : customerSend ? (
           <>
-            {/* WYSIWYS — the preview always shows what will actually send,
-                i.e. the staged edit once the reviewer has made one.
-                Gated on customerSend, not followUp (2026-08-30): a PROPOSAL is
-                a customer send too, and it was falling through to the generic
-                payload rows, where the message was cut at 120 characters and
-                the document arrived as a JSON blob. */}
             {hasDocument && (
               <div className="mb-2 flex gap-1 rounded-lg border border-border bg-muted/30 p-1">
                 {([['email', 'Covering email'], ['document', 'Document']] as const)
@@ -2163,11 +1734,6 @@ const IntentApprovalCard = ({
       </CardSection>
 
       <CardSection label="Why">
-        {/* 005 §6 asks WHY for "initiator + evidence citations" — WHO wanted
-            this and what backs it. It was rendering a policy sentence that is
-            the same on every approval; the reviewer learns nothing from the
-            hundredth reading. One clamped line, then the citations, which are
-            the part that actually differs between two approvals. */}
         {r.rationale ? (
           <p className="line-clamp-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground/90"
              title={r.rationale}>
@@ -2185,14 +1751,6 @@ const IntentApprovalCard = ({
         )}
       </CardSection>
 
-      {/* IMPACT / AUTHORITY / UNDO / SLA as a FACT STRIP, not four paragraphs.
-          005 §6 requires all four, and it asks each for a specific fact —
-          IMPACT is "what executes, who sees it, $-effect, blast-radius",
-          AUTHORITY is "a policy line", UNDO is "window + how". What was here
-          was four sentences of boilerplate, identical on every proposal: long
-          to read and carrying nothing a reviewer could decide on. The labels
-          stay (the spec is the spec); what changes is that each now says the
-          thing about THIS approval. */}
       <div
         data-testid="approval-facts"
         className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-border bg-muted/20 px-3 py-2 sm:grid-cols-4"
@@ -2235,11 +1793,6 @@ const IntentApprovalCard = ({
         </p>
       )}
 
-      {/* Inline failure — the approve POST executes the send server-side, so
-          any error here means the action did NOT happen. Shown on the card
-          (not just a transient toast) and left in place until a retry
-          succeeds. */}
-      {/* end of the collapsible body */}
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2">
           <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
@@ -2247,9 +1800,6 @@ const IntentApprovalCard = ({
         </div>
       )}
 
-      {/* The rows above already render the staged draft (WYSIWYS), so this
-          confirms the edit is held rather than lost. The email preview states
-          the same thing inline, hence !followUp. */}
       {edited && !editing && !followUp && (
         <p className="text-xs font-medium text-foreground">
           Your edits are staged and shown above — “Approve &amp; send edits”
@@ -2259,8 +1809,6 @@ const IntentApprovalCard = ({
 
       {r.status === 'pending' && editing && (
         <div className="flex flex-wrap items-center gap-2">
-          {/* Edit mode only. The approve / reject / preview / edit actions live
-              on the row header now, always reachable without expanding. */}
           <button
             onClick={() => setEditing(false)}
             disabled={!draftSubject.trim() || !draftBody.trim()}
@@ -2309,7 +1857,7 @@ const SubmitApprovalDialog = ({
     try {
       await ApprovalRequests.submit({
         request_type: requestType,
-        entity_type: requestType.split('.')[0] + 's',  // crude default
+        entity_type: requestType.split('.')[0] + 's',
         rationale: rationale.trim(),
         approver_role_required: approverRole,
         payload,

@@ -1,27 +1,3 @@
-/**
- * Whoever may delete must be able to reach the recycle bin.
- *
- * THE PROMISE AND THE DEAD END
- * ----------------------------
- * Rule 13's soft-delete is only "fully recoverable" if the person who pressed
- * Delete can get to the thing that undoes it. The server already agrees:
- * `RecycleBinService._gate` admits `DELETE_ROLES`, which is manager+.
- *
- * The UI gated the Deleted records tab on USER_ADMIN_ROLES instead — a
- * narrower set. Two roles could therefore delete and never undelete:
- *
- *   sales_manager  — in DELETE_ROLES since rule 13 was written;
- *   staffing_head  — added to DELETE_ROLES by the Staffing branch, and
- *                    additionally unable to open /settings at all, because
- *                    STAFFING_PATHS stops at the five Staffing screens.
- *
- * The Staffing case is the louder one (no route, no tab), but the Services one
- * is the same defect and was there first.
- *
- * The UI only hides what a user cannot do — the server is the real gate. That
- * is exactly why the hiding has to mirror it: hiding MORE than the server does
- * is not caution, it is a feature nobody can reach.
- */
 
 import { describe, expect, it } from 'vitest';
 
@@ -30,7 +6,6 @@ import { MANAGER_PLUS_ROLES, isManagerPlus } from './roles';
 
 describe('recycle bin reachability', () => {
   it('mirrors the server DELETE_ROLES set', () => {
-    // services/base.py DELETE_ROLES, verbatim.
     expect([...MANAGER_PLUS_ROLES].sort()).toEqual(
       ['exec', 'org_admin', 'sales_manager', 'staffing_head', 'super_admin'].sort(),
     );

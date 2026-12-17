@@ -1,16 +1,3 @@
-/**
- * Platform → Organizations.
- *
- * The vendor's view of its tenants. Deliberately shows counts and membership
- * and NOT tenant content (ADM-02): how many accounts a customer has, never
- * what any of them is called. If a future request is "just show the top deals
- * for context", that is a different feature called break-glass, and it needs a
- * reason, a time box and an audit trail — not a column added here.
- *
- * Gated on `user.is_platform_admin`, which the SERVER computes from role AND
- * the org's is_platform flag. Never `role === 'super_admin'` client-side: a
- * customer's own super_admin would then see a section whose every control 403s.
- */
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -66,9 +53,6 @@ function CreateOrgDialog({
   const [adminLast, setAdminLast] = useState('');
 
   const submit = async () => {
-    // The button is NEVER disabled on an empty required field (rule 12): a
-    // grey button refuses silently and never says WHICH of six fields is the
-    // problem. Let the click land and answer it.
     if (!name.trim()) return guard.block('name', 'Give the organization a name.');
     if (!slug.trim()) return guard.block('slug', 'Choose a short identifier, e.g. appstek.');
     if (!adminEmail.trim()) {
@@ -89,8 +73,6 @@ function CreateOrgDialog({
       onOpenChange(false);
       onCreated();
     } catch (e) {
-      // Slug rules (reserved names, shape) come back from the server with a
-      // sentence an operator can act on — surface it against the field.
       const message = formatApiError(e);
       if (/slug/i.test(message)) guard.block('slug', message);
       else toast.error(message);
@@ -186,7 +168,6 @@ function CreateOrgDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          {/* `disabled` only for work in flight — double-submit protection. */}
           <Button onClick={submit} disabled={saving}>
             {saving ? 'Creating…' : 'Create organization'}
           </Button>
@@ -196,22 +177,10 @@ function CreateOrgDialog({
   );
 }
 
-/**
- * Which divisions an organisation has — Services, Talent Solutions, or both
- * (migration 0112). Platform Admin only; the server is the gate.
- *
- * Turning one ON saves straight away. Turning one OFF asks first, because it
- * changes what a whole company can reach — and the server refuses it while
- * anyone still works in that StaffMind, so nobody is locked out by a switch. The
- * last StaffMind cannot be turned off at all. Nothing is deleted: a StaffMind turned back
- * on shows its data again.
- */
 export function OrgDivisionsControl({ org, onChanged }: { org: PlatformOrgSummary; onChanged: () => void }) {
   const enabled = (org.enabled_divisions ?? ['services', 'staffing']) as Division[];
   const [busy, setBusy] = useState(false);
   const [turningOff, setTurningOff] = useState<Division | null>(null);
-  // The name stays put while the dialog animates closed (turningOff is
-  // already null by then, which used to blank it mid-fade).
   const [offLabel, setOffLabel] = useState('');
 
   const save = async (next: Division[], said: string) => {
@@ -324,19 +293,6 @@ function MembersList({ orgId }: { orgId: string }) {
   );
 }
 
-/**
- * The domains that reach an organization's sign-in.
- *
- * Distinct from the `domain` shown on the card above, which is the string
- * typed when the org was created and is display only. A local login resolves
- * its tenant from THIS list and nothing else, so this is what an operator
- * needs when somebody on a perfectly good account is told "invalid email or
- * password" — the address is right, the domain is simply not here.
- *
- * Adding one is a cross-tenant act (the domain is globally unique, and
- * whoever holds it also receives self-registrations from it), which is why
- * this lives on the platform screen and not in a customer's own settings.
- */
 function DomainsList({ orgId, orgName }: { orgId: string; orgName: string }) {
   const state = useRemoteData(['platform', 'domains', orgId], () =>
     PlatformOrgs.domains(orgId),
@@ -351,9 +307,6 @@ function DomainsList({ orgId, orgName }: { orgId: string; orgName: string }) {
 
   const add = async () => {
     const value = adding.trim();
-    // The server normalises and refuses too — this is the near half of the
-    // same answer, so the user is not told by a round trip what the field
-    // could have said immediately.
     if (!value) {
       guard.block('domain', 'Enter the part after the @, for example example.com.');
       return;
@@ -366,8 +319,6 @@ function DomainsList({ orgId, orgName }: { orgId: string; orgName: string }) {
       guard.clear();
       state.retry();
     } catch (e) {
-      // A 409 (held elsewhere) and a 422 (not a domain) are both about THIS
-      // field, so both land on it rather than floating above the form.
       guard.block('domain', formatApiError(e, 'Could not claim that domain.'));
     } finally {
       setBusy(false);
@@ -408,8 +359,6 @@ function DomainsList({ orgId, orgName }: { orgId: string; orgName: string }) {
       )}
 
       {state.status !== 'loading' && !items.length && (
-        /* Not a tidy empty state. An org with no domain cannot be signed into
-           at all, and nobody inside it can even request a password reset. */
         <p className="text-sm text-destructive">
           No domains claimed — nobody can sign in to this organization. Add one
           below.
@@ -450,9 +399,6 @@ function DomainsList({ orgId, orgName }: { orgId: string; orgName: string }) {
           />
           <FieldError guard={guard} field="domain" />
         </div>
-        {/* Never disabled on an empty value — a grey button refuses silently
-            and never says which field is the problem (CLAUDE.md rule 12).
-            `busy` is double-submit protection, which is the permitted use. */}
         <Button onClick={() => void add()} disabled={busy}>
           Add domain
         </Button>
@@ -626,9 +572,6 @@ export function PlatformOrgsPanel() {
 
                 {expanded === org.id && (
                   <div className="mt-4 space-y-5 border-t pt-4">
-                    {/* Domains FIRST. This is the panel somebody opens when a
-                        sign-in is failing, and the answer is here far more
-                        often than it is in the user list. */}
                     <DomainsList orgId={org.id} orgName={org.name} />
                     <div className="border-t pt-4">
                       <h4 className="mb-2 text-sm font-semibold">Users</h4>

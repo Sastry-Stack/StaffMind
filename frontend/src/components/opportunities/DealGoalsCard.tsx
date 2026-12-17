@@ -7,23 +7,6 @@ import { Opportunities as OpportunitiesApi, Goals as GoalsApi, type RemoteRecord
 import { GoalProgressBar, toGoalRollup, type GoalRollup } from '@/components/shared/GoalProgressBar';
 import { GoalQuickCreateModal, toGoalLike, type GoalLike } from '@/components/shared/GoalQuickCreateModal';
 
-/**
- * DealGoalsCard — Slice F.
- *
- * Renders the GoalAspiration rows tagged on this opportunity and lets
- * the user tag/untag goals inline. Two API calls drive the surface:
- *   GET /opportunities/:id/goals  → list of goal IDs on this deal
- *   GET /goals                    → org-wide goal catalogue (we
- *                                   cross-reference to render names +
- *                                   target_tcv / fiscal_year)
- *
- * The "Add a goal" dropdown filters the catalogue down to goals NOT
- * already tagged, so the user can't double-tag (the backend also
- * 409s on duplicates as a safety net). It's also scoped to the deal's OWN
- * account (`accountId`) — a goal is an account-level aspiration ("grow
- * Acme to $2M ARR"), so offering every other account's goals here let you
- * tag a deal against a completely unrelated account's target.
- */
 
 type Props = {
   opportunityId: string;
@@ -44,16 +27,12 @@ export const DealGoalsCard = ({ opportunityId, accountId }: Props) => {
     try {
       const [ids, goalsResp] = await Promise.all([
         OpportunitiesApi.listOppGoals(opportunityId),
-        // Scoped to this deal's own account — see the file-header note above.
         GoalsApi.list(accountId ? { account_id: accountId, page_size: 200 } : { page_size: 200 }),
       ]);
       setTagged(ids ?? []);
       const items = (goalsResp as { items?: RemoteRecord[] }).items ?? [];
       setCatalogue(items.map(toGoalLike));
     } catch {
-      // Quiet failure on first load — the empty state already tells
-      // the user nothing is tagged. A toast would be misleading
-      // (the user didn't try to do anything).
     } finally {
       setLoading(false);
     }
@@ -66,10 +45,6 @@ export const DealGoalsCard = ({ opportunityId, accountId }: Props) => {
   const taggedGoals = catalogue.filter((g) => tagged.includes(g.id));
   const available = catalogue.filter((g) => !tagged.includes(g.id));
 
-  // Per-goal rollup (target vs won vs gap) — only for goals actually tagged
-  // here, not the whole picker catalogue. GET /goals/{id}/rollup; the gap
-  // is computed ONCE server-side via the Formula Library (rule 5) — this
-  // is display-only, never re-derived.
   const [goalRollups, setGoalRollups] = useState<Record<string, GoalRollup>>({});
   const [rollupsLoading, setRollupsLoading] = useState(false);
   useEffect(() => {
@@ -87,7 +62,6 @@ export const DealGoalsCard = ({ opportunityId, accountId }: Props) => {
   const handleTag = async () => {
     if (!pickValue) return;
     setBusyGoalId(pickValue);
-    // Optimistic — add the ID locally so the chip renders immediately.
     setTagged((prev) => [...prev, pickValue]);
     setShowPicker(false);
     const goalId = pickValue;
@@ -152,7 +126,6 @@ export const DealGoalsCard = ({ opportunityId, accountId }: Props) => {
         )}
       </div>
 
-      {/* Empty + loading states */}
       {loading ? (
         <div className="py-4 text-center text-xs text-muted-foreground">Loading…</div>
       ) : taggedGoals.length === 0 && !showPicker ? (
@@ -204,7 +177,6 @@ export const DealGoalsCard = ({ opportunityId, accountId }: Props) => {
         </div>
       )}
 
-      {/* Picker — appears when the user clicks "Tag goal" */}
       {showPicker && (
         <div className="mt-3 rounded-lg border border-primary/20 bg-card dark:bg-primary/5 p-2.5 space-y-2">
           <select

@@ -87,7 +87,6 @@ describe('AboutProspectCard', () => {
   it('renders no row for a source that is not wired', () => {
     wrap({ role: full.role });
     expect(rowLabels()).toEqual(['Role']);
-    // No LinkedIn row, placeholder or mention anywhere (the source is reserved, not wired).
     expect(screen.queryByText(/LinkedIn/i)).toBeNull();
     expect(screen.queryByText('Recent posts')).toBeNull();
     expect(screen.queryByText('In common')).toBeNull();

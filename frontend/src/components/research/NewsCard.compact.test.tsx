@@ -1,8 +1,3 @@
-/**
- * The compact NewsCard on a record's page: nothing (and no read) while
- * research is off; otherwise the first few items from the server and the way
- * into the brief for the rest.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

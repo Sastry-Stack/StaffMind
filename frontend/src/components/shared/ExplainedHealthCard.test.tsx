@@ -1,15 +1,3 @@
-/**
- * ExplainedHealthCard — the ONE card every explained health score renders through.
- *
- * It exists because a second score (contact relationship health) needed the
- * anatomy that was embedded in Accounts.tsx (rule 12). These tests hold the
- * contract that made the extraction worth doing:
- *
- *   • a number is NEVER shown without the factors that sum to it,
- *   • `score: null` renders an honest absence — no number, no gauge,
- *   • the source pill says what the caller can actually back (rule 3),
- *   • stated gaps are rendered, not quietly dropped.
- */
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
@@ -52,7 +40,6 @@ describe('ExplainedHealthCard', () => {
 
   it('never shows the number without the factors that produce it', () => {
     scored();
-    // Every factor, its signed points, and its evidence are on screen.
     expect(screen.getByText('Recency')).toBeInTheDocument();
     expect(screen.getByText('+30')).toBeInTheDocument();
     expect(screen.getByText(/Last interaction 3 days ago/)).toBeInTheDocument();
@@ -79,7 +66,6 @@ describe('ExplainedHealthCard', () => {
     expect(screen.getByText(/No call, meeting, email, or note/)).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     expect(screen.queryByText('/100')).not.toBeInTheDocument();
-    // The old placeholder promised a score was on its way. This must not.
     expect(screen.queryByText(/pending/i)).not.toBeInTheDocument();
   });
 
@@ -120,8 +106,6 @@ describe('ExplainedHealthCard', () => {
       verdict: 'No relationship history yet — nothing to measure.',
       nextAction: 'Log your first call, meeting, or email with them and the score appears.',
     });
-    // The band label + why already carry the verdict here, so it is not
-    // repeated a third time — but the action still shows.
     expect(screen.getByText(/Log your first call/)).toBeInTheDocument();
     expect(screen.queryByText(/nothing to measure/)).not.toBeInTheDocument();
   });
