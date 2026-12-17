@@ -3,8 +3,6 @@ substitutions:
   _REPO: staffmind
 steps:
   - name: gcr.io/cloud-builders/docker
-    args: ["build", "-f", "deploy/docker/api/Dockerfile", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api:$SHORT_SHA", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api:latest", "."]
-  - name: gcr.io/cloud-builders/docker
-    args: ["push", "--all-tags", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api"]
+    args: ["build", "-f", "deploy/docker/api/Dockerfile", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api:latest", "."]
 images:
-  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api:$SHORT_SHA
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/api:latest

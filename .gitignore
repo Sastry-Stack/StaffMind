@@ -161,3 +161,4 @@ StaffMind_Data_Reconciliation_Report.pdf
 # Playwright MCP browser artifacts (console logs, snapshots, screenshots).
 # Regenerated on every browser run and never part of a change.
 .playwright-mcp/
+.neon

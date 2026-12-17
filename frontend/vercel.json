@@ -4,7 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://REPLACE-WITH-CLOUD-RUN-URL/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://staffmind-api-jtctktj6oq-uc.a.run.app/api/:path*" },
     { "source": "/((?!api/|assets/|.*\\..*).*)", "destination": "/index.html" }
   ],
   "headers": [

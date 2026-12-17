@@ -1,0 +1,88 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  annotations:
+    run.googleapis.com/ingress: all
+    run.googleapis.com/ingress-status: all
+    run.googleapis.com/maxScale: '20'
+    run.googleapis.com/urls: '["https://staffmind-api-7765507482.us-central1.run.app","https://staffmind-api-jtctktj6oq-uc.a.run.app"]'
+  labels:
+    cloud.googleapis.com/location: us-central1
+  name: staffmind-api
+  namespace: '7765507482'
+spec:
+  template:
+    metadata:
+      annotations:
+        run.googleapis.com/container-dependencies: '{"api":["redis"]}'
+        autoscaling.knative.dev/maxScale: '2'
+        run.googleapis.com/client-name: gcloud
+        run.googleapis.com/client-version: 596.0.0
+        run.googleapis.com/startup-cpu-boost: 'true'
+      labels:
+        client.knative.dev/nonce: zxfctuculw
+        run.googleapis.com/startupProbeType: Default
+    spec:
+      containerConcurrency: 80
+      containers:
+      - name: api
+        env:
+        - name: REDIS_URL
+          value: redis://127.0.0.1:6379/0
+        - name: APP_ENV
+          value: staging
+        - name: LLM_PROVIDER
+          value: mock
+        - name: APP_CORS_ORIGINS
+          value: '*'
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              key: latest
+              name: database-url
+        - name: DATABASE_URL_SYNC
+          valueFrom:
+            secretKeyRef:
+              key: latest
+              name: database-url-sync
+        - name: JWT_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              key: latest
+              name: jwt-secret
+        image: us-central1-docker.pkg.dev/staffmind-518002/staffmind/api:latest
+        ports:
+        - containerPort: 8700
+          name: http1
+        resources:
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        startupProbe:
+          failureThreshold: 1
+          periodSeconds: 240
+          tcpSocket:
+            port: 8700
+          timeoutSeconds: 240
+      - name: redis
+        image: us-central1-docker.pkg.dev/staffmind-518002/staffmind/redis:7
+        args:
+        - --save
+        - ''
+        - --appendonly
+        - 'no'
+        resources:
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        startupProbe:
+          tcpSocket:
+            port: 6379
+          periodSeconds: 2
+          failureThreshold: 30
+      sandboxes: {}
+      serviceAccountName: 7765507482-compute@developer.gserviceaccount.com
+      timeoutSeconds: 300
+  traffic:
+  - latestRevision: true
+    percent: 100

@@ -21,15 +21,16 @@ asyn = urlunsplit(base._replace(scheme="postgresql+asyncpg")) + "?ssl=require"
 print(asyn, sync)
 PYEOF
 )
+DB_ASYNC="${DB_ASYNC%$'\r'}"; DB_SYNC="${DB_SYNC%$'\r'}"
 
 gcloud config set project "$PROJECT"
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com secretmanager.googleapis.com
 
-JWT="$($PY -c "import secrets;print(secrets.token_urlsafe(48))")"
+JWT="$($PY -c "import secrets;print(secrets.token_urlsafe(48))" | tr -d "\r")"
 
 gcloud artifacts repositories describe staffmind --location="$REGION" >/dev/null 2>&1 || \
   gcloud artifacts repositories create staffmind --repository-format=docker --location="$REGION"
-gcloud builds submit --config deploy/cloudbuild.yaml --substitutions=_REGION="$REGION" .
+[ -n "${SKIP_BUILD:-}" ] || gcloud builds submit --config deploy/cloudbuild.yaml --substitutions=_REGION="$REGION" .
 
 put_secret() {
   gcloud secrets describe "$1" >/dev/null 2>&1 || gcloud secrets create "$1" --replication-policy=automatic
