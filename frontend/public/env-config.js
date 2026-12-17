@@ -1,1 +1,1 @@
-window.__RUNTIME_ENV__ = { "SHOW_DEMO_CREDENTIALS": "false" };
+window.__RUNTIME_ENV__ = { "SHOW_DEMO_CREDENTIALS": "true" };
